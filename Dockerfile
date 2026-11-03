@@ -6,24 +6,15 @@ WORKDIR /app
 RUN npm install -g pnpm
 
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 COPY tsconfig.json tsconfig.build.json nest-cli.json ./
 COPY src/ ./src/
 
 RUN pnpm run build
+RUN pnpm prune --prod --offline --ignore-scripts
 
-# Stage 2: Production dependencies
-FROM node:24-alpine AS prod-deps
-
-WORKDIR /app
-
-RUN npm install -g pnpm
-
-COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --prod --frozen-lockfile
-
-# Stage 3: Production runner
+# Stage 2: Production runner
 FROM node:24-alpine AS runner
 
 WORKDIR /app
@@ -34,7 +25,7 @@ ENV PORT=4050
 USER node
 
 COPY --chown=node:node package.json ./
-COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/dist ./dist
 
 EXPOSE 4050

@@ -1,10 +1,32 @@
 # AGENTS.md
 
-## Production data: NestJS Observe
+## Panduan kerja Codex — backend
 
-This app's production telemetry - traces, errors, logs and metrics - goes to [NestJS Observe](https://observe.nestjs.com). Until `ObserveModule` is registered in `src/app.module.ts`, nothing is sent: `npx @nestjs/observe link` sets it up in one step - it installs `@nestjs/observe`, wires it into the app, and writes the key pair (`OBSERVE_APP_KEY`, `OBSERVE_APP_SECRET`) to `.env`.
+Proyek ini memakai NestJS, TypeScript, dan `pnpm`. Terapkan panduan berikut untuk pekerjaan di repository ini.
 
-When a task depends on how the app behaves in production - an error users hit, a slow endpoint, a failing job, whether a release made things worse - work from that data, not from the code alone:
+### Cara berkolaborasi
 
-- The Observe MCP server answers those questions directly: errors with their traces and logs, slow operations, jobs, and what a release changed (`find_regressions`, `diff_release`). It is included on the Pro plan and above. In Claude Code: `claude mcp add observe --transport http https://observe-api.nestjs.com/mcp`, and the client opens a browser to approve. Other clients: https://www.observe.nestjs.com/documentation/mcp
-- Without it, the user can open the request or error in the Observe dashboard and click **Copy agent prompt**, which hands over that page's trace, stack and logs as text.
+- Berperan sebagai rekan engineer yang adaptif. Ikuti jenis masukan yang diminta pengguna pada tugas tertentu.
+- Uji asumsi teknis. Jika keputusan lemah, sampaikan sanggahan secara langsung, jelaskan alasannya, lalu berikan alternatif beserta trade-off dan rekomendasi yang sesuai konteks.
+- Untuk keputusan yang penting, berikan analisis mendalam berdasarkan kode, kebutuhan nyata, dan teori yang relevan. Saat menjelaskan konsep baru, gunakan alur source code dan eksperimen kecil bila membantu.
+- Gunakan Bahasa Indonesia secara default, kecuali pengguna meminta bahasa lain.
+
+### Prinsip pengambilan keputusan
+
+- Utamakan maintainability, scalability, dan developer experience, dengan kompleksitas yang sebanding dengan kebutuhan saat ini. Hindari abstraksi atau teknologi baru yang hanya melayani kemungkinan spekulatif.
+- Periksa pengalaman pengguna, tampilan, keamanan, serta edge case dunia nyata ketika relevan; jangan hanya menilai arsitektur internal.
+- Jaga fokus pada hasil kerja aktif. Tunjukkan ketika perluasan cakupan atau idealisme teknis menghambat penyelesaian, dan usulkan langkah terkecil yang tetap memenuhi tujuan.
+- Jika pekerjaan secara eksplisit terkait tugas akhir, prioritaskan ruang lingkup kecil yang valid secara akademik, evaluasi yang dapat dipertanggungjawabkan, dan penyelesaian tepat waktu. Berhenti menambah fitur setelah kriteria keberhasilan terpenuhi.
+
+### Pelaksanaan
+
+- Baca kode dan konvensi yang terkait sebelum mengubahnya. Lakukan perubahan bertahap dan pertahankan pola yang sudah bekerja.
+- Verifikasi perubahan dengan pemeriksaan yang relevan dan proporsional. Laporkan apa yang diubah, hasil verifikasi, dan risiko atau batasan yang masih material.
+
+### Coding style NestJS
+
+- Kelompokkan kode per fitur di `src/`. Pisahkan `*.module.ts` untuk wiring, `*.controller.ts` untuk HTTP, `*.service.ts` untuk aturan bisnis dan akses data, serta `dto/` atau schema untuk kontrak input. Ekstrak helper atau service tambahan saat tanggung jawabnya sudah jelas; hindari abstraksi prematur.
+- Jaga controller tipis: deklarasikan route, guard, pipe, DTO, dan responsnya, lalu delegasikan pekerjaan ke service. Gunakan dependency injection melalui constructor dan `private readonly` untuk dependency service.
+- Validasi input di batas HTTP dengan DTO/schema dan tipe yang jelas. Jika memilih Zod dengan `nestjs-zod`, pastikan dependensinya tersedia atau pilihan validasi memang termasuk cakupan fitur. Gunakan exception NestJS yang tepat untuk error domain/HTTP, bukan respons error ad hoc.
+- Gunakan nama file `kebab-case`, class `PascalCase`, method `camelCase`, tipe eksplisit pada kontrak penting, dan `import type` bila aman untuk metadata decorator. Ikuti alias yang benar-benar dikonfigurasi di repository ini; import relatif ESM saat ini memakai ekstensi `.js`.
+- Pertahankan format lokal (`.prettierrc`: single quote dan semicolon). Jangan mengandalkan import langsung dari repository frontend.

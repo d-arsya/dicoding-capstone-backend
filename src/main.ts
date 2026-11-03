@@ -1,8 +1,53 @@
+import { ConsoleLogger, StandardSchemaValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { apiReference } from '@scalar/nestjs-api-reference';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
+import { ApiExceptionFilter } from './common/api-exception.filter.js';
+import { ApiResponseInterceptor } from './common/api-response.interceptor.js';
+import { apiDocsDescription, scalarConfig } from './config/api-docs.config.js';
+import { requestLoggingMiddleware } from './observability/request-logging.middleware.js';
 
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  await app.listen(process.env.PORT ?? 4050);
+async function bootstrap(): Promise<void> {
+  const app = await NestFactory.create(AppModule, {
+    logger: new ConsoleLogger({ json: true }),
+  });
+  const config = app.get(ConfigService);
+
+  app.use(requestLoggingMiddleware);
+  app.use((request: Request, response: Response, next: NextFunction): void => {
+    if (
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      request.path === '/'
+    ) {
+      response.redirect(302, '/docs');
+      return;
+    }
+
+    next();
+  });
+  app.setGlobalPrefix('api/v1');
+  app.useGlobalPipes(new StandardSchemaValidationPipe());
+  app.useGlobalInterceptors(new ApiResponseInterceptor());
+  app.useGlobalFilters(new ApiExceptionFilter());
+  app.enableCors({ origin: config.getOrThrow<string[]>('CORS_ORIGINS') });
+  app.enableShutdownHooks();
+
+  const openApiConfig = new DocumentBuilder()
+    .setTitle('Banyu Bening | API Restoran')
+    .setDescription(apiDocsDescription)
+    .setVersion('1.0')
+    .build();
+  const document = SwaggerModule.createDocument(app, openApiConfig);
+  SwaggerModule.setup('openapi', app, document, {
+    ui: false,
+    raw: ['json'],
+    jsonDocumentUrl: 'openapi.json',
+  });
+  app.use('/docs', apiReference(scalarConfig));
+
+  await app.listen(config.getOrThrow<number>('PORT'));
 }
 await bootstrap();
