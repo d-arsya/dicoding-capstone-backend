@@ -2,6 +2,21 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
+## [0.2.0] - Unreleased
+
+### Added
+
+- Konfigurasi restoran singleton dan tarif pajak efektif berbasis basis points dengan history immutable serta pembatalan tarif masa depan.
+- Master kategori, menu, availability, option group/choice, meja, QR token, table resolution, dan public catalog.
+- Foundation presigned image upload/download dengan verifikasi WebP maksimal 2 MB melalui `S3_PUBLIC`.
+- Credentialed CORS, metadata versi/commit pada health, dan audit trail untuk mutation master data.
+
+### Known limitations
+
+- Order, table session, payment, inventory, realtime event, dan frontend image preprocessing belum termasuk milestone ini.
+- Tarif awal 1100 bps adalah konfigurasi generik dan bukan klasifikasi pajak resmi.
+- QR token tetap berlaku sampai meja dinonaktifkan atau token dirotasi.
+
 ## [0.1.0] - 2026-11-10
 
 ### Added

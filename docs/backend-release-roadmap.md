@@ -1,6 +1,6 @@
 # Backend Release Roadmap
 
-Status: baseline roadmap setelah `v0.0.1`
+Status: `v0.1.0` released; `v0.2.0` in development
 
 Target operasional pertama: `v1.0.0`
 
@@ -21,7 +21,7 @@ Backend mengikuti Semantic Versioning. Satu versi adalah satu milestone produk d
 | ------------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `0.0.1`      | Backend foundation           | NestJS, PostgreSQL, explicit migration infrastructure, environment validation, OpenAPI, API envelope, Pino logging, request ID, Docker, CI/CD, health monitoring, serta adapter S3, Centrifugo, WAHA, dan Brevo tersedia. Belum ada modul bisnis.                                                                                                     |
 | `0.1.0`      | Identity and access          | User dan staff session tersedia untuk Owner, Admin, dan Cashier. Login, refresh rotation, reuse detection, logout, current user, single active session, role guard, CSRF, throttling, bcrypt password/PIN, dan immediate revocation berfungsi. Tiga akun awal dibuat melalui SQL bootstrap manual yang dikomit; test memakai seeder terisolasi.       |
-| `0.2.0`      | Restaurant master data       | Owner/Admin dapat mengelola konfigurasi restoran, tax rate generik dalam basis points, kategori, menu, harga integer, availability, dan meja. QR unik dapat dihasilkan; public table resolution serta public catalog tersedia tanpa `tenant_id`.                                                                                                      |
+| `0.2.0`      | Restaurant master data       | Owner/Admin dapat mengelola konfigurasi restoran dan riwayat tarif efektif; Admin mengelola kategori, menu, availability, opsi, gambar WebP private melalui presigned S3, dan meja. QR token dapat dirotasi; public table resolution serta public catalog tersedia tanpa `tenant_id`. |
 | `0.3.0`      | Customer ordering            | Customer dapat membuat order idempoten dari QR meja. Backend menghitung subtotal, pajak, dan total; menyimpan price/tax snapshot; mendukung catatan item maksimal 200 karakter, invoice number, expiry, cash/QRIS selection, dan antrean `Pending Payment`. Konfirmasi `Paid` belum diaktifkan.                                                       |
 | `0.4.0`      | Inventory and BOM            | Ingredient memakai immutable base unit dan integer quantity. Pembelian, stock batch, expiry, stock ledger, resep/BOM, opsi menu yang memengaruhi BOM, FEFO allocation, availability, dan audit stok tersedia.                                                                                                                                         |
 | `0.5.0`      | Payment and core POS         | Cash confirmation dan QRIS manual dengan private proof upload tersedia. Verification, rejection, resubmission, idempotency, row lock, perubahan ke `Paid`, FEFO consumption, HPP snapshot, pajak, audit, dan transactional outbox berjalan atomik. Cashier menangani `Paid → Processing → Ready → Delivered`; Centrifugo mengirim invalidation event. |
@@ -73,7 +73,7 @@ Selain pemeriksaan tersebut:
 - deployment memiliki langkah rollback yang sesuai dengan perubahan schema;
 - milestone yang menyentuh alur pengguna menjalani UAT terhadap acceptance criteria versinya.
 
-Baseline saat ini tidak memasang automated test runner. Keputusan tersebut harus dibuka kembali sebelum implementasi aturan uang, stok, idempotency, dan concurrency bila tim memerlukan bukti regresi otomatis.
+Automated test runner tersedia sejak `v0.1.0`. Setiap milestone berikutnya wajib menambah test terfokus untuk aturan bisnis, migration, authorization, dan kontrak publik yang berubah.
 
 ## Asumsi produk
 

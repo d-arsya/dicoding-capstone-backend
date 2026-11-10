@@ -1,6 +1,6 @@
 # Banyu Bening Resto API
 
-Backend NestJS untuk aplikasi Banyu Bening Resto. Identity/access, staff management, konfigurasi, koneksi PostgreSQL, health check, dan dokumentasi OpenAPI sudah tersedia. Modul transaksi restoran belum dibangun.
+Backend NestJS untuk aplikasi Banyu Bening Resto. Identity/access, staff management, konfigurasi restoran, katalog master data, meja/QR, public catalog, koneksi PostgreSQL, health check, dan dokumentasi OpenAPI tersedia. Modul order, payment, dan inventory belum dibangun.
 
 Roadmap capability dan aturan release backend tersedia di [Backend Release Roadmap](docs/backend-release-roadmap.md). Satu versi adalah satu milestone dan dapat terdiri dari banyak commit.
 
@@ -20,13 +20,19 @@ Backend berjalan di `http://localhost:4050`. Startup gagal jika variabel lingkun
 | `/api/v1/health` | Memeriksa PostgreSQL, Centrifugo, S3, Brevo, dan WAHA secara paralel; setiap dependency melaporkan statusnya sendiri. |
 | `/api/v1/auth/*` | CSRF bootstrap, login, refresh rotation, logout, dan current user berbasis cookie.                                    |
 | `/api/v1/staff`  | Staff listing dan management sesuai hierarchy Owner → Admin → Cashier.                                                |
+| `/api/v1/restaurant-config` | Konfigurasi restoran dan riwayat tarif pajak untuk Owner/Admin. |
+| `/api/v1/categories` dan `/api/v1/menu-items` | Master kategori, menu, opsi, dan foundation upload gambar untuk Admin. |
+| `/api/v1/tables` | Master meja, ordering URL, dan rotasi token QR untuk Admin. |
+| `/api/v1/public/catalog` dan `/api/v1/public/tables/:token` | Public catalog dan resolusi meja tanpa autentikasi. |
 | `/openapi.json`  | Kontrak OpenAPI yang dihasilkan dari anotasi NestJS.                                                                  |
 | `/docs`          | Dokumentasi interaktif Scalar dengan identitas Banyu Bening.                                                          |
 | `/`              | Mengarahkan browser ke `/docs`.                                                                                       |
 
 URL tersebut tersedia juga di produksi. Atur `DATABASE_URL`, `CORS_ORIGINS`, dan secret auth pada environment server sebelum mendorong perubahan ke branch yang memicu deploy. Workflow deploy yang ada tidak mengatur variabel aplikasi ini.
 
-Semua respons controller API dibungkus interceptor global. Respons sukses health memuat `status` aplikasi dan map `integrations`. Error HTTP memakai bentuk yang sama dengan `success:false`, `data:{}`, `meta:null`, dan rincian error pada `error`; kode status HTTP tetap dipertahankan. Error tak terduga dikirim tanpa detail internal. Endpoint paginasi kelak dapat mengembalikan `PaginatedResult(items, { page, limit, total })` agar interceptor mengisi `meta`.
+Semua respons controller API dibungkus interceptor global. Respons sukses health memuat `status`, versi produk, commit SHA, dan map `integrations`. Error HTTP memakai bentuk yang sama dengan `success:false`, `data:{}`, `meta:null`, dan rincian error pada `error`; kode status HTTP tetap dipertahankan. Error tak terduga dikirim tanpa detail internal. Endpoint paginasi mengembalikan `PaginatedResult(items, { page, limit, total })` agar interceptor mengisi `meta`.
+
+Request staf memakai cookie credentialed dan CSRF token. Origin CORS harus exact; frontend API client perlu mengaktifkan `withCredentials`. `S3_ENDPOINT` adalah endpoint internal untuk verifikasi object, sedangkan `S3_PUBLIC` adalah endpoint yang dipakai presigned URL browser dan boleh fallback ke endpoint internal pada development.
 
 Validasi request berbasis Zod sudah didaftarkan secara global. Saat menambah endpoint dengan input, definisikan schema Zod pada DTO fitur dan pasang melalui `@Body({ schema })`, `@Query({ schema })`, atau `@Param({ schema })`; input tanpa schema tidak divalidasi otomatis.
 
@@ -38,17 +44,19 @@ Body, header autentikasi, query string URL, parameter SQL, dan teks SQL mentah t
 
 ## Migrasi database
 
-TypeORM memakai migrasi eksplisit. `synchronize` dan `migrationsRun` dimatikan; startup dan health check tidak mengubah schema. Migration `CreateAuthTables` membuat users, auth sessions, dan audit logs.
+TypeORM memakai migrasi eksplisit. `synchronize` dan `migrationsRun` dimatikan; startup dan health check tidak mengubah schema. Migration `CreateAuthTables` membuat users, auth sessions, dan audit logs. Migration `CreateRestaurantMasterData` membuat konfigurasi singleton, riwayat pajak efektif, kategori, menu, opsi, dan meja; migration tersebut menanam konfigurasi Banyu Bening serta tarif generik 1100 basis points.
 
 Entity dan migrasi **ditulis sebagai `.ts` di `src/`**. Setelah `pnpm build`, TypeScript menghasilkan `.js` di `dist/`, sehingga pola `*.entity.js` dan `migrations/*.js` pada data source menunjuk file yang dijalankan Node.js. Perintah migrasi di bawah membangun source terlebih dahulu. Menunjuk `*.ts` tanpa runner TypeScript akan membuat proses production gagal memuat entity/migrasi.
 
-Untuk database development, tinjau migration auth lalu jalankan:
+Untuk database development, tinjau migration auth dan master data lalu jalankan:
 
 ```bash
 pnpm db:migrate:local
 ```
 
 Setelah migration berhasil, jalankan [`docs/auth-bootstrap.sql`](docs/auth-bootstrap.sql) secara manual untuk membuat tiga akun awal. Credential di dalam file diketahui dan tidak boleh diperlakukan sebagai secret production.
+
+Kontrak master data, aturan role, lifecycle tarif, dan flow presigned WebP tercatat di [`docs/backend-master-data.md`](docs/backend-master-data.md). Migration tidak menanam kategori, menu, atau meja demo.
 
 `db:generate` membaca `.env.local` dan menghasilkan file migrasi bertimestamp di `src/database/migrations`. `db:migrate:local` menjalankan migrasi yang sudah ditinjau. Untuk environment server yang telah menyediakan variabel melalui proses, gunakan `pnpm db:migrate`; perintah ini tidak dipanggil otomatis oleh aplikasi atau workflow deploy.
 

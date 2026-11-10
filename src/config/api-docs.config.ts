@@ -7,7 +7,7 @@ const faviconSvg =
   '</svg>';
 
 export const apiDocsDescription =
-  'Kontrak API Banyu Bening untuk aplikasi restoran. Identity, access control, staff management, health monitoring, dan integration foundation tersedia; modul transaksi ditambahkan setelah kebutuhannya final.';
+  'Kontrak API Banyu Bening untuk aplikasi restoran. Identity, access control, staff management, restaurant master data, public catalog, table QR, health monitoring, dan integration foundation tersedia; order, payment, dan inventory ditambahkan pada milestone berikutnya.';
 
 export const scalarConfig: NestJSReferenceConfiguration = {
   url: '/openapi.json',
