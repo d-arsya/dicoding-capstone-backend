@@ -14,5 +14,6 @@ import { createDatabaseOptions } from './database-options.js';
       }),
     }),
   ],
+  exports: [TypeOrmModule],
 })
 export class DatabaseModule {}

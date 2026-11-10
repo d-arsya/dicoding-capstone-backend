@@ -39,13 +39,13 @@ export function requestLoggingMiddleware(
     };
 
     if (outcome === 'aborted') {
-      logger.warn('HTTP request aborted', details);
+      logger.warn(details, 'HTTP request aborted');
     } else if (response.statusCode >= 500) {
-      logger.error('HTTP request failed', details);
+      logger.error(details, 'HTTP request failed');
     } else if (response.statusCode >= 400) {
-      logger.warn('HTTP client error', details);
+      logger.warn(details, 'HTTP client error');
     } else {
-      logger.log('HTTP request', details);
+      logger.log(details, 'HTTP request');
     }
   };
 

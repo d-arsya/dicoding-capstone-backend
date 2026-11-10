@@ -1,11 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import {
-  ApiOkResponse,
-  ApiOperation,
-  ApiServiceUnavailableResponse,
-  ApiTags,
-} from '@nestjs/swagger';
-import { ApiErrorResponseDto } from '../common/api-response.dto.js';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { HealthDataDto, HealthResponseDto } from './health-response.dto.js';
 import { HealthService } from './health.service.js';
 
@@ -16,16 +10,14 @@ export class HealthController {
 
   @Get()
   @ApiOperation({
-    summary: 'Periksa status API dan database',
-    description: 'Menjalankan pemeriksaan baca saja pada koneksi PostgreSQL.',
+    summary: 'Periksa status API, database, dan integrasi',
+    description:
+      'Memeriksa PostgreSQL serta provider integrasi secara paralel tanpa membocorkan credential.',
   })
   @ApiOkResponse({
     type: HealthResponseDto,
-    description: 'API dan database tersedia.',
-  })
-  @ApiServiceUnavailableResponse({
-    type: ApiErrorResponseDto,
-    description: 'Koneksi database tidak tersedia.',
+    description:
+      'Pemeriksaan selesai; setiap dependency melaporkan statusnya secara independen.',
   })
   getHealth(): Promise<HealthDataDto> {
     return this.healthService.getHealth();

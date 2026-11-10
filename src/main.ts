@@ -1,20 +1,23 @@
-import { ConsoleLogger, StandardSchemaValidationPipe } from '@nestjs/common';
+import { Logger, StandardSchemaValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import type { NextFunction, Request, Response } from 'express';
+import { Logger as PinoLogger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
 import { ApiResponseInterceptor } from './common/api-response.interceptor.js';
 import { apiDocsDescription, scalarConfig } from './config/api-docs.config.js';
+import { IntegrationHealthService } from './common/integration/integration-health.service.js';
 import { requestLoggingMiddleware } from './observability/request-logging.middleware.js';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, {
-    logger: new ConsoleLogger({ json: true }),
-  });
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  app.useLogger(app.get(PinoLogger));
+  const logger = new Logger('Bootstrap');
   const config = app.get(ConfigService);
+  const integrationHealth = app.get(IntegrationHealthService);
 
   app.use(requestLoggingMiddleware);
   app.use((request: Request, response: Response, next: NextFunction): void => {
@@ -47,6 +50,20 @@ async function bootstrap(): Promise<void> {
     jsonDocumentUrl: 'openapi.json',
   });
   app.use('/docs', apiReference(scalarConfig));
+
+  if (config.get<string>('DUMP_EMAIL')) {
+    logger.warn(
+      { emailRedirectEnabled: true },
+      'Email recipient redirect is enabled',
+    );
+  }
+
+  void integrationHealth
+    .checkAll()
+    .then((results) => integrationHealth.logStartupResults(results))
+    .catch(() => {
+      logger.error('Integration startup diagnostics failed');
+    });
 
   await app.listen(config.getOrThrow<number>('PORT'));
 }

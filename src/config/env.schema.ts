@@ -20,6 +20,41 @@ export const envSchema = z.object({
     .min(1)
     .transform((value) => value.split(',').map((origin) => origin.trim()))
     .pipe(z.array(corsOriginSchema).min(1)),
+  JWT_ACCESS_SECRET: z.string().trim().min(1).optional(),
+  JWT_REFRESH_SECRET: z.string().trim().min(1).optional(),
+  CSRF_SECRET: z.string().trim().min(1).optional(),
+  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(1800),
+  JWT_REFRESH_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
+  COOKIE_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+  CENTRIFUGO_URL: z.url().optional(),
+  CENTRIFUGO_API_KEY: z.string().trim().min(1).optional(),
+  S3_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().trim().min(1).optional(),
+  S3_BUCKET: z.string().trim().min(1).optional(),
+  S3_ACCESS_KEY: z.string().trim().min(1).optional(),
+  S3_SECRET_KEY: z.string().trim().min(1).optional(),
+  S3_FORCE_PATH_STYLE: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  SMTP_HOST: z.string().trim().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_SECURE: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
+  SMTP_USERNAME: z.string().trim().min(1).optional(),
+  SMTP_PASSWORD: z.string().trim().min(1).optional(),
+  SMTP_FROM_NAME: z.string().trim().min(1).optional(),
+  SMTP_FROM_ADDRESS: z.email().optional(),
+  WAHA_ENDPOINT: z.url().optional(),
+  WAHA_API_KEY: z.string().trim().min(1).optional(),
+  WAHA_SESSION_ID: z.string().trim().min(1).optional(),
+  DUMP_EMAIL: z.email().optional(),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

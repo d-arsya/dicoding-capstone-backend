@@ -6,7 +6,7 @@ Bahasa dokumen: Bahasa Indonesia; nama kode, field, enum, dan endpoint memakai B
 
 ## 1. Tujuan dan sumber kebenaran
 
-Dokumen ini menjadi pedoman implementasi backend Banyu Bening Resto. Dokumen ini mengatur struktur kode, kontrak API, data, security, observability, testing, dependency, dan definition of done.
+Dokumen ini menjadi pedoman implementasi backend Banyu Bening Resto. Dokumen ini mengatur struktur kode, kontrak API, data, security, observability, verifikasi, dependency, dan definition of done.
 
 Sumber kebenaran dipakai dengan urutan berikut:
 
@@ -52,7 +52,7 @@ Standar teknis tidak mengarang keputusan berikut:
 
 Gunakan modular monolith feature-first dengan layering Nest konvensional:
 
-`text
+```text
 HTTP controller / schema validation
         ↓
 Application service / authorization / transaction orchestration
@@ -60,13 +60,13 @@ Application service / authorization / transaction orchestration
 TypeORM entity + repository melalui transaction manager
         ↓
 PostgreSQL dan integration adapters
-`
+```
 
 ### Struktur modul
 
 Gunakan modul hanya ketika feature aktif atau memiliki kontrak yang jelas. Bentuk awal yang disarankan:
 
-`text
+```text
 src/
   common/                 # error, request context, pagination, money, security helpers
   config/                 # validated environment configuration
@@ -80,7 +80,7 @@ src/
     payments/
     cashier/
     reporting/
-`
+```
 
 Inventory, reviews, notifications, dan AI ditambahkan sebagai feature module ketika scope dan acceptance criteria-nya sudah aktif. Jangan membuat folder kosong hanya untuk mencerminkan semua layar desain.
 
@@ -112,18 +112,18 @@ Aturan modul:
 
 Success:
 
-`json
+```json
 {
   "success": true,
   "data": {},
   "meta": null,
   "error": null
 }
-`
+```
 
 Error:
 
-`json
+```json
 {
   "success": false,
   "data": null,
@@ -136,7 +136,7 @@ Error:
     "requestId": "..."
   }
 }
-`
+```
 
 `fields`, `details`, dan `requestId` bersifat optional sesuai kebutuhan. Error code memakai `UPPER_SNAKE_CASE`, stabil lintas bahasa, dan menjadi dasar mapping pesan frontend.
 
@@ -152,14 +152,14 @@ Response penting juga memiliki schema atau type kontrak yang dapat direview. Ope
 
 Gunakan page-limit untuk semua collection pada baseline:
 
-`json
+```json
 {
   "page": 1,
   "limit": 20,
   "total": 125,
   "totalPages": 7
 }
-`
+```
 
 `limit` default 20 dan maksimum 100. Query harus memiliki stable sort dan tie-breaker ID. Cursor pagination hanya dapat diperkenalkan sebagai endpoint khusus setelah kebutuhan volume dibuktikan.
 
@@ -238,17 +238,19 @@ Rate limit diterapkan minimal per account/session dan IP. Kegagalan menghasilkan
 
 ## 8. Async, outbox, realtime, dan integrations
 
-Tidak memakai BullMQ, pg-boss, Redis, atau job queue framework untuk baseline.
+Fondasi integrasi V1 tidak membuat transactional outbox, dispatcher, migration outbox, atau scheduled worker karena belum ada event asynchronous dari order/payment yang perlu dikirim. `GET /api/v1/health` memeriksa PostgreSQL, Centrifugo, S3, SMTP, dan WAHA secara on-demand dan paralel tanpa periodic polling. PostgreSQL diperlakukan sebagai dependency eksternal bernama `database`, sejajar dengan provider lain. Status utama `ok` menyatakan proses API hidup; setiap dependency melaporkan `up`, `down`, atau `disabled` secara independen dan kegagalan salah satunya tidak mengubah respons menjadi `503`.
 
-Gunakan `integration_outbox` yang ditulis dalam transaction domain, dengan field minimal untuk event type, aggregate reference, payload teredaksi, status, attempts, next-attempt time, dan last error yang aman.
+Ketika email, Centrifugo, atau WAHA mulai dipicu oleh event bisnis nyata, gunakan `integration_outbox` yang ditulis dalam transaction domain. Outbox tersebut harus memiliki event type, aggregate reference, payload teredaksi, status, attempts, next-attempt time, dan last error yang aman.
 
-`@nestjs/schedule` melakukan polling/sweep. Dispatcher harus:
+Implementasi outbox di masa berikutnya tidak boleh memakai BullMQ, pg-boss, Redis, atau job queue framework tanpa keputusan arsitektur baru. Dispatcher yang dipilih harus:
 
 - menggunakan `FOR UPDATE SKIP LOCKED`;
 - memiliki retry/backoff dan dead-letter atau terminal failure state;
 - idempoten terhadap duplicate delivery;
 - tidak memblokir request utama;
 - dapat dipindahkan ke process terpisah jika volume terbukti membutuhkannya.
+
+`@nestjs/schedule` tetap tersedia untuk kebutuhan dispatcher masa depan, bukan untuk polling health pada V1.
 
 Centrifugo hanya menjadi delivery channel. REST tetap sumber kebenaran. Event realtime memuat event ID/type, resource ID, dan version atau updated-at; tidak memuat PII, token, atau URL private.
 
@@ -277,18 +279,14 @@ Production:
 - `bcrypt` — password/PIN hashing.
 - `csrf-csrf` — double-submit CSRF support.
 - `helmet` — security headers untuk API.
-- `nestjs-pino__, `pino__, `pino-http` — structured redacted logging.
-- `@aws-sdk/client-s3__, `@aws-sdk/s3-request-presigner` — private S3 dan presigned URL.
+- `nestjs-pino`, `pino`, `pino-http` — structured redacted logging.
+- `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner` — private S3 dan presigned URL.
 - `file-type` — validasi magic bytes upload.
 - `nodemailer` — SMTP email adapter.
 
 Development:
 
-- `@nestjs/testing` — Nest testing utilities.
-- `vitest` — test runner untuk TypeScript ESM.
-- `@vitest/coverage-v8` — coverage provider.
-- `supertest` — HTTP integration test.
-- `@types/cookie-parser__, `@types/bcrypt__, `@types/supertest` — type declarations.
+- `@types/cookie-parser`, `@types/bcrypt` — type declarations.
 - `pino-pretty` — local log formatting.
 
 ### Alternatif dan trade-off
@@ -304,52 +302,27 @@ Development:
 | Background | Schedule + outbox          | BullMQ, pg-boss                          | Tidak perlu Redis/queue untuk baseline; outbox memberi durability dan retry terkontrol.                                                                                   |
 | Storage    | AWS SDK S3                 | SDK vendor khusus, public upload         | S3 API dan presign mendukung private object serta kontrol akses server-side.                                                                                              |
 | Money      | Integer/BigInt native      | Decimal.js, big.js                       | Menghindari floating-point; membutuhkan safe-integer boundary dan aturan rounding eksplisit.                                                                              |
-| Tests      | Vitest + Supertest         | Jest                                     | Cocok dengan ESM/TypeScript saat ini dan cukup untuk risk-based tests.                                                                                                    |
 | Email      | Nodemailer SMTP            | Provider SDK                             | SMTP menjaga adapter tetap provider-agnostic; retry dilakukan melalui outbox.                                                                                             |
 
 Dependency version range mengikuti gaya manifest saat ini dan lockfile wajib digunakan. Jangan menambah dependency hanya untuk abstraksi yang belum memiliki consumer nyata.
 
-## 11. Testing standard
+## 11. Standar verifikasi
 
-Test infrastructure memakai Vitest, `@nestjs/testing`, Supertest, dan PostgreSQL development/test lokal manual. Testcontainers tidak digunakan pada baseline.
+Baseline backend saat ini tidak memasang test runner, testing utility, HTTP test client, script test, atau test suite. Jangan menambahkan framework pengujian sampai pemilik repository memutuskan kebutuhan dan pendekatannya.
 
-`DATABASE_TEST_URL` wajib:
+Verifikasi minimum untuk setiap perubahan adalah lint, format check, build, serta smoke test terfokus terhadap perilaku yang diubah. Perubahan kontrak API juga wajib diperiksa melalui OpenAPI. Perubahan entity tetap memerlukan migration eksplisit yang ditinjau sebelum dijalankan.
 
-- hanya aktif saat `NODE_ENV=test`;
-- menunjuk database khusus test, idealnya nama berakhiran `_test`;
-- ditolak bila memakai database production atau host yang tidak diizinkan;
-- dijalankan melalui migration eksplisit sebelum suite.
-
-Minimum risk-based test cases:
-
-- nominal, tax basis points, rounding, safe integer, dan price snapshot;
-- status transition dan actor authorization;
-- duplicate payment, idempotency key, retry, dan concurrent payment confirmation;
-- row lock dan FEFO allocation ketika inventory aktif;
-- JWT cookie, refresh rotation, single active session, revocation segera, role guard, CSRF, dan PIN redaction;
-- error envelope, stable error code, pagination metadata, dan OpenAPI schema;
-- S3 upload validation untuk MIME, magic bytes, ukuran, dan unauthorized access;
-- outbox retry, duplicate delivery, dan terminal failure;
-- migration smoke terhadap database kosong.
-
-Script standar:
-
-`bash
-pnpm test
-pnpm test:watch
-pnpm test:coverage
-`
+Ketiadaan automated test adalah risiko yang diterima untuk baseline saat ini, bukan bukti bahwa behavior telah aman. Sebelum aturan bisnis berisiko tinggi seperti uang, stok, idempotensi, atau concurrency diimplementasikan, keputusan tentang automated testing harus dibuka kembali.
 
 ## 12. Quality gates dan definition of done
 
 Sebelum feature dianggap siap:
 
-`bash
+```bash
 pnpm lint
 pnpm format:check
 pnpm build
-pnpm test
-`
+```
 
 Feature yang mengubah entity wajib memiliki migration eksplisit dan migration smoke test. Feature yang mengubah API wajib memperbarui OpenAPI dan menghasilkan tipe frontend melalui workflow `pnpm api:types`; generated frontend type tidak diedit manual.
 
@@ -375,5 +348,5 @@ Deployment trigger belum dikunci oleh owner, tetapi seluruh quality gate di atas
 - [ ] Nominal memakai integer dan snapshot historis.
 - [ ] Migration eksplisit sudah direview.
 - [ ] Log tidak mengandung secret, PII berlebihan, body sensitif, atau raw SQL.
-- [ ] Loading, success, empty, failure, retry, dan concurrency case diuji.
-- [ ] `pnpm lint`, `pnpm format:check`, `pnpm build`, dan `pnpm test` lulus.
+- [ ] Loading, success, empty, failure, retry, dan concurrency case diverifikasi sesuai risiko perubahan.
+- [ ] `pnpm lint`, `pnpm format:check`, dan `pnpm build` lulus.
