@@ -2,6 +2,13 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
+## [0.2.2] - 2026-11-10
+
+### Fixed
+
+- Menjaga penggantian dan penghapusan gambar menu tetap aman terhadap konkurensi row-lock; object lama dibersihkan berdasarkan snapshot yang benar setelah commit.
+- Verifikasi object S3 kini menolak content type yang kosong selain MIME WebP.
+
 ## [0.2.1] - 2026-11-10
 
 ### Fixed

@@ -1,6 +1,6 @@
 # Backend Release Roadmap
 
-Status: `v0.2.1` released; `v0.3.0` next milestone
+Status: `v0.2.2` released; `v0.3.0` next milestone
 
 Target operasional pertama: `v1.0.0`
 
