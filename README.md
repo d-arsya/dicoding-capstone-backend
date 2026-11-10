@@ -32,6 +32,8 @@ URL tersebut tersedia juga di produksi. Atur `DATABASE_URL`, `CORS_ORIGINS`, dan
 
 Semua respons controller API dibungkus interceptor global. Respons sukses health memuat `status`, versi produk, commit SHA, dan map `integrations`. Error HTTP memakai bentuk yang sama dengan `success:false`, `data:{}`, `meta:null`, dan rincian error pada `error`; kode status HTTP tetap dipertahankan. Error tak terduga dikirim tanpa detail internal. Endpoint paginasi mengembalikan `PaginatedResult(items, { page, limit, total })` agar interceptor mengisi `meta`.
 
+OpenAPI mendokumentasikan envelope yang sama untuk setiap endpoint melalui schema `success`, `data`, `meta`, dan `error`; payload feature berada di dalam `data`, bukan menggantikan envelope.
+
 Request staf memakai cookie credentialed dan CSRF token. Origin CORS harus exact; frontend API client perlu mengaktifkan `withCredentials`. `S3_ENDPOINT` adalah endpoint internal untuk verifikasi object, sedangkan `S3_PUBLIC` adalah endpoint yang dipakai presigned URL browser dan boleh fallback ke endpoint internal pada development.
 
 Validasi request berbasis Zod sudah didaftarkan secara global. Saat menambah endpoint dengan input, definisikan schema Zod pada DTO fitur dan pasang melalui `@Body({ schema })`, `@Query({ schema })`, atau `@Param({ schema })`; input tanpa schema tidak divalidasi otomatis.

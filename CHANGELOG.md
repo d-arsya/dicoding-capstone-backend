@@ -2,6 +2,15 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
+## [0.2.2a] - 2026-11-10
+
+### Fixed
+
+- Seluruh endpoint auth, staff, restaurant, catalog, table, dan public API kini mendokumentasikan response envelope `{ success, data, meta, error }` di OpenAPI.
+- Response paginasi mendokumentasikan `data` sebagai array dan `meta` sebagai `ApiMetaDto`.
+- OpenAPI response status diselaraskan dengan status HTTP aktual, termasuk `201` untuk create dan `200` untuk mutation yang memakai `@HttpCode(200)`.
+- Generated frontend OpenAPI types diperbarui dari kontrak terbaru.
+
 ## [0.2.2] - 2026-11-10
 
 ### Fixed
