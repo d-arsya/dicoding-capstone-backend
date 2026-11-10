@@ -46,6 +46,9 @@ export class MenuItemResponseDto {
   @ApiProperty() sortOrder!: number;
   @ApiProperty() isActive!: boolean;
   @ApiProperty() isAvailable!: boolean;
+  @ApiProperty() inventoryTracked!: boolean;
+  @ApiProperty({ nullable: true }) inventoryAvailable!: boolean | null;
+  @ApiProperty() effectiveAvailable!: boolean;
   @ApiProperty({ type: [MenuOptionGroupResponseDto] })
   optionGroups!: MenuOptionGroupResponseDto[];
 }

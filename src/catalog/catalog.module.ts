@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module.js';
 import { IntegrationModule } from '../integrations/integration.module.js';
 import { RestaurantModule } from '../restaurant/restaurant.module.js';
+import { InventoryModule } from '../inventory/inventory.module.js';
 import { CategoryEntity } from './entities/category.entity.js';
 import { MenuItemEntity } from './entities/menu-item.entity.js';
 import { MenuOptionChoiceEntity } from './entities/menu-option-choice.entity.js';
@@ -21,6 +22,7 @@ import { PublicCatalogController } from './public-catalog.controller.js';
     AuthModule,
     IntegrationModule,
     RestaurantModule,
+    InventoryModule,
     TypeOrmModule.forFeature([
       CategoryEntity,
       MenuItemEntity,

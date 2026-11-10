@@ -1,0 +1,125 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiMetaDto } from '../common/api-response.dto.js';
+
+export class IngredientStockSummaryDto {
+  @ApiProperty() validQuantity!: number;
+  @ApiProperty() expiredQuantity!: number;
+  @ApiProperty() lowStockThreshold!: number;
+  @ApiProperty({ enum: ['out_of_stock', 'low_stock', 'in_stock'] })
+  stockStatus!: string;
+}
+
+export class IngredientResponseDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ enum: ['gram', 'milliliter', 'piece'] }) baseUnit!: string;
+  @ApiProperty() requiresExpiry!: boolean;
+  @ApiProperty() lowStockThreshold!: number;
+  @ApiProperty() isActive!: boolean;
+  @ApiProperty() stock!: IngredientStockSummaryDto;
+}
+
+export class IngredientListResponseDto {
+  @ApiProperty({ type: [IngredientResponseDto] })
+  data!: IngredientResponseDto[];
+  @ApiProperty({ type: ApiMetaDto }) meta!: ApiMetaDto;
+}
+
+export class PurchaseItemResponseDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) ingredientId!: string;
+  @ApiProperty() ingredientName!: string;
+  @ApiProperty() baseUnit!: string;
+  @ApiProperty() quantity!: number;
+  @ApiProperty() totalCost!: number;
+  @ApiProperty({ nullable: true }) expiresOn!: string | null;
+}
+
+export class PurchaseResponseDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ enum: ['draft', 'received', 'cancelled'] }) status!: string;
+  @ApiProperty() purchasedOn!: string;
+  @ApiProperty({ nullable: true }) supplierName!: string | null;
+  @ApiProperty({ nullable: true }) referenceNumber!: string | null;
+  @ApiProperty({ nullable: true }) note!: string | null;
+  @ApiProperty({ format: 'uuid' }) createdBy!: string;
+  @ApiProperty({ format: 'uuid', nullable: true }) receivedBy!: string | null;
+  @ApiProperty({ nullable: true }) receivedAt!: string | null;
+  @ApiProperty({ nullable: true }) recordedReceivedAt!: string | null;
+  @ApiProperty({ type: [PurchaseItemResponseDto] })
+  items!: PurchaseItemResponseDto[];
+  @ApiProperty() totalCost!: number;
+}
+
+export class PurchaseListResponseDto {
+  @ApiProperty({ type: [PurchaseResponseDto] }) data!: PurchaseResponseDto[];
+  @ApiProperty({ type: ApiMetaDto }) meta!: ApiMetaDto;
+}
+
+export class StockBatchResponseDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) ingredientId!: string;
+  @ApiProperty() originalQuantity!: number;
+  @ApiProperty() remainingQuantity!: number;
+  @ApiProperty() originalCost!: number;
+  @ApiProperty() remainingCost!: number;
+  @ApiProperty({ nullable: true }) expiresOn!: string | null;
+  @ApiProperty() receivedAt!: string;
+  @ApiProperty({ enum: ['available', 'expired', 'depleted'] }) status!: string;
+}
+
+export class StockBatchListResponseDto {
+  @ApiProperty({ type: [StockBatchResponseDto] })
+  data!: StockBatchResponseDto[];
+  @ApiProperty({ type: ApiMetaDto }) meta!: ApiMetaDto;
+}
+
+export class StockLedgerResponseDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) ingredientId!: string;
+  @ApiProperty({ format: 'uuid' }) batchId!: string;
+  @ApiProperty() movementType!: string;
+  @ApiProperty() quantityDelta!: number;
+  @ApiProperty() costDelta!: number;
+  @ApiProperty() sourceType!: string;
+  @ApiProperty({ format: 'uuid' }) sourceId!: string;
+  @ApiProperty({ format: 'uuid', nullable: true }) actorUserId!: string | null;
+  @ApiProperty({ nullable: true }) requestId!: string | null;
+  @ApiProperty() effectiveAt!: string;
+  @ApiProperty() recordedAt!: string;
+}
+
+export class StockLedgerListResponseDto {
+  @ApiProperty({ type: [StockLedgerResponseDto] })
+  data!: StockLedgerResponseDto[];
+  @ApiProperty({ type: ApiMetaDto }) meta!: ApiMetaDto;
+}
+
+export class RecipeComponentResponseDto {
+  @ApiProperty({ format: 'uuid' }) ingredientId!: string;
+  @ApiProperty() ingredientName!: string;
+  @ApiProperty() baseUnit!: string;
+  @ApiProperty() quantity!: number;
+}
+
+export class RecipeAdjustmentResponseDto {
+  @ApiProperty({ format: 'uuid' }) optionChoiceId!: string;
+  @ApiProperty({ format: 'uuid' }) ingredientId!: string;
+  @ApiProperty() ingredientName!: string;
+  @ApiProperty() baseUnit!: string;
+  @ApiProperty() quantityDelta!: number;
+}
+
+export class MenuRecipeResponseDto {
+  @ApiProperty({ format: 'uuid' }) menuItemId!: string;
+  @ApiProperty() revision!: number;
+  @ApiProperty({ type: [RecipeComponentResponseDto] })
+  components!: RecipeComponentResponseDto[];
+  @ApiProperty({ type: [RecipeAdjustmentResponseDto] })
+  optionAdjustments!: RecipeAdjustmentResponseDto[];
+  @ApiProperty() inventoryTracked!: boolean;
+}
+
+export class IdempotentPurchaseResponseDto extends PurchaseResponseDto {
+  @ApiPropertyOptional() replay?: boolean;
+}

@@ -13,6 +13,7 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { PaginatedResult } from '../common/api-response.js';
 import { S3StorageClient } from '../integrations/s3/s3-storage.client.js';
 import { RestaurantService } from '../restaurant/restaurant.service.js';
+import { InventoryService } from '../inventory/inventory.service.js';
 import { CategoryEntity } from './entities/category.entity.js';
 import { MenuItemEntity } from './entities/menu-item.entity.js';
 import { MenuOptionChoiceEntity } from './entities/menu-option-choice.entity.js';
@@ -42,6 +43,7 @@ export class CatalogService {
     private readonly authService: AuthService,
     private readonly restaurantService: RestaurantService,
     private readonly storage: S3StorageClient,
+    private readonly inventoryService: InventoryService,
   ) {}
 
   async listCategories(input: CategoryListInput) {
@@ -166,15 +168,23 @@ export class CatalogService {
       .skip((input.page - 1) * input.limit)
       .take(input.limit)
       .getManyAndCount();
+    const availability = await this.inventoryService.getAvailabilityMap(
+      items.map((item) => item.id),
+    );
     return new PaginatedResult(
-      await Promise.all(items.map((item) => this.toMenuItem(item, false))),
+      await Promise.all(
+        items.map((item) =>
+          this.toMenuItem(item, false, undefined, undefined, availability),
+        ),
+      ),
       { page: input.page, limit: input.limit, total },
     );
   }
 
   async getMenuItem(id: string) {
     const item = await this.getMenuItemEntity(id);
-    return this.toMenuItem(item, true);
+    const availability = await this.inventoryService.getAvailabilityMap([id]);
+    return this.toMenuItem(item, true, undefined, undefined, availability);
   }
 
   async createMenuItem(
@@ -201,7 +211,7 @@ export class CatalogService {
       );
       return created;
     });
-    return this.toMenuItem(item, true);
+    return this.getMenuItem(item.id);
   }
 
   async updateMenuItem(
@@ -223,7 +233,7 @@ export class CatalogService {
       });
       return item;
     });
-    return this.toMenuItem(updated, true);
+    return this.getMenuItem(updated.id);
   }
 
   async createOptionGroup(
@@ -550,6 +560,9 @@ export class CatalogService {
     const groupsByItem = this.groupBy(groups, (group) => group.menuItemId);
     const choicesByGroup = this.groupBy(choices, (choice) => choice.groupId);
     const itemsByCategory = this.groupBy(items, (item) => item.categoryId);
+    const availability = await this.inventoryService.getAvailabilityMap(
+      items.map((item) => item.id),
+    );
     return {
       generatedAt: new Date().toISOString(),
       restaurantId: config.id,
@@ -577,6 +590,8 @@ export class CatalogService {
                 true,
                 groupsByItem.get(item.id) ?? [],
                 choicesByGroup,
+                availability,
+                true,
               ),
             ),
           ),
@@ -590,6 +605,15 @@ export class CatalogService {
     includeOptions: boolean,
     groups?: MenuOptionGroupEntity[],
     choicesByGroup?: Map<string, MenuOptionChoiceEntity[]>,
+    availability?: Map<
+      string,
+      {
+        inventoryTracked: boolean;
+        inventoryAvailable: boolean | null;
+        effectiveAvailable: boolean;
+      }
+    >,
+    publicMode = false,
   ) {
     let optionGroups: ReturnType<CatalogService['toGroup']>[] = [];
     if (includeOptions) {
@@ -615,7 +639,7 @@ export class CatalogService {
       );
     }
     return {
-      ...this.toMenu(item),
+      ...this.toMenu(item, availability?.get(item.id), publicMode),
       image: await this.imageUrl(item.imageStorageKey),
       optionGroups,
     };
@@ -647,7 +671,20 @@ export class CatalogService {
       isActive: category.isActive,
     };
   }
-  private toMenu(item: MenuItemEntity) {
+  private toMenu(
+    item: MenuItemEntity,
+    availability?: {
+      inventoryTracked: boolean;
+      inventoryAvailable: boolean | null;
+      effectiveAvailable: boolean;
+    },
+    publicMode = false,
+  ) {
+    const resolved = availability ?? {
+      inventoryTracked: false,
+      inventoryAvailable: null,
+      effectiveAvailable: item.isAvailable,
+    };
     return {
       id: item.id,
       categoryId: item.categoryId,
@@ -656,7 +693,10 @@ export class CatalogService {
       price: item.price,
       sortOrder: item.sortOrder,
       isActive: item.isActive,
-      isAvailable: item.isAvailable,
+      isAvailable: publicMode ? resolved.effectiveAvailable : item.isAvailable,
+      inventoryTracked: resolved.inventoryTracked,
+      inventoryAvailable: resolved.inventoryAvailable,
+      effectiveAvailable: resolved.effectiveAvailable,
     };
   }
   private toGroup(

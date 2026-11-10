@@ -1,6 +1,6 @@
 # Banyu Bening Resto API
 
-Backend NestJS untuk aplikasi Banyu Bening Resto. Identity/access, staff management, konfigurasi restoran, katalog master data, meja/QR, customer ordering QR, cashier queue read-only, koneksi PostgreSQL, health check, dan dokumentasi OpenAPI tersedia. Payment confirmation, inventory, dan fulfillment belum dibangun.
+Backend NestJS untuk aplikasi Banyu Bening Resto. Identity/access, staff management, konfigurasi restoran, katalog master data, meja/QR, customer ordering QR, cashier queue read-only, inventory/BOM foundation, koneksi PostgreSQL, health check, dan dokumentasi OpenAPI tersedia. Payment confirmation, stock consumption, HPP, dan fulfillment belum dibangun.
 
 Roadmap capability dan aturan release backend tersedia di [Backend Release Roadmap](docs/backend-release-roadmap.md). Satu versi adalah satu milestone dan dapat terdiri dari banyak commit.
 
@@ -15,20 +15,22 @@ pnpm start:dev
 
 Backend berjalan di `http://localhost:4050`. Startup gagal jika variabel lingkungan tidak valid atau PostgreSQL tidak dapat dihubungi. Frontend lokal berjalan di `http://localhost:5173`.
 
-| URL              | Kegunaan                                                                                                              |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `/api/v1/health` | Memeriksa PostgreSQL, Centrifugo, S3, Brevo, dan WAHA secara paralel; setiap dependency melaporkan statusnya sendiri. |
-| `/api/v1/auth/*` | CSRF bootstrap, login, refresh rotation, logout, dan current user berbasis cookie.                                    |
-| `/api/v1/staff`  | Staff listing dan management sesuai hierarchy Owner → Admin → Cashier.                                                |
-| `/api/v1/restaurant-config` | Konfigurasi restoran dan riwayat tarif pajak untuk Owner/Admin. |
-| `/api/v1/categories` dan `/api/v1/menu-items` | Master kategori, menu, opsi, dan foundation upload gambar untuk Admin. |
-| `/api/v1/tables` | Master meja, ordering URL, dan rotasi token QR untuk Admin. |
-| `/api/v1/public/catalog` dan `/api/v1/public/tables/:token` | Public catalog dan resolusi meja tanpa autentikasi. |
-| `/api/v1/public/tables/:token/orders` dan `/api/v1/public/orders/:token` | Create order idempoten dari QR meja dan tracking status publik. |
-| `/api/v1/orders` | Antrean dan detail order read-only untuk Cashier. |
-| `/openapi.json`  | Kontrak OpenAPI yang dihasilkan dari anotasi NestJS.                                                                  |
-| `/docs`          | Dokumentasi interaktif Scalar dengan identitas Banyu Bening.                                                          |
-| `/`              | Mengarahkan browser ke `/docs`.                                                                                       |
+| URL                                                                      | Kegunaan                                                                                                              |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `/api/v1/health`                                                         | Memeriksa PostgreSQL, Centrifugo, S3, Brevo, dan WAHA secara paralel; setiap dependency melaporkan statusnya sendiri. |
+| `/api/v1/auth/*`                                                         | CSRF bootstrap, login, refresh rotation, logout, dan current user berbasis cookie.                                    |
+| `/api/v1/staff`                                                          | Staff listing dan management sesuai hierarchy Owner → Admin → Cashier.                                                |
+| `/api/v1/restaurant-config`                                              | Konfigurasi restoran dan riwayat tarif pajak untuk Owner/Admin.                                                       |
+| `/api/v1/categories` dan `/api/v1/menu-items`                            | Master kategori, menu, opsi, dan foundation upload gambar untuk Admin.                                                |
+| `/api/v1/tables`                                                         | Master meja, ordering URL, dan rotasi token QR untuk Admin.                                                           |
+| `/api/v1/public/catalog` dan `/api/v1/public/tables/:token`              | Public catalog dan resolusi meja tanpa autentikasi.                                                                   |
+| `/api/v1/public/tables/:token/orders` dan `/api/v1/public/orders/:token` | Create order idempoten dari QR meja dan tracking status publik.                                                       |
+| `/api/v1/orders`                                                         | Antrean dan detail order read-only untuk Cashier.                                                                     |
+| `/api/v1/ingredients`, `/api/v1/purchases`                               | Master ingredient, draft/receive purchase, stock batch, dan ledger untuk Owner/Admin.                                 |
+| `/api/v1/menu-items/:id/recipe`                                          | BOM menu dan signed option adjustment untuk Owner/Admin.                                                              |
+| `/openapi.json`                                                          | Kontrak OpenAPI yang dihasilkan dari anotasi NestJS.                                                                  |
+| `/docs`                                                                  | Dokumentasi interaktif Scalar dengan identitas Banyu Bening.                                                          |
+| `/`                                                                      | Mengarahkan browser ke `/docs`.                                                                                       |
 
 URL tersebut tersedia juga di produksi. Atur `DATABASE_URL`, `CORS_ORIGINS`, dan secret auth pada environment server sebelum mendorong perubahan ke branch yang memicu deploy. Workflow deploy yang ada tidak mengatur variabel aplikasi ini.
 
@@ -61,6 +63,8 @@ pnpm db:migrate:local
 Setelah migration berhasil, jalankan [`docs/auth-bootstrap.sql`](docs/auth-bootstrap.sql) secara manual untuk membuat tiga akun awal. Credential di dalam file diketahui dan tidak boleh diperlakukan sebagai secret production.
 
 Kontrak master data, aturan role, lifecycle tarif, dan flow presigned WebP tercatat di [`docs/backend-master-data.md`](docs/backend-master-data.md). Kontrak customer ordering, snapshot harga, invoice harian, expiry, QRIS static configuration, dan idempotency tercatat di [`docs/backend-customer-ordering.md`](docs/backend-customer-ordering.md). Migration tidak menanam kategori, menu, atau meja demo.
+
+Kontrak inventory, purchase receive, expiry, FEFO, BOM, dan snapshot kebutuhan bahan tercatat di [`docs/backend-inventory-bom.md`](docs/backend-inventory-bom.md). Stok belum dipotong sebelum order berstatus `Paid`.
 
 `db:generate` membaca `.env.local` dan menghasilkan file migrasi bertimestamp di `src/database/migrations`. `db:migrate:local` menjalankan migrasi yang sudah ditinjau. Untuk environment server yang telah menyediakan variabel melalui proses, gunakan `pnpm db:migrate`; perintah ini tidak dipanggil otomatis oleh aplikasi atau workflow deploy.
 

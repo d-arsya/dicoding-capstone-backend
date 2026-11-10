@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { RestaurantModule } from '../restaurant/restaurant.module.js';
 import { TablesModule } from '../tables/tables.module.js';
+import { InventoryModule } from '../inventory/inventory.module.js';
 import { IdempotencyRecordEntity } from './entities/idempotency-record.entity.js';
 import { InvoiceCounterEntity } from './entities/invoice-counter.entity.js';
 import { OrderEntity } from './entities/order.entity.js';
@@ -24,6 +25,7 @@ import { OrdersService } from './orders.service.js';
     CatalogModule,
     RestaurantModule,
     TablesModule,
+    InventoryModule,
     TypeOrmModule.forFeature([
       IdempotencyRecordEntity,
       InvoiceCounterEntity,

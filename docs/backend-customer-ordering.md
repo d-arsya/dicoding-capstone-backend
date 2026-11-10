@@ -6,7 +6,7 @@ Dokumen ini menjelaskan vertical slice pemesanan pelanggan yang tersedia pada mi
 
 1. Pelanggan membuka URL dari token QR meja dan membaca `/public/catalog`.
 2. Pelanggan mengirim `POST /public/tables/:tableToken/orders` dengan `Idempotency-Key` UUID v4.
-3. Backend mengunci meja serta master menu/opsi, memvalidasi availability, menghitung subtotal dan pajak basis points dengan `BigInt`, lalu menyimpan snapshot historis.
+3. Backend mengunci meja serta master menu/opsi, memvalidasi availability dan kebutuhan BOM jika menu inventory-tracked, menghitung subtotal dan pajak basis points dengan `BigInt`, lalu menyimpan snapshot historis.
 4. Cash dimulai sebagai `pending_payment`; QRIS dimulai sebagai `pending_proof` dan hanya tersedia jika QRIS static telah dikonfigurasi.
 5. Pelanggan membaca `GET /public/orders/:orderToken`; Cashier membaca queue/detail melalui `GET /orders` dan `GET /orders/:id`.
 6. Scheduler setiap menit dan lazy expiry mengubah order yang melewati batas menjadi `expired`.
@@ -43,4 +43,4 @@ Owner/Admin meminta presigned PUT lima menit melalui `/restaurant-config/qris-im
 
 ## PII dan batas milestone
 
-Telepon tidak ditulis ke log atau audit metadata dan hanya ditampilkan penuh pada detail Cashier; queue menampilkan nomor tersamarkan. Tidak ada anonymization otomatis. Milestone ini belum mencakup payment proof, perubahan `Paid`, inventory/HPP, fulfillment, void, manual Cashier order, realtime event, transactional outbox, atau frontend implementation.
+Telepon tidak ditulis ke log atau audit metadata dan hanya ditampilkan penuh pada detail Cashier; queue menampilkan nomor tersamarkan. Tidak ada anonymization otomatis. Milestone `v0.4.0` menambahkan snapshot kebutuhan bahan dan pemeriksaan stok tanpa reservasi atau pemotongan. Milestone ini belum mencakup payment proof, perubahan `Paid`, stock consumption/HPP, fulfillment, void, manual Cashier order, realtime event, transactional outbox, atau frontend implementation.

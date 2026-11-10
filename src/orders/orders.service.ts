@@ -21,6 +21,10 @@ import { RestaurantConfigEntity } from '../restaurant/entities/restaurant-config
 import { RestaurantService } from '../restaurant/restaurant.service.js';
 import { TaxRateEntity } from '../restaurant/entities/tax-rate.entity.js';
 import { RestaurantTableEntity } from '../tables/entities/restaurant-table.entity.js';
+import {
+  InventoryService,
+  type InventoryRequirement,
+} from '../inventory/inventory.service.js';
 import { IdempotencyRecordEntity } from './entities/idempotency-record.entity.js';
 import { InvoiceCounterEntity } from './entities/invoice-counter.entity.js';
 import {
@@ -59,6 +63,8 @@ interface ItemSnapshot {
     optionGroupId: string;
     optionChoiceId: string;
   }>;
+  inventoryRequirements: InventoryRequirement[];
+  inventoryRevision: number | null;
 }
 
 interface OrderData {
@@ -91,6 +97,7 @@ export class OrdersService {
     private readonly dataSource: DataSource,
     private readonly restaurantService: RestaurantService,
     private readonly authService: AuthService,
+    private readonly inventoryService: InventoryService,
   ) {}
 
   async createPublicOrder(
@@ -219,6 +226,15 @@ export class OrdersService {
             note: snapshot.note,
             sortOrder: index,
           }),
+        );
+        await this.inventoryService.saveOrderRequirementSnapshots(
+          manager,
+          snapshot.id,
+          {
+            tracked: snapshot.inventoryRequirements.length > 0,
+            revision: snapshot.inventoryRevision,
+            requirements: snapshot.inventoryRequirements,
+          },
         );
         if (snapshot.options.length > 0) {
           await manager.getRepository(OrderItemOptionEntity).save(
@@ -543,8 +559,22 @@ export class OrdersService {
             optionChoiceId: choice.id,
           };
         }),
+        inventoryRequirements: [],
+        inventoryRevision: null,
       });
+      const inventory = await this.inventoryService.resolveMenuRequirements(
+        manager,
+        menu.id,
+        item.optionChoiceIds,
+        item.quantity,
+      );
+      result[result.length - 1].inventoryRequirements = inventory.requirements;
+      result[result.length - 1].inventoryRevision = inventory.revision;
     }
+    await this.inventoryService.assertCartStock(
+      manager,
+      result.flatMap((snapshot) => snapshot.inventoryRequirements),
+    );
     return result;
   }
 
@@ -585,6 +615,8 @@ export class OrdersService {
         optionGroupId: option.optionGroupId,
         optionChoiceId: option.optionChoiceId,
       })),
+      inventoryRequirements: [],
+      inventoryRevision: null,
     }));
   }
 

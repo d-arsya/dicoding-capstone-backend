@@ -14,6 +14,7 @@ import { RestaurantModule } from './restaurant/restaurant.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { TablesModule } from './tables/tables.module.js';
 import { OrdersModule } from './orders/orders.module.js';
+import { InventoryModule } from './inventory/inventory.module.js';
 import { CsrfGuard } from './auth/csrf.guard.js';
 
 @Module({
@@ -85,6 +86,7 @@ import { CsrfGuard } from './auth/csrf.guard.js';
     CatalogModule,
     TablesModule,
     OrdersModule,
+    InventoryModule,
     HealthModule,
   ],
   providers: [

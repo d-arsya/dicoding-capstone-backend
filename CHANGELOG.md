@@ -2,6 +2,21 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
+## [0.4.0] - 2026-11-11
+
+### Added
+
+- Master ingredient dengan immutable base unit integer, expiry policy, threshold, dan stock summary.
+- Draft/receive/cancel purchase dengan stock batch, immutable ledger, FEFO ordering, backdated receive, dan idempotency receive.
+- Mutable menu BOM dengan optimistic revision, signed option adjustment, serta snapshot kebutuhan bahan pada order baru.
+- Effective menu availability berdasarkan override manual dan valid stock tanpa mengekspos detail inventory ke public catalog.
+
+### Known limitations
+
+- Belum ada stock consumption, HPP aktual, payment confirmation, opening balance, stock opname, atau stock adjustment.
+- Purchase received immutable sampai milestone stock opname.
+- Tidak ada reservasi sehingga pemeriksaan stok saat create order tidak menjamin ketersediaan saat pembayaran.
+
 ## [0.3.0] - 2026-11-11
 
 ### Added
@@ -108,5 +123,6 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 - Integration adapters baru menyediakan foundation dan health diagnostics; belum dipicu oleh business event.
 
 [0.1.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.1.0
+[0.4.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.4.0
 [0.3.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.3.0
 [0.0.1]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.0.1
