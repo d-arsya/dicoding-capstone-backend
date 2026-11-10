@@ -2,6 +2,28 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
+## [0.1.0] - 2026-11-10
+
+### Added
+
+- Identity and access foundation untuk Owner, Admin, dan Cashier.
+- Login, refresh-token rotation dengan reuse detection, logout, current-user, dan single active session.
+- CSRF protection, throttling, role guard, staff management, dan immediate session revocation.
+- Entity serta migration eksplisit untuk users, auth sessions, dan audit logs.
+- SQL bootstrap manual idempoten untuk tiga akun awal; test memakai seeder terisolasi.
+- Test suite untuk auth, session, role hierarchy, cookie/CSRF behavior, migration, dan HTTP smoke flow.
+
+### Security
+
+- Password dan PIN disimpan sebagai bcrypt hash dengan cost 12.
+- Token hanya dikirim melalui HttpOnly cookie bernama `access_token`, `refresh_token`, dan `csrf_token`.
+- Credential, token, PIN, dan secret tidak dikirim ke client atau dicatat ke log.
+
+### Known limitations
+
+- Credential bootstrap (`password` / `1234`) sengaja diketahui dan harus diganti secara operasional sebelum penggunaan production.
+- Modul katalog, meja, order, payment, inventory, reporting, dan review belum termasuk milestone ini.
+
 ## [0.0.1] - 2026-11-10
 
 ### Added
@@ -28,6 +50,6 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 
 - Belum ada entity atau modul bisnis untuk authentication, katalog, meja, order, payment, inventory, reporting, maupun review.
 - Integration adapters baru menyediakan foundation dan health diagnostics; belum dipicu oleh business event.
-- Automated test runner dan test suite belum tersedia.
 
+[0.1.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.1.0
 [0.0.1]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.0.1
