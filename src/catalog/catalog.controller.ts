@@ -221,67 +221,6 @@ export class MenuController {
     );
   }
 
-  @Patch('option-groups/:id')
-  @ApiOkResponse({ type: MenuOptionGroupResponseDto })
-  @ApiOperation({
-    operationId: 'updateMenuOptionGroup',
-    summary: 'Update a menu option group',
-  })
-  updateGroup(
-    @CurrentUser() actor: AuthenticatedUser,
-    @Param({ schema: menuOptionGroupIdParamsSchema }) params: { id: string },
-    @Body({ schema: menuOptionGroupUpdateSchema })
-    input: MenuOptionGroupUpdateInput,
-  ) {
-    return this.catalogService.updateOptionGroup(
-      actor,
-      params.id,
-      input,
-      this.requestId(),
-    );
-  }
-
-  @Post('option-groups/:groupId/choices')
-  @ApiOkResponse({ type: MenuOptionChoiceResponseDto })
-  @ApiOperation({
-    operationId: 'createMenuOptionChoice',
-    summary: 'Create a menu option choice',
-  })
-  createChoice(
-    @CurrentUser() actor: AuthenticatedUser,
-    @Param({ schema: menuOptionChoiceGroupParamsSchema })
-    params: { groupId: string },
-    @Body({ schema: menuOptionChoiceCreateSchema })
-    input: MenuOptionChoiceCreateInput,
-  ) {
-    return this.catalogService.createOptionChoice(
-      actor,
-      params.groupId,
-      input,
-      this.requestId(),
-    );
-  }
-
-  @Patch('option-choices/:id')
-  @ApiOkResponse({ type: MenuOptionChoiceResponseDto })
-  @ApiOperation({
-    operationId: 'updateMenuOptionChoice',
-    summary: 'Update a menu option choice',
-  })
-  updateChoice(
-    @CurrentUser() actor: AuthenticatedUser,
-    @Param({ schema: menuOptionChoiceIdParamsSchema }) params: { id: string },
-    @Body({ schema: menuOptionChoiceUpdateSchema })
-    input: MenuOptionChoiceUpdateInput,
-  ) {
-    return this.catalogService.updateOptionChoice(
-      actor,
-      params.id,
-      input,
-      this.requestId(),
-    );
-  }
-
   @Post(':id/image-upload')
   @HttpCode(200)
   @ApiOkResponse({
@@ -347,6 +286,93 @@ export class MenuController {
     @Param({ schema: menuItemIdParamsSchema }) params: { id: string },
   ) {
     return this.catalogService.removeImage(actor, params.id, this.requestId());
+  }
+
+  private requestId() {
+    return requestContext.getStore()?.requestId ?? null;
+  }
+}
+
+@ApiCookieAuth('access_token')
+@UseGuards(AuthGuard, SessionGuard, RolesGuard)
+@Roles(UserRole.ADMIN)
+@ApiTags('Menu Options')
+@Controller('menu-option-groups')
+export class MenuOptionGroupController {
+  constructor(private readonly catalogService: CatalogService) {}
+
+  @Patch(':id')
+  @ApiOkResponse({ type: MenuOptionGroupResponseDto })
+  @ApiOperation({
+    operationId: 'updateMenuOptionGroup',
+    summary: 'Update a menu option group',
+  })
+  update(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param({ schema: menuOptionGroupIdParamsSchema }) params: { id: string },
+    @Body({ schema: menuOptionGroupUpdateSchema })
+    input: MenuOptionGroupUpdateInput,
+  ) {
+    return this.catalogService.updateOptionGroup(
+      actor,
+      params.id,
+      input,
+      this.requestId(),
+    );
+  }
+
+  @Post(':groupId/choices')
+  @ApiOkResponse({ type: MenuOptionChoiceResponseDto })
+  @ApiOperation({
+    operationId: 'createMenuOptionChoice',
+    summary: 'Create a menu option choice',
+  })
+  createChoice(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param({ schema: menuOptionChoiceGroupParamsSchema })
+    params: { groupId: string },
+    @Body({ schema: menuOptionChoiceCreateSchema })
+    input: MenuOptionChoiceCreateInput,
+  ) {
+    return this.catalogService.createOptionChoice(
+      actor,
+      params.groupId,
+      input,
+      this.requestId(),
+    );
+  }
+
+  private requestId() {
+    return requestContext.getStore()?.requestId ?? null;
+  }
+}
+
+@ApiCookieAuth('access_token')
+@UseGuards(AuthGuard, SessionGuard, RolesGuard)
+@Roles(UserRole.ADMIN)
+@ApiTags('Menu Options')
+@Controller('menu-option-choices')
+export class MenuOptionChoiceController {
+  constructor(private readonly catalogService: CatalogService) {}
+
+  @Patch(':id')
+  @ApiOkResponse({ type: MenuOptionChoiceResponseDto })
+  @ApiOperation({
+    operationId: 'updateMenuOptionChoice',
+    summary: 'Update a menu option choice',
+  })
+  update(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param({ schema: menuOptionChoiceIdParamsSchema }) params: { id: string },
+    @Body({ schema: menuOptionChoiceUpdateSchema })
+    input: MenuOptionChoiceUpdateInput,
+  ) {
+    return this.catalogService.updateOptionChoice(
+      actor,
+      params.id,
+      input,
+      this.requestId(),
+    );
   }
 
   private requestId() {

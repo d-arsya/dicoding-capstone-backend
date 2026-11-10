@@ -8,7 +8,12 @@ import { MenuItemEntity } from './entities/menu-item.entity.js';
 import { MenuOptionChoiceEntity } from './entities/menu-option-choice.entity.js';
 import { MenuOptionGroupEntity } from './entities/menu-option-group.entity.js';
 import { CatalogService } from './catalog.service.js';
-import { CategoryController, MenuController } from './catalog.controller.js';
+import {
+  CategoryController,
+  MenuController,
+  MenuOptionChoiceController,
+  MenuOptionGroupController,
+} from './catalog.controller.js';
 import { PublicCatalogController } from './public-catalog.controller.js';
 
 @Module({
@@ -23,7 +28,13 @@ import { PublicCatalogController } from './public-catalog.controller.js';
       MenuOptionChoiceEntity,
     ]),
   ],
-  controllers: [CategoryController, MenuController, PublicCatalogController],
+  controllers: [
+    CategoryController,
+    MenuController,
+    MenuOptionGroupController,
+    MenuOptionChoiceController,
+    PublicCatalogController,
+  ],
   providers: [CatalogService],
   exports: [CatalogService],
 })
