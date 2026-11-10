@@ -2,7 +2,9 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  PayloadTooLargeException,
   ServiceUnavailableException,
+  UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
@@ -11,10 +13,14 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { PaginatedResult } from '../common/api-response.js';
 import { RestaurantConfigEntity } from './entities/restaurant-config.entity.js';
 import { TaxRateEntity } from './entities/tax-rate.entity.js';
+import { S3StorageClient } from '../integrations/s3/s3-storage.client.js';
 import type {
+  QrisImageConfirmInput,
+  QrisImageUploadInput,
   RestaurantConfigPatchInput,
   TaxRateCreateInput,
 } from './restaurant.schemas.js';
+import { QrisService } from './qris.service.js';
 
 const CONFIG_ID = '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db001';
 
@@ -23,6 +29,8 @@ export class RestaurantService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly authService: AuthService,
+    private readonly storage: S3StorageClient,
+    private readonly qrisService: QrisService,
   ) {}
 
   async getConfig() {
@@ -55,6 +63,158 @@ export class RestaurantService {
       return config;
     });
     return this.toConfig(updated, await this.getCurrentTaxRate());
+  }
+
+  async createQrisImageUpload(
+    actor: AuthenticatedUser,
+    input: QrisImageUploadInput,
+    requestId: string | null,
+  ) {
+    await this.getConfigEntity();
+    const extension =
+      input.contentType === 'image/jpeg'
+        ? 'jpg'
+        : input.contentType.slice('image/'.length);
+    const storageKey = `restaurant/qris/${randomUUID()}.${extension}`;
+    try {
+      const uploadUrl = await this.storage.createUploadUrl({
+        key: storageKey,
+        contentType: input.contentType,
+        expiresInSeconds: 300,
+      });
+      await this.dataSource.transaction(async (manager) => {
+        await this.authService.writeAudit(manager, {
+          actorUserId: actor.id,
+          action: 'restaurant_config.qris_upload_issued',
+          targetType: 'restaurant_config',
+          targetId: CONFIG_ID,
+          requestId,
+          metadata: {
+            contentType: input.contentType,
+            contentLength: input.contentLength,
+          },
+        });
+      });
+      return {
+        storageKey,
+        uploadUrl,
+        method: 'PUT',
+        headers: { 'Content-Type': input.contentType },
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      };
+    } catch (error) {
+      if (error instanceof Error && error.message === 'S3_DISABLED') {
+        throw this.s3Unavailable();
+      }
+      throw error;
+    }
+  }
+
+  async confirmQrisImage(
+    actor: AuthenticatedUser,
+    input: QrisImageConfirmInput,
+    requestId: string | null,
+  ) {
+    if (
+      !/^restaurant\/qris\/[a-f0-9-]+\.(png|jpg|webp)$/i.test(input.storageKey)
+    ) {
+      throw this.qrisImageInvalid();
+    }
+    let verified;
+    try {
+      verified = await this.storage.downloadVerifiedImage(input.storageKey, {
+        allowedContentTypes: ['image/png', 'image/jpeg', 'image/webp'],
+        maxBytes: 5 * 1024 * 1024,
+      });
+    } catch (error) {
+      this.throwQrisStorageError(error);
+    }
+    let payload: string;
+    try {
+      payload = await this.qrisService.decodeAndValidate(verified!.body);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'QRIS_IMAGE_INVALID') {
+        throw new UnsupportedMediaTypeException({
+          code: 'QRIS_IMAGE_INVALID',
+          message: 'QRIS image dimensions or encoding are invalid',
+        });
+      }
+      throw new UnsupportedMediaTypeException({
+        code: 'QRIS_PAYLOAD_INVALID',
+        message: 'QRIS image does not contain a valid static QRIS payload',
+      });
+    }
+    const previousKey = await this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(RestaurantConfigEntity);
+      const config = await repository.findOne({
+        where: { id: CONFIG_ID },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!config) throw this.notReady();
+      const previous = config.qrisStorageKey;
+      config.qrisStorageKey = input.storageKey;
+      config.qrisPayload = payload;
+      await repository.save(config);
+      await this.authService.writeAudit(manager, {
+        actorUserId: actor.id,
+        action: 'restaurant_config.qris_confirmed',
+        targetType: 'restaurant_config',
+        targetId: CONFIG_ID,
+        requestId,
+        metadata: {},
+      });
+      return previous;
+    });
+    if (previousKey && previousKey !== input.storageKey) {
+      void this.storage.deleteObject(previousKey).catch(() => undefined);
+    }
+    return this.getConfig();
+  }
+
+  async removeQrisImage(actor: AuthenticatedUser, requestId: string | null) {
+    const previousKey = await this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(RestaurantConfigEntity);
+      const config = await repository.findOne({
+        where: { id: CONFIG_ID },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!config) throw this.notReady();
+      const previous = config.qrisStorageKey;
+      config.qrisStorageKey = null;
+      config.qrisPayload = null;
+      await repository.save(config);
+      await this.authService.writeAudit(manager, {
+        actorUserId: actor.id,
+        action: 'restaurant_config.qris_removed',
+        targetType: 'restaurant_config',
+        targetId: CONFIG_ID,
+        requestId,
+        metadata: {},
+      });
+      return previous;
+    });
+    if (previousKey)
+      void this.storage.deleteObject(previousKey).catch(() => undefined);
+    return { removed: Boolean(previousKey) };
+  }
+
+  async getQrisInstruction(
+    config: RestaurantConfigEntity,
+    expiresInSeconds = 900,
+  ) {
+    if (!config.qrisStorageKey || !config.qrisPayload) return null;
+    try {
+      return {
+        qrisUrl: await this.storage.createDownloadUrl({
+          key: config.qrisStorageKey,
+          expiresInSeconds,
+        }),
+        expiresAt: new Date(Date.now() + expiresInSeconds * 1000).toISOString(),
+        payload: config.qrisPayload,
+      };
+    } catch {
+      return null;
+    }
   }
 
   async listTaxRates(page: number, limit: number) {
@@ -188,13 +348,18 @@ export class RestaurantService {
     return `${config.qrBaseUrl}/${token}`;
   }
 
-  private toConfig(config: RestaurantConfigEntity, rate: TaxRateEntity | null) {
+  private async toConfig(
+    config: RestaurantConfigEntity,
+    rate: TaxRateEntity | null,
+  ) {
     return {
       id: config.id,
       name: config.name,
       city: config.city,
       timezone: config.timezone,
       qrBaseUrl: config.qrBaseUrl,
+      orderExpiryMinutes: config.orderExpiryMinutes,
+      qris: await this.getQrisInstruction(config),
       activeTaxRate: rate ? this.toTaxRate(rate) : null,
       createdAt: config.createdAt.toISOString(),
       updatedAt: config.updatedAt.toISOString(),
@@ -224,5 +389,42 @@ export class RestaurantService {
       'driverError' in error &&
       (error.driverError as { code?: string }).code === '23505',
     );
+  }
+
+  private s3Unavailable(): ServiceUnavailableException {
+    return new ServiceUnavailableException({
+      code: 'S3_UNAVAILABLE',
+      message: 'S3 storage is unavailable',
+    });
+  }
+
+  private qrisImageInvalid(): UnsupportedMediaTypeException {
+    return new UnsupportedMediaTypeException({
+      code: 'QRIS_IMAGE_INVALID',
+      message: 'QRIS image key is invalid',
+    });
+  }
+
+  private throwQrisStorageError(error: unknown): never {
+    if (error instanceof Error && error.message === 'S3_DISABLED') {
+      throw this.s3Unavailable();
+    }
+    if (error instanceof Error && error.message === 'S3_OBJECT_TOO_LARGE') {
+      throw new PayloadTooLargeException({
+        code: 'QRIS_IMAGE_TOO_LARGE',
+        message: 'QRIS image exceeds 5 MB',
+      });
+    }
+    if (
+      error instanceof Error &&
+      [
+        'S3_CONTENT_TYPE_INVALID',
+        'S3_MAGIC_BYTES_INVALID',
+        'S3_OBJECT_BODY_UNAVAILABLE',
+      ].includes(error.message)
+    ) {
+      throw this.qrisImageInvalid();
+    }
+    throw this.qrisImageInvalid();
   }
 }

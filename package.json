@@ -1,6 +1,6 @@
 {
   "name": "banyu-bening-resto-system-backend",
-  "version": "0.2.2-a.0",
+  "version": "0.3.0",
   "description": "",
   "author": "",
   "private": true,
@@ -37,6 +37,7 @@
     "@nestjs/throttler": "6.7.1",
     "@nestjs/typeorm": "^12.0.2",
     "@scalar/nestjs-api-reference": "^1.2.34",
+    "@zxing/library": "0.23.0",
     "bcrypt": "6.0.0",
     "cookie-parser": "1.4.7",
     "csrf-csrf": "4.1.0",
@@ -48,6 +49,7 @@
     "pino-http": "11.0.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
+    "sharp": "0.35.5",
     "typeorm": "^1.1.2",
     "zod": "^4.6.7"
   },

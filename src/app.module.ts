@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 import { envSchema, type AppEnv } from './config/env.schema.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -12,6 +13,8 @@ import { StaffModule } from './staff/staff.module.js';
 import { RestaurantModule } from './restaurant/restaurant.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { TablesModule } from './tables/tables.module.js';
+import { OrdersModule } from './orders/orders.module.js';
+import { CsrfGuard } from './auth/csrf.guard.js';
 
 @Module({
   imports: [
@@ -43,6 +46,9 @@ import { TablesModule } from './tables/tables.module.js';
               '*.refreshToken',
               '*.apiKey',
               '*.secret',
+              '*.phone',
+              '*.customerPhone',
+              '*.qrisPayload',
             ],
             censor: '[REDACTED]',
           },
@@ -70,6 +76,7 @@ import { TablesModule } from './tables/tables.module.js';
         return `${request.ip ?? 'unknown'}:${email}`;
       },
     }),
+    ScheduleModule.forRoot(),
     DatabaseModule,
     IntegrationModule,
     AuthModule,
@@ -77,8 +84,12 @@ import { TablesModule } from './tables/tables.module.js';
     RestaurantModule,
     CatalogModule,
     TablesModule,
+    OrdersModule,
     HealthModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: CsrfGuard },
+  ],
 })
 export class AppModule {}

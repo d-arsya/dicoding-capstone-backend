@@ -513,6 +513,7 @@ export class CatalogService {
         code: 'RESTAURANT_NOT_READY',
         message: 'Restaurant tax configuration is not ready',
       });
+    const qris = await this.restaurantService.getQrisInstruction(config, 900);
     const categories = await this.dataSource
       .getRepository(CategoryEntity)
       .find({
@@ -555,7 +556,13 @@ export class CatalogService {
       restaurantName: config.name,
       city: config.city,
       timezone: config.timezone,
+      qrBaseUrl: config.qrBaseUrl,
       priceIncludesTax: false as const,
+      paymentMethods: [
+        { method: 'cash' as const, enabled: true },
+        { method: 'qris' as const, enabled: Boolean(qris) },
+      ],
+      qris,
       taxRate: {
         rateBps: taxRate.rateBps,
         effectiveFrom: taxRate.effectiveFrom.toISOString(),

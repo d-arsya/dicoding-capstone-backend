@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -24,9 +25,13 @@ import {
 } from '../common/api-response.swagger.js';
 import {
   restaurantConfigPatchSchema,
+  qrisImageConfirmSchema,
+  qrisImageUploadSchema,
   taxRateCreateSchema,
   taxRateIdParamsSchema,
   type RestaurantConfigPatchInput,
+  type QrisImageConfirmInput,
+  type QrisImageUploadInput,
   type TaxRateCreateInput,
 } from './restaurant.schemas.js';
 import { RestaurantService } from './restaurant.service.js';
@@ -34,6 +39,8 @@ import {
   RestaurantConfigResponseDto,
   TaxRateResponseDto,
 } from './restaurant-response.dto.js';
+import { QrisImageUploadResponseDto } from './qris-response.dto.js';
+import { ActionResultDto } from '../common/api-response.dto.js';
 
 @ApiTags('Konfigurasi Restoran')
 @ApiCookieAuth('access_token')
@@ -67,6 +74,7 @@ export class RestaurantController {
         city: { type: 'string' },
         timezone: { type: 'string', example: 'Asia/Jakarta' },
         qrBaseUrl: { type: 'string', format: 'uri' },
+        orderExpiryMinutes: { type: 'integer', minimum: 5, maximum: 120 },
       },
       minProperties: 1,
     },
@@ -79,6 +87,76 @@ export class RestaurantController {
     return this.restaurantService.updateConfig(
       actor,
       input,
+      requestContext.getStore()?.requestId ?? null,
+    );
+  }
+
+  @Post('qris-image-upload')
+  @HttpCode(200)
+  @ApiEnvelopeResponse(QrisImageUploadResponseDto)
+  @ApiOperation({
+    operationId: 'createQrisImageUpload',
+    summary: 'Create a presigned QRIS image upload URL',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        contentType: {
+          type: 'string',
+          enum: ['image/png', 'image/jpeg', 'image/webp'],
+        },
+        contentLength: { type: 'integer', minimum: 1, maximum: 5242880 },
+      },
+      required: ['contentType', 'contentLength'],
+    },
+  })
+  createQrisImageUpload(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body({ schema: qrisImageUploadSchema }) input: QrisImageUploadInput,
+  ) {
+    return this.restaurantService.createQrisImageUpload(
+      actor,
+      input,
+      requestContext.getStore()?.requestId ?? null,
+    );
+  }
+
+  @Post('qris-image-confirm')
+  @HttpCode(200)
+  @ApiEnvelopeResponse(RestaurantConfigResponseDto)
+  @ApiOperation({
+    operationId: 'confirmQrisImage',
+    summary: 'Verify and attach a QRIS image',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { storageKey: { type: 'string' } },
+      required: ['storageKey'],
+    },
+  })
+  confirmQrisImage(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body({ schema: qrisImageConfirmSchema }) input: QrisImageConfirmInput,
+  ) {
+    return this.restaurantService.confirmQrisImage(
+      actor,
+      input,
+      requestContext.getStore()?.requestId ?? null,
+    );
+  }
+
+  @Delete('qris-image')
+  @HttpCode(200)
+  @ApiEnvelopeResponse(ActionResultDto)
+  @ApiOperation({
+    operationId: 'removeQrisImage',
+    summary: 'Remove the active QRIS image',
+  })
+  removeQrisImage(@CurrentUser() actor: AuthenticatedUser) {
+    return this.restaurantService.removeQrisImage(
+      actor,
       requestContext.getStore()?.requestId ?? null,
     );
   }

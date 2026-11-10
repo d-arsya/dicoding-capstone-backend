@@ -2,6 +2,23 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
+## [0.3.0] - 2026-11-11
+
+### Added
+
+- Customer ordering anonim dari QR meja dengan nama opsional dan telepon E.164 wajib.
+- Snapshot menu, opsi, subtotal, tarif pajak, pajak, total, invoice harian, expiry, dan status history.
+- Idempotency key per meja dengan replay response dan konflik fingerprint.
+- Cash `pending_payment` dan QRIS `pending_proof`; QRIS statis dapat dikonfigurasi melalui upload S3, validasi magic bytes/dimensi, decode payload, dan CRC.
+- Public order tracking serta cashier queue/detail read-only dengan lazy expiry dan scheduler multi-instance-safe.
+- Batas request order, throttling per IP, batas tiga order pending per meja, dan redaction telepon/token pada log serta queue.
+
+### Known limitations
+
+- Belum ada payment proof, konfirmasi `Paid`, inventory/HPP, fulfillment, void, manual Cashier order, realtime event, atau outbox.
+- QRIS tetap static; QR dinamis ditolak. Pengguna bertanggung jawab memastikan QRIS yang dikonfigurasi sesuai merchant.
+- Nama dan telepon pelanggan disimpan untuk operasi restoran tanpa anonimisasi otomatis; kebijakan retensi PII belum diimplementasikan.
+
 ## [0.2.2a] - 2026-11-10
 
 ### Fixed
@@ -91,4 +108,5 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 - Integration adapters baru menyediakan foundation dan health diagnostics; belum dipicu oleh business event.
 
 [0.1.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.1.0
+[0.3.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.3.0
 [0.0.1]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.0.1

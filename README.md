@@ -1,6 +1,6 @@
 # Banyu Bening Resto API
 
-Backend NestJS untuk aplikasi Banyu Bening Resto. Identity/access, staff management, konfigurasi restoran, katalog master data, meja/QR, public catalog, koneksi PostgreSQL, health check, dan dokumentasi OpenAPI tersedia. Modul order, payment, dan inventory belum dibangun.
+Backend NestJS untuk aplikasi Banyu Bening Resto. Identity/access, staff management, konfigurasi restoran, katalog master data, meja/QR, customer ordering QR, cashier queue read-only, koneksi PostgreSQL, health check, dan dokumentasi OpenAPI tersedia. Payment confirmation, inventory, dan fulfillment belum dibangun.
 
 Roadmap capability dan aturan release backend tersedia di [Backend Release Roadmap](docs/backend-release-roadmap.md). Satu versi adalah satu milestone dan dapat terdiri dari banyak commit.
 
@@ -24,6 +24,8 @@ Backend berjalan di `http://localhost:4050`. Startup gagal jika variabel lingkun
 | `/api/v1/categories` dan `/api/v1/menu-items` | Master kategori, menu, opsi, dan foundation upload gambar untuk Admin. |
 | `/api/v1/tables` | Master meja, ordering URL, dan rotasi token QR untuk Admin. |
 | `/api/v1/public/catalog` dan `/api/v1/public/tables/:token` | Public catalog dan resolusi meja tanpa autentikasi. |
+| `/api/v1/public/tables/:token/orders` dan `/api/v1/public/orders/:token` | Create order idempoten dari QR meja dan tracking status publik. |
+| `/api/v1/orders` | Antrean dan detail order read-only untuk Cashier. |
 | `/openapi.json`  | Kontrak OpenAPI yang dihasilkan dari anotasi NestJS.                                                                  |
 | `/docs`          | Dokumentasi interaktif Scalar dengan identitas Banyu Bening.                                                          |
 | `/`              | Mengarahkan browser ke `/docs`.                                                                                       |
@@ -58,7 +60,7 @@ pnpm db:migrate:local
 
 Setelah migration berhasil, jalankan [`docs/auth-bootstrap.sql`](docs/auth-bootstrap.sql) secara manual untuk membuat tiga akun awal. Credential di dalam file diketahui dan tidak boleh diperlakukan sebagai secret production.
 
-Kontrak master data, aturan role, lifecycle tarif, dan flow presigned WebP tercatat di [`docs/backend-master-data.md`](docs/backend-master-data.md). Migration tidak menanam kategori, menu, atau meja demo.
+Kontrak master data, aturan role, lifecycle tarif, dan flow presigned WebP tercatat di [`docs/backend-master-data.md`](docs/backend-master-data.md). Kontrak customer ordering, snapshot harga, invoice harian, expiry, QRIS static configuration, dan idempotency tercatat di [`docs/backend-customer-ordering.md`](docs/backend-customer-ordering.md). Migration tidak menanam kategori, menu, atau meja demo.
 
 `db:generate` membaca `.env.local` dan menghasilkan file migrasi bertimestamp di `src/database/migrations`. `db:migrate:local` menjalankan migrasi yang sudah ditinjau. Untuk environment server yang telah menyediakan variabel melalui proses, gunakan `pnpm db:migrate`; perintah ini tidak dipanggil otomatis oleh aplikasi atau workflow deploy.
 

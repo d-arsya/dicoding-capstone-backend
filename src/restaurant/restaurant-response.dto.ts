@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ApiMetaDto } from '../common/api-response.dto.js';
+import { QrisInstructionResponseDto } from './qris-response.dto.js';
 
 export class TaxRateResponseDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
@@ -15,6 +16,10 @@ export class RestaurantConfigResponseDto {
   @ApiProperty({ example: 'Asia/Jakarta' }) timezone!: string;
   @ApiProperty({ example: 'https://banyubening.vercel.app/menu' })
   qrBaseUrl!: string;
+  @ApiProperty({ example: 15, minimum: 5, maximum: 120 })
+  orderExpiryMinutes!: number;
+  @ApiProperty({ type: QrisInstructionResponseDto, nullable: true })
+  qris!: QrisInstructionResponseDto | null;
   @ApiProperty({ type: TaxRateResponseDto, nullable: true })
   activeTaxRate!: TaxRateResponseDto | null;
   @ApiProperty() createdAt!: string;

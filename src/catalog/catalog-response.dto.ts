@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ApiMetaDto } from '../common/api-response.dto.js';
+import { QrisInstructionResponseDto } from '../restaurant/qris-response.dto.js';
 
 export class MenuOptionChoiceResponseDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
@@ -70,7 +71,21 @@ export class PublicCatalogResponseDto {
   @ApiProperty() restaurantName!: string;
   @ApiProperty() city!: string;
   @ApiProperty() timezone!: string;
+  @ApiProperty({ format: 'uri' }) qrBaseUrl!: string;
   @ApiProperty() priceIncludesTax!: false;
+  @ApiProperty({
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        method: { type: 'string', enum: ['cash', 'qris'] },
+        enabled: { type: 'boolean' },
+      },
+    },
+  })
+  paymentMethods!: Array<{ method: 'cash' | 'qris'; enabled: boolean }>;
+  @ApiProperty({ type: QrisInstructionResponseDto, nullable: true })
+  qris!: QrisInstructionResponseDto | null;
   @ApiProperty({ type: [PublicCatalogCategoryResponseDto] })
   categories!: Array<CategoryResponseDto & { items: MenuItemResponseDto[] }>;
   @ApiProperty({ type: Object }) taxRate!: {

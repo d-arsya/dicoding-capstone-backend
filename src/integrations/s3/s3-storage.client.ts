@@ -29,6 +29,10 @@ export interface VerifiedObject {
   contentLength: number;
 }
 
+export interface VerifiedImageObject extends VerifiedObject {
+  body: Buffer;
+}
+
 @Injectable()
 export class S3StorageClient
   implements IntegrationHealthChecker, OnApplicationShutdown
@@ -94,6 +98,21 @@ export class S3StorageClient
     key: string,
     maxBytes: number,
   ): Promise<VerifiedObject> {
+    const verified = await this.downloadVerifiedImage(key, {
+      allowedContentTypes: ['image/webp'],
+      maxBytes,
+    });
+    return {
+      key: verified.key,
+      contentType: verified.contentType,
+      contentLength: verified.contentLength,
+    };
+  }
+
+  async downloadVerifiedImage(
+    key: string,
+    input: { allowedContentTypes: string[]; maxBytes: number },
+  ): Promise<VerifiedImageObject> {
     const client = this.getClient();
     const bucket = this.config.get('S3_BUCKET');
     if (!client || !bucket) throw new Error('S3_DISABLED');
@@ -103,10 +122,13 @@ export class S3StorageClient
       { abortSignal: AbortSignal.timeout(5_000) },
     );
     const contentLength = head.ContentLength ?? 0;
-    if (contentLength <= 0 || contentLength > maxBytes) {
+    if (contentLength <= 0 || contentLength > input.maxBytes) {
       throw new Error('S3_OBJECT_TOO_LARGE');
     }
-    if (head.ContentType !== 'image/webp') {
+    if (
+      !head.ContentType ||
+      !input.allowedContentTypes.includes(head.ContentType)
+    ) {
       throw new Error('S3_CONTENT_TYPE_INVALID');
     }
 
@@ -118,17 +140,20 @@ export class S3StorageClient
     if (!body || typeof body.transformToByteArray !== 'function') {
       throw new Error('S3_OBJECT_BODY_UNAVAILABLE');
     }
-    const detected = await fileTypeFromBuffer(
-      Buffer.from(await body.transformToByteArray()),
-    );
-    if (detected?.mime !== 'image/webp') {
+    const imageBody = Buffer.from(await body.transformToByteArray());
+    if (imageBody.length <= 0 || imageBody.length > input.maxBytes) {
+      throw new Error('S3_OBJECT_TOO_LARGE');
+    }
+    const detected = await fileTypeFromBuffer(imageBody);
+    if (!detected || !input.allowedContentTypes.includes(detected.mime)) {
       throw new Error('S3_MAGIC_BYTES_INVALID');
     }
 
     return {
       key,
-      contentType: 'image/webp',
+      contentType: detected.mime,
       contentLength,
+      body: imageBody,
     };
   }
 

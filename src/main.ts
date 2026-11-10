@@ -1,17 +1,13 @@
-import {
-  ForbiddenException,
-  Logger,
-  StandardSchemaValidationPipe,
-} from '@nestjs/common';
+import { Logger, StandardSchemaValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import type { NextFunction, Request, Response } from 'express';
 import cookieParser from 'cookie-parser';
 import { Logger as PinoLogger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
-import { CsrfService } from './auth/csrf.service.js';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
 import { ApiResponseInterceptor } from './common/api-response.interceptor.js';
 import { apiDocsDescription, scalarConfig } from './config/api-docs.config.js';
@@ -19,31 +15,17 @@ import { IntegrationHealthService } from './common/integration/integration-healt
 import { requestLoggingMiddleware } from './observability/request-logging.middleware.js';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+  });
   app.useLogger(app.get(PinoLogger));
   const logger = new Logger('Bootstrap');
   const config = app.get(ConfigService);
   const integrationHealth = app.get(IntegrationHealthService);
-  const csrf = app.get(CsrfService);
 
   app.use(cookieParser());
+  app.set('trust proxy', config.getOrThrow<number>('TRUST_PROXY_HOPS'));
   app.use(requestLoggingMiddleware);
-  app.use((request: Request, _response: Response, next: NextFunction): void => {
-    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
-      next();
-      return;
-    }
-    if (!csrf.validate(request)) {
-      next(
-        new ForbiddenException({
-          code: 'CSRF_INVALID',
-          message: 'Invalid CSRF token',
-        }),
-      );
-      return;
-    }
-    next();
-  });
   app.use((request: Request, response: Response, next: NextFunction): void => {
     if (
       (request.method === 'GET' || request.method === 'HEAD') &&
@@ -62,13 +44,14 @@ async function bootstrap(): Promise<void> {
   app.enableCors({
     origin: config.getOrThrow<string[]>('CORS_ORIGINS'),
     credentials: true,
-    exposedHeaders: ['X-Request-Id'],
     allowedHeaders: [
       'Content-Type',
       'X-CSRF-Token',
       'X-Action-Pin',
       'X-Request-Id',
+      'Idempotency-Key',
     ],
+    exposedHeaders: ['X-Request-Id', 'X-Idempotent-Replay'],
   });
   app.enableShutdownHooks();
 

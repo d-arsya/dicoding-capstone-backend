@@ -28,6 +28,20 @@ export class RestaurantConfigEntity {
   @Column({ name: 'qr_base_url', type: 'varchar', length: 500 })
   qrBaseUrl!: string;
 
+  @Column({ name: 'order_expiry_minutes', type: 'smallint', default: 15 })
+  orderExpiryMinutes!: number;
+
+  @Column({
+    name: 'qris_storage_key',
+    type: 'varchar',
+    length: 500,
+    nullable: true,
+  })
+  qrisStorageKey!: string | null;
+
+  @Column({ name: 'qris_payload', type: 'text', nullable: true })
+  qrisPayload!: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

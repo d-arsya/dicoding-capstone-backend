@@ -3,16 +3,19 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module.js';
 import { RestaurantConfigEntity } from './entities/restaurant-config.entity.js';
 import { TaxRateEntity } from './entities/tax-rate.entity.js';
+import { IntegrationModule } from '../integrations/integration.module.js';
 import { RestaurantController } from './restaurant.controller.js';
 import { RestaurantService } from './restaurant.service.js';
+import { QrisService } from './qris.service.js';
 
 @Module({
   imports: [
     AuthModule,
+    IntegrationModule,
     TypeOrmModule.forFeature([RestaurantConfigEntity, TaxRateEntity]),
   ],
   controllers: [RestaurantController],
-  providers: [RestaurantService],
+  providers: [RestaurantService, QrisService],
   exports: [RestaurantService],
 })
 export class RestaurantModule {}

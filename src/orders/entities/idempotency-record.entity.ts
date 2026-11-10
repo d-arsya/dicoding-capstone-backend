@@ -1,0 +1,45 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryColumn,
+  Unique,
+} from 'typeorm';
+
+@Entity({ name: 'idempotency_records' })
+@Unique('UQ_idempotency_records_scope', [
+  'scopeTableId',
+  'operation',
+  'idempotencyKey',
+])
+export class IdempotencyRecordEntity {
+  @PrimaryColumn('uuid')
+  id!: string;
+
+  @Column({ name: 'scope_table_id', type: 'uuid' })
+  scopeTableId!: string;
+
+  @Column({ type: 'varchar', length: 80 })
+  operation!: string;
+
+  @Column({ name: 'idempotency_key', type: 'varchar', length: 100 })
+  idempotencyKey!: string;
+
+  @Column({ name: 'request_hash', type: 'char', length: 64 })
+  requestHash!: string;
+
+  @Column({ name: 'resource_id', type: 'uuid' })
+  resourceId!: string;
+
+  @Column({ name: 'response_status', type: 'smallint' })
+  responseStatus!: number;
+
+  @Column({ name: 'response_body', type: 'jsonb' })
+  responseBody!: Record<string, unknown>;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+
+  @Column({ name: 'expires_at', type: 'timestamptz' })
+  expiresAt!: Date;
+}
