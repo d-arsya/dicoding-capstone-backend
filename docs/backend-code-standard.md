@@ -21,9 +21,9 @@ Jika sumber berbeda pada scope, state bisnis, alur pembayaran, atau data, konfli
 - Backend adalah NestJS modular monolith dengan TypeScript ESM, PostgreSQL, dan TypeORM.
 - Bootstrap sudah memiliki prefix `/api/v1`, envelope response, exception filter, request ID, structured logging, Zod validation, OpenAPI, Scalar, dan explicit migration configuration.
 - `synchronize` dan automatic migration saat startup harus tetap nonaktif.
-- Backend belum memiliki modul domain, entity bisnis, authentication, atau test suite business feature.
+- Backend sudah memiliki modul identity/access, user/session/audit entities, dan focused auth test suite; modul domain transaksi belum tersedia.
 - Frontend mengonsumsi `/openapi.json`, memakai envelope `{ success, data, meta, error }`, dan menghasilkan tipe API dari kontrak backend.
-- `pnpm-workspace.yaml` adalah file untracked yang sudah ada sebelum pekerjaan ini; jangan menghapus atau mengganti isinya tanpa keputusan pemilik repository.
+- `pnpm-workspace.yaml` mengatur supply-chain policy; jangan menghapus atau mengganti isinya tanpa keputusan pemilik repository.
 
 ## 2. Batas produk dan hasil cross-reference desain
 
@@ -308,11 +308,11 @@ Dependency version range mengikuti gaya manifest saat ini dan lockfile wajib dig
 
 ## 11. Standar verifikasi
 
-Baseline backend saat ini tidak memasang test runner, testing utility, HTTP test client, script test, atau test suite. Jangan menambahkan framework pengujian sampai pemilik repository memutuskan kebutuhan dan pendekatannya.
+Milestone `0.1.0` memasang Vitest, Supertest, `@nestjs/testing`, dan coverage provider untuk focused auth tests. Test database memakai PostgreSQL service di CI dan test-only fixture; tidak ada seeder runtime atau Testcontainers.
 
 Verifikasi minimum untuk setiap perubahan adalah lint, format check, build, serta smoke test terfokus terhadap perilaku yang diubah. Perubahan kontrak API juga wajib diperiksa melalui OpenAPI. Perubahan entity tetap memerlukan migration eksplisit yang ditinjau sebelum dijalankan.
 
-Ketiadaan automated test adalah risiko yang diterima untuk baseline saat ini, bukan bukti bahwa behavior telah aman. Sebelum aturan bisnis berisiko tinggi seperti uang, stok, idempotensi, atau concurrency diimplementasikan, keputusan tentang automated testing harus dibuka kembali.
+Coverage auth tidak menggantikan UAT browser untuk cookie cross-site. Sebelum aturan bisnis berisiko tinggi seperti uang, stok, idempotensi, atau concurrency diimplementasikan, test suite domain dan concurrency harus diperluas.
 
 ## 12. Quality gates dan definition of done
 

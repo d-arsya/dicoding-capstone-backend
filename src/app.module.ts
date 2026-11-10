@@ -1,10 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { envSchema, type AppEnv } from './config/env.schema.js';
+import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { IntegrationModule } from './integrations/integration.module.js';
+import { StaffModule } from './staff/staff.module.js';
 
 @Module({
   imports: [
@@ -53,9 +57,22 @@ import { IntegrationModule } from './integrations/integration.module.js';
         },
       }),
     }),
+    ThrottlerModule.forRoot({
+      throttlers: [{ name: 'default', ttl: 60_000, limit: 100 }],
+      getTracker: (request) => {
+        const email =
+          typeof request.body?.email === 'string'
+            ? request.body.email.toLowerCase()
+            : 'anonymous';
+        return `${request.ip ?? 'unknown'}:${email}`;
+      },
+    }),
     DatabaseModule,
     IntegrationModule,
+    AuthModule,
+    StaffModule,
     HealthModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

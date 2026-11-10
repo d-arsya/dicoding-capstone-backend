@@ -1,0 +1,160 @@
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import { describe, expect, it, vi } from 'vitest';
+import { AuthService } from '../src/auth/auth.service.js';
+import { UserRole, UserStatus } from '../src/auth/auth.types.js';
+import { AuthSessionEntity } from '../src/auth/entities/auth-session.entity.js';
+import { AuditLogEntity } from '../src/auth/entities/audit-log.entity.js';
+import { UserEntity } from '../src/auth/entities/user.entity.js';
+
+const passwordHash =
+  '$2b$12$dKvAgsCjjOzSZz2.TIP/SuwtxoWWgjKpBYLlTKXNYO1qP2Ta6EHhy';
+const pinHash = '$2b$12$iPvNein9RemeHoc4Bf2n3uCln2WpdV3o/bF28Nu4A0ajWYDpb2Sau';
+
+function createHarness() {
+  const user: UserEntity = {
+    id: '2a7f9e0d-3e64-4b7e-8cb2-1c21a00d1001',
+    email: 'owner@banyubening.com',
+    displayName: 'Owner',
+    role: UserRole.OWNER,
+    status: UserStatus.ACTIVE,
+    passwordHash,
+    pinHash,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  const sessions = new Map<string, AuthSessionEntity>();
+  const auditLogs: AuditLogEntity[] = [];
+  const sessionRepository = {
+    findOne: vi.fn(async (options: { where: Record<string, unknown> }) => {
+      const id = options.where.id as string | undefined;
+      const userId = options.where.userId as string | undefined;
+      const revokedAt = options.where.revokedAt as unknown;
+      return Array.from(sessions.values()).find(
+        (session) =>
+          (!id || session.id === id) &&
+          (!userId || session.userId === userId) &&
+          (revokedAt === undefined || session.revokedAt === null),
+      );
+    }),
+    create: vi.fn((value: AuthSessionEntity) => value),
+    save: vi.fn(async (value: AuthSessionEntity) => {
+      sessions.set(value.id, value);
+      return value;
+    }),
+  };
+  const userRepository = {
+    findOne: vi.fn(async () => user),
+  };
+  const auditRepository = {
+    create: vi.fn((value: AuditLogEntity) => value),
+    save: vi.fn(async (value: AuditLogEntity) => {
+      auditLogs.push(value);
+      return value;
+    }),
+  };
+  const manager = {
+    getRepository: (entity: unknown) => {
+      if (entity === UserEntity) return userRepository;
+      if (entity === AuthSessionEntity) {
+        return {
+          ...sessionRepository,
+          createQueryBuilder: () => ({
+            update: () => ({
+              set: (values: Partial<AuthSessionEntity>) => ({
+                where: () => ({
+                  execute: async () => {
+                    for (const session of sessions.values()) {
+                      if (!session.revokedAt) {
+                        Object.assign(session, values);
+                      }
+                    }
+                  },
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      return auditRepository;
+    },
+  };
+  const dataSource = {
+    transaction: async (callback: (value: typeof manager) => unknown) =>
+      callback(manager),
+  };
+  const config = new ConfigService({
+    JWT_ACCESS_SECRET: 'access-secret-012345678901234567890123',
+    JWT_REFRESH_SECRET: 'refresh-secret-012345678901234567890123',
+    JWT_ACCESS_TTL_SECONDS: 1800,
+    JWT_REFRESH_TTL_SECONDS: 604800,
+  });
+  const service = new AuthService(
+    dataSource as never,
+    userRepository as never,
+    sessionRepository as never,
+    new JwtService(),
+    config,
+  );
+  return { service, sessions, auditLogs };
+}
+
+describe('AuthService', () => {
+  it('creates a session and verifies the access token', async () => {
+    const { service, sessions } = createHarness();
+    const result = await service.login(
+      { email: 'owner@banyubening.com', password: 'password' },
+      'request-1',
+    );
+
+    expect(result.user.role).toBe(UserRole.OWNER);
+    expect(sessions.size).toBe(1);
+    const payload = await service.verifyAccessToken(result.accessToken);
+    expect(payload.typ).toBe('access');
+    await expect(service.getAuthenticatedUser(payload)).resolves.toMatchObject({
+      email: 'owner@banyubening.com',
+      sessionId: payload.sid,
+    });
+  });
+
+  it('rotates refresh tokens and revokes a reused token', async () => {
+    const { service, sessions } = createHarness();
+    const initial = await service.login(
+      { email: 'owner@banyubening.com', password: 'password' },
+      null,
+    );
+    const rotated = await service.refresh(initial.refreshToken, null);
+
+    expect(rotated.refreshToken).not.toBe(initial.refreshToken);
+    await expect(
+      service.refresh(initial.refreshToken, null),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'REFRESH_TOKEN_REUSED' }),
+    });
+    expect(Array.from(sessions.values())[0]?.revokedReason).toBe(
+      'refresh_token_reuse',
+    );
+  });
+
+  it('replaces the previous active session on login', async () => {
+    const { service, sessions } = createHarness();
+    const first = await service.login(
+      { email: 'owner@banyubening.com', password: 'password' },
+      null,
+    );
+    await service.login(
+      { email: 'owner@banyubening.com', password: 'password' },
+      null,
+    );
+
+    const oldPayload = await service.verifyAccessToken(first.accessToken);
+    await expect(
+      service.getAuthenticatedUser(oldPayload),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'SESSION_REVOKED' }),
+    });
+    expect(
+      Array.from(sessions.values()).filter((session) => !session.revokedAt),
+    ).toHaveLength(1);
+  });
+});

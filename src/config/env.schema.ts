@@ -5,49 +5,67 @@ const corsOriginSchema = z.url().refine((value) => {
   return ['http:', 'https:'].includes(url.protocol) && url.origin === value;
 }, 'CORS origin must be an http(s) origin without a path');
 
-export const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(4050),
-  DATABASE_URL: z
-    .url()
-    .refine(
-      (value) =>
-        value.startsWith('postgres://') || value.startsWith('postgresql://'),
-      'DATABASE_URL must use the postgres or postgresql protocol',
-    ),
-  CORS_ORIGINS: z
-    .string()
-    .min(1)
-    .transform((value) => value.split(',').map((origin) => origin.trim()))
-    .pipe(z.array(corsOriginSchema).min(1)),
-  JWT_ACCESS_SECRET: z.string().trim().min(1).optional(),
-  JWT_REFRESH_SECRET: z.string().trim().min(1).optional(),
-  CSRF_SECRET: z.string().trim().min(1).optional(),
-  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(1800),
-  JWT_REFRESH_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
-  COOKIE_SECURE: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((value) => value === 'true'),
-  COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
-  CENTRIFUGO_URL: z.url().optional(),
-  CENTRIFUGO_API_KEY: z.string().trim().min(1).optional(),
-  S3_ENDPOINT: z.url().optional(),
-  S3_REGION: z.string().trim().min(1).optional(),
-  S3_BUCKET: z.string().trim().min(1).optional(),
-  S3_ACCESS_KEY: z.string().trim().min(1).optional(),
-  S3_SECRET_KEY: z.string().trim().min(1).optional(),
-  S3_FORCE_PATH_STYLE: z
-    .enum(['true', 'false'])
-    .default('true')
-    .transform((value) => value === 'true'),
-  BREVO_API_KEY: z.string().trim().min(1).optional(),
-  BREVO_FROM_NAME: z.string().trim().min(1).optional(),
-  BREVO_FROM_ADDRESS: z.email().optional(),
-  WAHA_ENDPOINT: z.url().optional(),
-  WAHA_API_KEY: z.string().trim().min(1).optional(),
-  WAHA_SESSION_ID: z.string().trim().min(1).optional(),
-  DUMP_EMAIL: z.email().optional(),
-});
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4050),
+    DATABASE_URL: z
+      .url()
+      .refine(
+        (value) =>
+          value.startsWith('postgres://') || value.startsWith('postgresql://'),
+        'DATABASE_URL must use the postgres or postgresql protocol',
+      ),
+    CORS_ORIGINS: z
+      .string()
+      .min(1)
+      .transform((value) => value.split(',').map((origin) => origin.trim()))
+      .pipe(z.array(corsOriginSchema).min(1)),
+    JWT_ACCESS_SECRET: z.string().trim().min(32),
+    JWT_REFRESH_SECRET: z.string().trim().min(32),
+    CSRF_SECRET: z.string().trim().min(32),
+    JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(1800),
+    JWT_REFRESH_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
+    COOKIE_SECURE: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+    CENTRIFUGO_URL: z.url().optional(),
+    CENTRIFUGO_API_KEY: z.string().trim().min(1).optional(),
+    S3_ENDPOINT: z.url().optional(),
+    S3_REGION: z.string().trim().min(1).optional(),
+    S3_BUCKET: z.string().trim().min(1).optional(),
+    S3_ACCESS_KEY: z.string().trim().min(1).optional(),
+    S3_SECRET_KEY: z.string().trim().min(1).optional(),
+    S3_FORCE_PATH_STYLE: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
+    BREVO_API_KEY: z.string().trim().min(1).optional(),
+    BREVO_FROM_NAME: z.string().trim().min(1).optional(),
+    BREVO_FROM_ADDRESS: z.email().optional(),
+    WAHA_ENDPOINT: z.url().optional(),
+    WAHA_API_KEY: z.string().trim().min(1).optional(),
+    WAHA_SESSION_ID: z.string().trim().min(1).optional(),
+    DUMP_EMAIL: z.email().optional(),
+  })
+  .superRefine((env, context) => {
+    if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
+      context.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SECURE'],
+        message: 'COOKIE_SECURE must be true in production',
+      });
+    }
+
+    if (env.NODE_ENV === 'production' && env.COOKIE_SAME_SITE !== 'none') {
+      context.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SAME_SITE'],
+        message: 'COOKIE_SAME_SITE must be none in production',
+      });
+    }
+  });
 
 export type AppEnv = z.infer<typeof envSchema>;

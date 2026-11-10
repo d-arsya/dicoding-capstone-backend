@@ -1,11 +1,17 @@
-import { Logger, StandardSchemaValidationPipe } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Logger,
+  StandardSchemaValidationPipe,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import type { NextFunction, Request, Response } from 'express';
+import cookieParser from 'cookie-parser';
 import { Logger as PinoLogger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
+import { CsrfService } from './auth/csrf.service.js';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
 import { ApiResponseInterceptor } from './common/api-response.interceptor.js';
 import { apiDocsDescription, scalarConfig } from './config/api-docs.config.js';
@@ -18,8 +24,26 @@ async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
   const config = app.get(ConfigService);
   const integrationHealth = app.get(IntegrationHealthService);
+  const csrf = app.get(CsrfService);
 
+  app.use(cookieParser());
   app.use(requestLoggingMiddleware);
+  app.use((request: Request, _response: Response, next: NextFunction): void => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+      next();
+      return;
+    }
+    if (!csrf.validate(request)) {
+      next(
+        new ForbiddenException({
+          code: 'CSRF_INVALID',
+          message: 'Invalid CSRF token',
+        }),
+      );
+      return;
+    }
+    next();
+  });
   app.use((request: Request, response: Response, next: NextFunction): void => {
     if (
       (request.method === 'GET' || request.method === 'HEAD') &&
@@ -42,6 +66,7 @@ async function bootstrap(): Promise<void> {
     .setTitle('Banyu Bening | API Restoran')
     .setDescription(apiDocsDescription)
     .setVersion('1.0')
+    .addCookieAuth('access_token')
     .build();
   const document = SwaggerModule.createDocument(app, openApiConfig);
   SwaggerModule.setup('openapi', app, document, {

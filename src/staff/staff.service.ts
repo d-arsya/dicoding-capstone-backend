@@ -1,0 +1,282 @@
+import { randomUUID } from 'node:crypto';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { DataSource, In } from 'typeorm';
+import { authError } from '../auth/auth-error.js';
+import { AuthService } from '../auth/auth.service.js';
+import { PaginatedResult } from '../common/api-response.js';
+import {
+  UserRole,
+  UserStatus,
+  type AuthenticatedUser,
+} from '../auth/auth.types.js';
+import { UserEntity } from '../auth/entities/user.entity.js';
+import type {
+  PaginationInput,
+  ResetPasswordInput,
+  ResetPinInput,
+  StaffCreateInput,
+  StaffUpdateInput,
+} from '../auth/auth.schemas.js';
+
+@Injectable()
+export class StaffService {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly authService: AuthService,
+  ) {}
+
+  async list(actor: AuthenticatedUser, pagination: PaginationInput) {
+    const roles = this.managedRoles(actor.role);
+    if (!roles.length) {
+      return new PaginatedResult([], {
+        page: pagination.page,
+        limit: pagination.limit,
+        total: 0,
+      });
+    }
+
+    const repository = this.dataSource.getRepository(UserEntity);
+    const [users, total] = await repository.findAndCount({
+      where: { role: In(roles) },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      skip: (pagination.page - 1) * pagination.limit,
+      take: pagination.limit,
+    });
+    return new PaginatedResult(
+      users.map((user) => this.toPublicUser(user)),
+      {
+        page: pagination.page,
+        limit: pagination.limit,
+        total,
+      },
+    );
+  }
+
+  async create(
+    actor: AuthenticatedUser,
+    input: StaffCreateInput,
+    requestId: string | null,
+  ) {
+    this.assertCanManageRole(actor.role, input.role);
+    const id = randomUUID();
+    const passwordHash = await this.authService.createPasswordHash(
+      input.password,
+    );
+    const pinHash = await this.authService.createPinHash(input.pin);
+
+    try {
+      const user = await this.dataSource.transaction(async (manager) => {
+        const existing = await manager.getRepository(UserEntity).findOne({
+          where: { email: input.email },
+        });
+        if (existing) {
+          throw new ConflictException({
+            code: 'EMAIL_ALREADY_EXISTS',
+            message: 'Email is already in use',
+          });
+        }
+        const created = manager.getRepository(UserEntity).create({
+          id,
+          email: input.email,
+          displayName: input.displayName,
+          role: input.role,
+          status: UserStatus.ACTIVE,
+          passwordHash,
+          pinHash,
+        });
+        await manager.getRepository(UserEntity).save(created);
+        await this.authService.writeAudit(manager, {
+          actorUserId: actor.id,
+          action: 'staff.created',
+          targetType: 'user',
+          targetId: created.id,
+          requestId,
+          metadata: { role: created.role },
+        });
+        return created;
+      });
+      return this.toPublicUser(user);
+    } catch (error) {
+      if (this.isUniqueViolation(error)) {
+        throw new ConflictException({
+          code: 'EMAIL_ALREADY_EXISTS',
+          message: 'Email is already in use',
+        });
+      }
+      throw error;
+    }
+  }
+
+  async update(
+    actor: AuthenticatedUser,
+    id: string,
+    input: StaffUpdateInput,
+    requestId: string | null,
+  ) {
+    const user = await this.getManagedUser(actor, id);
+    if (user.id === actor.id) {
+      throw authError(
+        403,
+        'STAFF_SCOPE_FORBIDDEN',
+        'You cannot manage your own account here',
+      );
+    }
+
+    await this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(UserEntity);
+      const locked = await repository.findOne({
+        where: { id: user.id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!locked)
+        throw new NotFoundException({
+          code: 'STAFF_NOT_FOUND',
+          message: 'Staff not found',
+        });
+      if (input.displayName !== undefined)
+        locked.displayName = input.displayName;
+      if (input.status !== undefined) {
+        locked.status = input.status;
+        if (input.status === UserStatus.DISABLED) {
+          await this.authService.revokeAllSessions(
+            manager,
+            locked.id,
+            'account_disabled',
+          );
+        }
+      }
+      await repository.save(locked);
+      await this.authService.writeAudit(manager, {
+        actorUserId: actor.id,
+        action:
+          input.status === UserStatus.DISABLED
+            ? 'staff.disabled'
+            : 'staff.updated',
+        targetType: 'user',
+        targetId: locked.id,
+        requestId,
+        metadata: input.status ? { status: input.status } : undefined,
+      });
+    });
+
+    const updated = await this.dataSource
+      .getRepository(UserEntity)
+      .findOneBy({ id: user.id });
+    if (!updated)
+      throw new NotFoundException({
+        code: 'STAFF_NOT_FOUND',
+        message: 'Staff not found',
+      });
+    return this.toPublicUser(updated);
+  }
+
+  async resetPassword(
+    actor: AuthenticatedUser,
+    id: string,
+    input: ResetPasswordInput,
+    requestId: string | null,
+  ): Promise<void> {
+    const user = await this.getManagedUser(actor, id);
+    const passwordHash = await this.authService.createPasswordHash(
+      input.password,
+    );
+    await this.dataSource.transaction(async (manager) => {
+      await manager.getRepository(UserEntity).update(user.id, { passwordHash });
+      await this.authService.revokeAllSessions(
+        manager,
+        user.id,
+        'password_reset',
+      );
+      await this.authService.writeAudit(manager, {
+        actorUserId: actor.id,
+        action: 'staff.password_reset',
+        targetType: 'user',
+        targetId: user.id,
+        requestId,
+      });
+    });
+  }
+
+  async resetPin(
+    actor: AuthenticatedUser,
+    id: string,
+    input: ResetPinInput,
+    requestId: string | null,
+  ): Promise<void> {
+    const user = await this.getManagedUser(actor, id);
+    const pinHash = await this.authService.createPinHash(input.pin);
+    await this.dataSource.transaction(async (manager) => {
+      await manager.getRepository(UserEntity).update(user.id, { pinHash });
+      await this.authService.writeAudit(manager, {
+        actorUserId: actor.id,
+        action: 'staff.pin_reset',
+        targetType: 'user',
+        targetId: user.id,
+        requestId,
+      });
+    });
+  }
+
+  private async getManagedUser(
+    actor: AuthenticatedUser,
+    id: string,
+  ): Promise<UserEntity> {
+    const user = await this.dataSource
+      .getRepository(UserEntity)
+      .findOneBy({ id });
+    if (!user)
+      throw new NotFoundException({
+        code: 'STAFF_NOT_FOUND',
+        message: 'Staff not found',
+      });
+    if (!this.managedRoles(actor.role).includes(user.role)) {
+      throw authError(
+        403,
+        'STAFF_SCOPE_FORBIDDEN',
+        'You cannot manage this staff account',
+      );
+    }
+    return user;
+  }
+
+  private managedRoles(role: UserRole): UserRole[] {
+    if (role === UserRole.OWNER) return [UserRole.ADMIN];
+    if (role === UserRole.ADMIN) return [UserRole.CASHIER];
+    return [];
+  }
+
+  private assertCanManageRole(actorRole: UserRole, targetRole: UserRole): void {
+    if (!this.managedRoles(actorRole).includes(targetRole)) {
+      throw authError(
+        403,
+        'STAFF_SCOPE_FORBIDDEN',
+        'You cannot manage this staff role',
+      );
+    }
+  }
+
+  private toPublicUser(user: UserEntity) {
+    return {
+      id: user.id,
+      email: user.email,
+      displayName: user.displayName,
+      role: user.role,
+      status: user.status,
+      createdAt: user.createdAt.toISOString(),
+      updatedAt: user.updatedAt.toISOString(),
+    };
+  }
+
+  private isUniqueViolation(error: unknown): boolean {
+    return Boolean(
+      error &&
+      typeof error === 'object' &&
+      'driverError' in error &&
+      (error.driverError as { code?: string }).code === '23505',
+    );
+  }
+}

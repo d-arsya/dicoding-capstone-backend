@@ -1,6 +1,6 @@
 # Banyu Bening Resto API
 
-Backend NestJS untuk aplikasi Banyu Bening Resto. Saat ini hanya ada fondasi konfigurasi, koneksi PostgreSQL, health check, dan dokumentasi OpenAPI. Belum ada modul bisnis atau tabel aplikasi.
+Backend NestJS untuk aplikasi Banyu Bening Resto. Identity/access, staff management, konfigurasi, koneksi PostgreSQL, health check, dan dokumentasi OpenAPI sudah tersedia. Modul transaksi restoran belum dibangun.
 
 Roadmap capability dan aturan release backend tersedia di [Backend Release Roadmap](docs/backend-release-roadmap.md). Satu versi adalah satu milestone dan dapat terdiri dari banyak commit.
 
@@ -18,11 +18,13 @@ Backend berjalan di `http://localhost:4050`. Startup gagal jika variabel lingkun
 | URL              | Kegunaan                                                                                                              |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `/api/v1/health` | Memeriksa PostgreSQL, Centrifugo, S3, Brevo, dan WAHA secara paralel; setiap dependency melaporkan statusnya sendiri. |
+| `/api/v1/auth/*` | CSRF bootstrap, login, refresh rotation, logout, dan current user berbasis cookie.                                    |
+| `/api/v1/staff`  | Staff listing dan management sesuai hierarchy Owner → Admin → Cashier.                                                |
 | `/openapi.json`  | Kontrak OpenAPI yang dihasilkan dari anotasi NestJS.                                                                  |
 | `/docs`          | Dokumentasi interaktif Scalar dengan identitas Banyu Bening.                                                          |
 | `/`              | Mengarahkan browser ke `/docs`.                                                                                       |
 
-Keempat URL tersedia juga di produksi. Atur `DATABASE_URL` dan `CORS_ORIGINS` pada environment server sebelum mendorong perubahan ke branch yang memicu deploy. Workflow deploy yang ada tidak mengatur kedua variabel ini.
+URL tersebut tersedia juga di produksi. Atur `DATABASE_URL`, `CORS_ORIGINS`, dan secret auth pada environment server sebelum mendorong perubahan ke branch yang memicu deploy. Workflow deploy yang ada tidak mengatur variabel aplikasi ini.
 
 Semua respons controller API dibungkus interceptor global. Respons sukses health memuat `status` aplikasi dan map `integrations`. Error HTTP memakai bentuk yang sama dengan `success:false`, `data:{}`, `meta:null`, dan rincian error pada `error`; kode status HTTP tetap dipertahankan. Error tak terduga dikirim tanpa detail internal. Endpoint paginasi kelak dapat mengembalikan `PaginatedResult(items, { page, limit, total })` agar interceptor mengisi `meta`.
 
@@ -36,16 +38,17 @@ Body, header autentikasi, query string URL, parameter SQL, dan teks SQL mentah t
 
 ## Migrasi database
 
-TypeORM memakai migrasi eksplisit. `synchronize` dan `migrationsRun` dimatikan; startup dan health check tidak mengubah schema. Belum ada entity maupun migrasi awal.
+TypeORM memakai migrasi eksplisit. `synchronize` dan `migrationsRun` dimatikan; startup dan health check tidak mengubah schema. Migration `CreateAuthTables` membuat users, auth sessions, dan audit logs.
 
 Entity dan migrasi **ditulis sebagai `.ts` di `src/`**. Setelah `pnpm build`, TypeScript menghasilkan `.js` di `dist/`, sehingga pola `*.entity.js` dan `migrations/*.js` pada data source menunjuk file yang dijalankan Node.js. Perintah migrasi di bawah membangun source terlebih dahulu. Menunjuk `*.ts` tanpa runner TypeScript akan membuat proses production gagal memuat entity/migrasi.
 
-Setelah entity fitur pertama dibuat, gunakan database development untuk menghasilkan migrasi dan **tinjau SQL hasilnya** sebelum menjalankannya:
+Untuk database development, tinjau migration auth lalu jalankan:
 
 ```bash
-pnpm db:generate
 pnpm db:migrate:local
 ```
+
+Setelah migration berhasil, jalankan [`docs/auth-bootstrap.sql`](docs/auth-bootstrap.sql) secara manual untuk membuat tiga akun awal. Credential di dalam file diketahui dan tidak boleh diperlakukan sebagai secret production.
 
 `db:generate` membaca `.env.local` dan menghasilkan file migrasi bertimestamp di `src/database/migrations`. `db:migrate:local` menjalankan migrasi yang sudah ditinjau. Untuk environment server yang telah menyediakan variabel melalui proses, gunakan `pnpm db:migrate`; perintah ini tidak dipanggil otomatis oleh aplikasi atau workflow deploy.
 
@@ -57,6 +60,8 @@ Image Docker hanya memuat dependensi produksi dan tidak memasang `pnpm` di runne
 pnpm lint
 pnpm format:check
 pnpm build
+pnpm test
+pnpm test:coverage
 ```
 
 Tempatkan modul bisnis berikutnya dalam folder fitur di `src/`. Controller menangani HTTP, service memegang aturan bisnis, dan entity/migrasi menjelaskan data yang benar-benar dibutuhkan fitur tersebut.
