@@ -16,7 +16,7 @@ describe.skipIf(!databaseUrl)('auth migration and test seeder', () => {
         'SELECT role, email FROM users ORDER BY role',
       )) as Array<{ role: string; email: string }>;
       expect(result).toHaveLength(3);
-      expect(result.map((row) => row.role)).toEqual([
+      expect(result.map((row) => row.role).sort()).toEqual([
         'admin',
         'cashier',
         'owner',
