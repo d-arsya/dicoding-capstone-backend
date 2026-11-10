@@ -2,6 +2,8 @@
 
 Backend NestJS untuk aplikasi Banyu Bening Resto. Saat ini hanya ada fondasi konfigurasi, koneksi PostgreSQL, health check, dan dokumentasi OpenAPI. Belum ada modul bisnis atau tabel aplikasi.
 
+Roadmap capability dan aturan release backend tersedia di [Backend Release Roadmap](docs/backend-release-roadmap.md). Satu versi adalah satu milestone dan dapat terdiri dari banyak commit.
+
 ## Menjalankan lokal
 
 Gunakan Node.js 24 dan pnpm. Salin `.env.example` menjadi `.env.local`, lalu isi `DATABASE_URL` dengan kredensial PostgreSQL **development**. Jangan commit file ini. `CORS_ORIGINS` berisi satu atau beberapa origin frontend yang dipisahkan koma.
@@ -13,22 +15,22 @@ pnpm start:dev
 
 Backend berjalan di `http://localhost:4050`. Startup gagal jika variabel lingkungan tidak valid atau PostgreSQL tidak dapat dihubungi. Frontend lokal berjalan di `http://localhost:5173`.
 
-| URL              | Kegunaan                                                                                                         |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `/api/v1/health` | Memeriksa koneksi PostgreSQL dengan `SELECT 1`; HTTP 200 bila sehat atau 503 bila koneksi gagal setelah startup. |
-| `/openapi.json`  | Kontrak OpenAPI yang dihasilkan dari anotasi NestJS.                                                             |
-| `/docs`          | Dokumentasi interaktif Scalar dengan identitas Banyu Bening.                                                     |
-| `/`              | Mengarahkan browser ke `/docs`.                                                                                  |
+| URL              | Kegunaan                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `/api/v1/health` | Memeriksa PostgreSQL, Centrifugo, S3, Brevo, dan WAHA secara paralel; setiap dependency melaporkan statusnya sendiri. |
+| `/openapi.json`  | Kontrak OpenAPI yang dihasilkan dari anotasi NestJS.                                                                  |
+| `/docs`          | Dokumentasi interaktif Scalar dengan identitas Banyu Bening.                                                          |
+| `/`              | Mengarahkan browser ke `/docs`.                                                                                       |
 
 Keempat URL tersedia juga di produksi. Atur `DATABASE_URL` dan `CORS_ORIGINS` pada environment server sebelum mendorong perubahan ke branch yang memicu deploy. Workflow deploy yang ada tidak mengatur kedua variabel ini.
 
-Semua respons controller API dibungkus interceptor global. Respons sukses health berbentuk `{"success":true,"data":{"status":"ok"},"meta":null,"error":null}`. Error HTTP memakai bentuk yang sama dengan `success:false`, `data:{}`, `meta:null`, dan rincian error pada `error`; kode status HTTP tetap dipertahankan. Error tak terduga dikirim tanpa detail internal. Endpoint paginasi kelak dapat mengembalikan `PaginatedResult(items, { page, limit, total })` agar interceptor mengisi `meta`.
+Semua respons controller API dibungkus interceptor global. Respons sukses health memuat `status` aplikasi dan map `integrations`. Error HTTP memakai bentuk yang sama dengan `success:false`, `data:{}`, `meta:null`, dan rincian error pada `error`; kode status HTTP tetap dipertahankan. Error tak terduga dikirim tanpa detail internal. Endpoint paginasi kelak dapat mengembalikan `PaginatedResult(items, { page, limit, total })` agar interceptor mengisi `meta`.
 
 Validasi request berbasis Zod sudah didaftarkan secara global. Saat menambah endpoint dengan input, definisikan schema Zod pada DTO fitur dan pasang melalui `@Body({ schema })`, `@Query({ schema })`, atau `@Param({ schema })`; input tanpa schema tidak divalidasi otomatis.
 
 ## Log dan observabilitas
 
-Backend menulis log JSON ke stdout melalui logger bawaan NestJS. Setiap request HTTP mendapat `X-Request-Id` baru dan satu log akhir berisi metode, pola route, status, durasi, serta apakah koneksi terputus. Query TypeORM menghasilkan log berisi operasi SQL, sidik query (`queryFingerprint`), dan `requestId` yang sama; query gagal dan query di atas 500 ms mendapat log tambahan. Pekerjaan di luar request memakai `requestId: "background"`.
+Backend menulis structured JSON log ke stdout melalui Pino. Setiap request HTTP mendapat `X-Request-Id` baru dan satu log akhir berisi metode, pola route, status, durasi, serta apakah koneksi terputus. Query TypeORM menghasilkan log berisi operasi SQL, sidik query (`queryFingerprint`), dan `requestId` yang sama; query gagal dan query di atas 500 ms mendapat log tambahan. Pekerjaan di luar request memakai `requestId: "background"`.
 
 Body, header autentikasi, query string URL, parameter SQL, dan teks SQL mentah tidak dicatat. Ini mengurangi risiko bocornya kredensial atau data pelanggan, tetapi `queryFingerprint` tetap memungkinkan pencarian query berulang. Pengumpulan, retensi, dan alert log diatur pada platform deploy. Operasi yang kelak tidak melewati TypeORM, misalnya panggilan ke API eksternal, perlu mencatat log melalui `Logger` NestJS di service terkait.
 

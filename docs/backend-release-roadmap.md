@@ -1,0 +1,85 @@
+# Backend Release Roadmap
+
+Status: baseline roadmap setelah `v0.0.1`
+
+Target operasional pertama: `v1.0.0`
+
+## Aturan versioning
+
+Backend mengikuti Semantic Versioning. Satu versi adalah satu milestone produk dan dapat terdiri dari banyak commit, pull request, migrasi, dokumentasi, serta perbaikan.
+
+- `0.x.0` menambahkan capability utama sebelum backend siap digunakan untuk operasional restoran.
+- `0.x.y` memperbaiki bug, security issue, atau kontrak kecil pada milestone yang sudah dirilis.
+- Nomor versi diubah sekali pada release commit setelah acceptance gate milestone lulus.
+- Setiap release memiliki Git tag immutable `vX.Y.Z` dan release notes. Workflow Docker tetap menerbitkan tag `latest` sebagai image deployment.
+- Versi package dan Git tag harus konsisten. Mulai `v0.1.0`, versi produk juga diekspos melalui health response; commit SHA dicatat terpisah agar deployment dari beberapa commit dalam satu milestone dapat dibedakan.
+- Prefix `/api/v1` adalah versi kontrak HTTP, bukan versi produk. Setelah `v1.0.0`, breaking API change harus mempertahankan kompatibilitas atau memakai prefix baru.
+
+## Roadmap menuju `v1.0.0`
+
+| Versi        | Outcome                      | Capability dan acceptance gate                                                                                                                                                                                                                                                                                                                        |
+| ------------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0.0.1`      | Backend foundation           | NestJS, PostgreSQL, explicit migration infrastructure, environment validation, OpenAPI, API envelope, Pino logging, request ID, Docker, CI/CD, health monitoring, serta adapter S3, Centrifugo, WAHA, dan Brevo tersedia. Belum ada modul bisnis.                                                                                                     |
+| `0.1.0`      | Identity and access          | User dan staff session tersedia untuk Owner, Admin, dan Cashier. Login, refresh rotation, reuse detection, logout, current user, single active session, role guard, CSRF, throttling, bcrypt password/PIN, dan immediate revocation berfungsi. Bootstrap account bersifat idempoten dan membaca credential dari environment.                          |
+| `0.2.0`      | Restaurant master data       | Owner/Admin dapat mengelola konfigurasi restoran, tax rate generik dalam basis points, kategori, menu, harga integer, availability, dan meja. QR unik dapat dihasilkan; public table resolution serta public catalog tersedia tanpa `tenant_id`.                                                                                                      |
+| `0.3.0`      | Customer ordering            | Customer dapat membuat order idempoten dari QR meja. Backend menghitung subtotal, pajak, dan total; menyimpan price/tax snapshot; mendukung catatan item maksimal 200 karakter, invoice number, expiry, cash/QRIS selection, dan antrean `Pending Payment`. Konfirmasi `Paid` belum diaktifkan.                                                       |
+| `0.4.0`      | Inventory and BOM            | Ingredient memakai immutable base unit dan integer quantity. Pembelian, stock batch, expiry, stock ledger, resep/BOM, opsi menu yang memengaruhi BOM, FEFO allocation, availability, dan audit stok tersedia.                                                                                                                                         |
+| `0.5.0`      | Payment and core POS         | Cash confirmation dan QRIS manual dengan private proof upload tersedia. Verification, rejection, resubmission, idempotency, row lock, perubahan ke `Paid`, FEFO consumption, HPP snapshot, pajak, audit, dan transactional outbox berjalan atomik. Cashier menangani `Paid → Processing → Ready → Delivered`; Centrifugo mengirim invalidation event. |
+| `0.6.0`      | Cashier operations           | Cashier dapat membuka/menutup shift, mencatat opening dan counted cash, melihat cash/QRIS total serta variance, melakukan void sebelum `Paid` dengan alasan dan Owner PIN, melihat order aktif per meja, membuat order tambahan sebagai invoice baru, serta mencetak struk browser 58 mm. Refund setelah `Paid` belum termasuk.                       |
+| `0.7.0`      | Stock opname and reporting   | Stock opname mencatat system/actual quantity, variance, reason, dan adjustment ledger. Owner memperoleh shift report, omzet transaksi Paid, rekap pajak internal, pembelian, estimasi HPP/gross margin, stok kritis, dan expiry list. Sistem tidak mengklaim laba bersih atau laporan pajak resmi.                                                    |
+| `0.8.0`      | Customer feedback            | Satu review dapat dibuat untuk setiap order Paid. Rating, komentar, review history, dan manual label oleh Admin tersedia. Struktur data siap menerima sentiment tanpa mewajibkan layanan AI.                                                                                                                                                          |
+| `0.9.0`      | Release candidate foundation | Migration rehearsal pada database kosong dan database berisi data, seed/demo data berlabel, API smoke flow lengkap, observability dan redaction review, backup/restore procedure, OpenAPI final, deployment rollback, serta UAT awal selesai. Tidak menambah capability domain baru.                                                                  |
+| `1.0.0-rc.N` | UAT candidate                | Setiap candidate hanya memuat perbaikan hasil UAT. Perubahan kontrak atau migrasi menghasilkan RC berikutnya dan dicatat di changelog.                                                                                                                                                                                                                |
+| `1.0.0`      | Backend siap digunakan       | Alur QR meja → katalog → order → cash/QRIS → POS → inventory → shift → laporan → review berjalan pada deployment produksi. Release mempromosikan RC yang lulus tanpa menambah fitur baru.                                                                                                                                                             |
+
+## Roadmap FSD setelah `v1.0.0`
+
+| Versi   | Outcome dan acceptance gate                                                                                                                                                                                                                                                                   |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `1.1.0` | FastAPI recommendation dan menu pendamping tersedia melalui kontrak backend yang terversi. Timeout, fallback, dan circuit-break behavior terbukti menjaga katalog serta ordering tetap berjalan saat layanan AI gagal.                                                                        |
+| `1.2.0` | Demand forecast dan restock recommendation tersedia dengan rentang data, waktu pembaruan, serta status estimasi yang jelas. Output dapat ditelusuri ke snapshot input dan tidak mengubah stok tanpa persetujuan pengguna.                                                                     |
+| `1.3.0` | RAG chatbot, intent classification, knowledge-base management, anonymous chat log, fallback, dan kanal WAHA tersedia. Sumber jawaban dapat diaudit, data sensitif diredaksi, dan kegagalan kanal tidak mengganggu API transaksi.                                                              |
+| `1.4.0` | Review sentiment, manual relabel dataset, complaint detection, in-app notification, Brevo email, dan dashboard kepuasan tersedia. Label manual tetap menjadi koreksi final, notification delivery dapat di-retry secara idempoten, dan data pelanggan tidak bocor ke log atau event realtime. |
+
+Payment gateway, EDC, KDS/Kitchen role, split bill, member, voucher, GoFood, open bill, dan advanced refund tidak memiliki target versi sampai requirement-nya disetujui.
+
+## Release contract
+
+- Commit dalam satu milestone dapat memakai `feat`, `fix`, `refactor`, `docs`, dan migration commit tanpa menaikkan versi package.
+- Release commit memperbarui versi package, `CHANGELOG.md`, migration notes, compatibility notes, dan rollback notes. Versi kontrak OpenAPI hanya berubah jika kontrak HTTP memang memasuki versi baru.
+- Setiap perubahan entity memiliki forward migration eksplisit. Sejak `v0.3.0`, destructive migration wajib memiliki backfill dan rollback procedure.
+- Setiap perubahan kontrak OpenAPI disebutkan dalam release notes agar frontend dapat mengadopsinya menggunakan versioning sendiri.
+- Business event eksternal mulai memakai transactional outbox ketika payment, realtime, atau notification memiliki producer domain nyata.
+- Versioning release ditentukan oleh Git tag dan GitHub Release; image deployment Docker tetap memakai tag `latest`.
+
+## Quality dan acceptance gate
+
+Setiap release wajib melewati:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm format:check
+pnpm build
+git diff --check
+```
+
+Selain pemeriksaan tersebut:
+
+- migration ditinjau dan dijalankan pada database development;
+- endpoint yang berubah menjalani smoke verification melalui OpenAPI;
+- secret, credential, PIN, payment proof, request body sensitif, dan raw SQL tidak muncul di log;
+- release notes mencantumkan known limitation dan perubahan yang memengaruhi consumer;
+- deployment memiliki langkah rollback yang sesuai dengan perubahan schema;
+- milestone yang menyentuh alur pengguna menjalani UAT terhadap acceptance criteria versinya.
+
+Baseline saat ini tidak memasang automated test runner. Keputusan tersebut harus dibuka kembali sebelum implementasi aturan uang, stok, idempotency, dan concurrency bila tim memerlukan bukti regresi otomatis.
+
+## Asumsi produk
+
+- `v1.0.0` berarti backend operasional untuk satu restoran, termasuk cash, QRIS manual, inventory, shift, reporting dasar, dan review.
+- Seluruh modul AI dirilis setelah `v1.0.0`; kegagalan AI tidak boleh mengganggu alur transaksi.
+- Pajak disimpan sebagai konfigurasi generik dan snapshot invoice; sistem tidak mengklaim klasifikasi pajak resmi.
+- QRIS diverifikasi manual oleh Cashier. Setiap upload ulang menjadi attempt baru dan seluruh bukti tetap private serta auditable.
+- Refund setelah `Paid` ditunda. `v1.0.0` hanya mendukung void sebelum settlement.
+- Frontend mempunyai versioning sendiri dan tidak harus menggunakan nomor versi yang sama dengan backend.
