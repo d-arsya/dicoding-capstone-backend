@@ -1,7 +1,7 @@
 export type IntegrationStatus = 'up' | 'down' | 'disabled';
 
 export type IntegrationName =
-  'database' | 'centrifugo' | 's3' | 'smtp' | 'waha';
+  'database' | 'brevo' | 'centrifugo' | 's3' | 'waha';
 
 export interface IntegrationHealthResult {
   integration: IntegrationName;

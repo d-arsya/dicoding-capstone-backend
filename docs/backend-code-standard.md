@@ -71,7 +71,7 @@ src/
   common/                 # error, request context, pagination, money, security helpers
   config/                 # validated environment configuration
   database/               # data source, migrations, transaction helpers
-  integrations/           # S3, SMTP, Centrifugo, AI gateway adapters
+  integrations/           # S3, Brevo, Centrifugo, AI gateway adapters
   modules/
     auth/
     catalog/
@@ -238,7 +238,7 @@ Rate limit diterapkan minimal per account/session dan IP. Kegagalan menghasilkan
 
 ## 8. Async, outbox, realtime, dan integrations
 
-Fondasi integrasi V1 tidak membuat transactional outbox, dispatcher, migration outbox, atau scheduled worker karena belum ada event asynchronous dari order/payment yang perlu dikirim. `GET /api/v1/health` memeriksa PostgreSQL, Centrifugo, S3, SMTP, dan WAHA secara on-demand dan paralel tanpa periodic polling. PostgreSQL diperlakukan sebagai dependency eksternal bernama `database`, sejajar dengan provider lain. Status utama `ok` menyatakan proses API hidup; setiap dependency melaporkan `up`, `down`, atau `disabled` secara independen dan kegagalan salah satunya tidak mengubah respons menjadi `503`.
+Fondasi integrasi V1 tidak membuat transactional outbox, dispatcher, migration outbox, atau scheduled worker karena belum ada event asynchronous dari order/payment yang perlu dikirim. `GET /api/v1/health` memeriksa PostgreSQL, Centrifugo, S3, Brevo, dan WAHA secara on-demand dan paralel tanpa periodic polling. PostgreSQL diperlakukan sebagai dependency eksternal bernama `database`, sejajar dengan provider lain. Status utama `ok` menyatakan proses API hidup; setiap dependency melaporkan `up`, `down`, atau `disabled` secara independen dan kegagalan salah satunya tidak mengubah respons menjadi `503`.
 
 Ketika email, Centrifugo, atau WAHA mulai dipicu oleh event bisnis nyata, gunakan `integration_outbox` yang ditulis dalam transaction domain. Outbox tersebut harus memiliki event type, aggregate reference, payload teredaksi, status, attempts, next-attempt time, dan last error yang aman.
 
@@ -282,7 +282,7 @@ Production:
 - `nestjs-pino`, `pino`, `pino-http` — structured redacted logging.
 - `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner` — private S3 dan presigned URL.
 - `file-type` — validasi magic bytes upload.
-- `nodemailer` — SMTP email adapter.
+- `@getbrevo/brevo` — official Brevo SDK untuk transactional email REST API.
 
 Development:
 
@@ -302,7 +302,7 @@ Development:
 | Background | Schedule + outbox          | BullMQ, pg-boss                          | Tidak perlu Redis/queue untuk baseline; outbox memberi durability dan retry terkontrol.                                                                                   |
 | Storage    | AWS SDK S3                 | SDK vendor khusus, public upload         | S3 API dan presign mendukung private object serta kontrol akses server-side.                                                                                              |
 | Money      | Integer/BigInt native      | Decimal.js, big.js                       | Menghindari floating-point; membutuhkan safe-integer boundary dan aturan rounding eksplisit.                                                                              |
-| Email      | Nodemailer SMTP            | Provider SDK                             | SMTP menjaga adapter tetap provider-agnostic; retry dilakukan melalui outbox.                                                                                             |
+| Email      | Brevo SDK + REST API       | SMTP relay, custom fetch                 | API memberi typed request dan provider response tanpa koneksi SMTP; retry bisnis tetap dilakukan melalui outbox.                                                          |
 
 Dependency version range mengikuti gaya manifest saat ini dan lockfile wajib digunakan. Jangan menambah dependency hanya untuk abstraksi yang belum memiliki consumer nyata.
 

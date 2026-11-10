@@ -1,36 +1,37 @@
 import { Module } from '@nestjs/common';
 import { IntegrationHealthService } from '../common/integration/integration-health.service.js';
 import { DatabaseModule } from '../database/database.module.js';
+import { BrevoMailer } from './brevo/brevo.mailer.js';
+import { EmailRecipientResolver } from './brevo/email-recipient.resolver.js';
 import { CentrifugoClient } from './centrifugo/centrifugo.client.js';
 import { DatabaseHealthClient } from './database/database-health.client.js';
 import { S3StorageClient } from './s3/s3-storage.client.js';
-import { SmtpMailer } from './smtp/smtp.mailer.js';
-import { EmailRecipientResolver } from './smtp/email-recipient.resolver.js';
 import { WahaStatusClient } from './waha/waha-status.client.js';
 
 @Module({
   imports: [DatabaseModule],
   providers: [
     DatabaseHealthClient,
+    BrevoMailer,
     CentrifugoClient,
     S3StorageClient,
-    SmtpMailer,
     EmailRecipientResolver,
     WahaStatusClient,
     {
       provide: IntegrationHealthService,
       useFactory: (
         database: DatabaseHealthClient,
+        brevo: BrevoMailer,
         centrifugo: CentrifugoClient,
         s3: S3StorageClient,
-        smtp: SmtpMailer,
         waha: WahaStatusClient,
-      ) => new IntegrationHealthService([database, centrifugo, s3, smtp, waha]),
+      ) =>
+        new IntegrationHealthService([database, brevo, centrifugo, s3, waha]),
       inject: [
         DatabaseHealthClient,
+        BrevoMailer,
         CentrifugoClient,
         S3StorageClient,
-        SmtpMailer,
         WahaStatusClient,
       ],
     },
@@ -38,9 +39,9 @@ import { WahaStatusClient } from './waha/waha-status.client.js';
   exports: [
     IntegrationHealthService,
     DatabaseHealthClient,
+    BrevoMailer,
     CentrifugoClient,
     S3StorageClient,
-    SmtpMailer,
     EmailRecipientResolver,
     WahaStatusClient,
   ],

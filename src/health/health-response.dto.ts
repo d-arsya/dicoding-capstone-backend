@@ -12,7 +12,7 @@ export class IntegrationHealthDto {
   @ApiProperty({ required: false, example: 80 })
   latencyMs?: number;
 
-  @ApiProperty({ required: false, example: 'SMTP_UNAVAILABLE' })
+  @ApiProperty({ required: false, example: 'BREVO_UNAVAILABLE' })
   errorCode?: string;
 
   @ApiProperty({ required: false, example: 'WORKING' })
@@ -24,13 +24,13 @@ export class IntegrationHealthMapDto {
   database!: IntegrationHealthDto;
 
   @ApiProperty({ type: IntegrationHealthDto })
+  brevo!: IntegrationHealthDto;
+
+  @ApiProperty({ type: IntegrationHealthDto })
   centrifugo!: IntegrationHealthDto;
 
   @ApiProperty({ type: IntegrationHealthDto })
   s3!: IntegrationHealthDto;
-
-  @ApiProperty({ type: IntegrationHealthDto })
-  smtp!: IntegrationHealthDto;
 
   @ApiProperty({ type: IntegrationHealthDto })
   waha!: IntegrationHealthDto;

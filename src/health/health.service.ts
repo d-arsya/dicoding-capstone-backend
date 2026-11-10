@@ -33,9 +33,9 @@ export class HealthService {
 
     return {
       database: getResult('database'),
+      brevo: getResult('brevo'),
       centrifugo: getResult('centrifugo'),
       s3: getResult('s3'),
-      smtp: getResult('smtp'),
       waha: getResult('waha'),
     } satisfies HealthDataDto['integrations'];
   }

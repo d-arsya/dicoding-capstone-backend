@@ -61,7 +61,7 @@ export class IntegrationHealthService {
       }
 
       if (
-        /^(DATABASE|CENTRIFUGO|WAHA|S3|SMTP)_[A-Z0-9_]+$/.test(error.message)
+        /^(DATABASE|BREVO|CENTRIFUGO|WAHA|S3)_[A-Z0-9_]+$/.test(error.message)
       ) {
         return error.message;
       }

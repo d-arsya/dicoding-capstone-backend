@@ -41,16 +41,9 @@ export const envSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((value) => value === 'true'),
-  SMTP_HOST: z.string().trim().min(1).optional(),
-  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
-  SMTP_SECURE: z
-    .enum(['true', 'false'])
-    .transform((value) => value === 'true')
-    .optional(),
-  SMTP_USERNAME: z.string().trim().min(1).optional(),
-  SMTP_PASSWORD: z.string().trim().min(1).optional(),
-  SMTP_FROM_NAME: z.string().trim().min(1).optional(),
-  SMTP_FROM_ADDRESS: z.email().optional(),
+  BREVO_API_KEY: z.string().trim().min(1).optional(),
+  BREVO_FROM_NAME: z.string().trim().min(1).optional(),
+  BREVO_FROM_ADDRESS: z.email().optional(),
   WAHA_ENDPOINT: z.url().optional(),
   WAHA_API_KEY: z.string().trim().min(1).optional(),
   WAHA_SESSION_ID: z.string().trim().min(1).optional(),
