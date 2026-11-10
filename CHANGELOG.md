@@ -22,6 +22,7 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 
 - Email integration memakai Brevo REST API dan official SDK, menggantikan SMTP/Nodemailer.
 - Pnpm Docker build dipin ke versi yang sama dengan development environment dan membaca workspace supply-chain policy.
+- Docker image diterbitkan dengan tag release dan commit SHA; `latest` tetap menjadi alias deployment dari branch `main`.
 
 ### Known limitations
 

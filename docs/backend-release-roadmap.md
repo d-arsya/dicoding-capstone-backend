@@ -11,7 +11,7 @@ Backend mengikuti Semantic Versioning. Satu versi adalah satu milestone produk d
 - `0.x.0` menambahkan capability utama sebelum backend siap digunakan untuk operasional restoran.
 - `0.x.y` memperbaiki bug, security issue, atau kontrak kecil pada milestone yang sudah dirilis.
 - Nomor versi diubah sekali pada release commit setelah acceptance gate milestone lulus.
-- Setiap release memiliki Git tag immutable `vX.Y.Z` dan release notes. Workflow Docker tetap menerbitkan tag `latest` sebagai image deployment.
+- Setiap release memiliki Git tag immutable `vX.Y.Z`, release notes, serta image Docker dengan tag versi dan commit SHA. Tag `latest` tetap diterbitkan dari `main` sebagai alias deployment.
 - Versi package dan Git tag harus konsisten. Mulai `v0.1.0`, versi produk juga diekspos melalui health response; commit SHA dicatat terpisah agar deployment dari beberapa commit dalam satu milestone dapat dibedakan.
 - Prefix `/api/v1` adalah versi kontrak HTTP, bukan versi produk. Setelah `v1.0.0`, breaking API change harus mempertahankan kompatibilitas atau memakai prefix baru.
 
@@ -50,7 +50,7 @@ Payment gateway, EDC, KDS/Kitchen role, split bill, member, voucher, GoFood, ope
 - Setiap perubahan entity memiliki forward migration eksplisit. Sejak `v0.3.0`, destructive migration wajib memiliki backfill dan rollback procedure.
 - Setiap perubahan kontrak OpenAPI disebutkan dalam release notes agar frontend dapat mengadopsinya menggunakan versioning sendiri.
 - Business event eksternal mulai memakai transactional outbox ketika payment, realtime, atau notification memiliki producer domain nyata.
-- Versioning release ditentukan oleh Git tag dan GitHub Release; image deployment Docker tetap memakai tag `latest`.
+- Release tag menerbitkan image Docker `vX.Y.Z` dan `sha-<full-commit-sha>`. Branch `main` tetap menerbitkan `latest` untuk deployment yang berjalan.
 
 ## Quality dan acceptance gate
 
