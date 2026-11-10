@@ -9,6 +9,9 @@ import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { IntegrationModule } from './integrations/integration.module.js';
 import { StaffModule } from './staff/staff.module.js';
+import { RestaurantModule } from './restaurant/restaurant.module.js';
+import { CatalogModule } from './catalog/catalog.module.js';
+import { TablesModule } from './tables/tables.module.js';
 
 @Module({
   imports: [
@@ -71,6 +74,9 @@ import { StaffModule } from './staff/staff.module.js';
     IntegrationModule,
     AuthModule,
     StaffModule,
+    RestaurantModule,
+    CatalogModule,
+    TablesModule,
     HealthModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
