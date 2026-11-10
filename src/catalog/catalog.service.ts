@@ -425,7 +425,7 @@ export class CatalogService {
       !input.storageKey.endsWith('.webp')
     )
       throw this.invalidImage();
-    const item = await this.getMenuItemEntity(menuItemId);
+    await this.getMenuItemEntity(menuItemId);
     try {
       await this.storage.verifyWebpObject(input.storageKey, MAX_IMAGE_BYTES);
     } catch (error) {
@@ -451,13 +451,13 @@ export class CatalogService {
         message: 'Menu image could not be verified',
       });
     }
-    const previousKey = item.imageStorageKey;
-    await this.dataSource.transaction(async (manager) => {
+    const previousKey = await this.dataSource.transaction(async (manager) => {
       const locked = await manager.getRepository(MenuItemEntity).findOne({
         where: { id: menuItemId },
         lock: { mode: 'pessimistic_write' },
       });
       if (!locked) throw this.menuNotFound();
+      const previous = locked.imageStorageKey;
       locked.imageStorageKey = input.storageKey;
       await manager.getRepository(MenuItemEntity).save(locked);
       await this.audit(
@@ -468,6 +468,7 @@ export class CatalogService {
         requestId,
         {},
       );
+      return previous;
     });
     if (previousKey && previousKey !== input.storageKey)
       void this.storage.deleteObject(previousKey).catch(() => undefined);
@@ -479,15 +480,14 @@ export class CatalogService {
     menuItemId: string,
     requestId: string | null,
   ) {
-    const item = await this.getMenuItemEntity(menuItemId);
-    const previousKey = item.imageStorageKey;
-    if (!previousKey) return { removed: false };
-    await this.dataSource.transaction(async (manager) => {
+    const previousKey = await this.dataSource.transaction(async (manager) => {
       const locked = await manager.getRepository(MenuItemEntity).findOne({
         where: { id: menuItemId },
         lock: { mode: 'pessimistic_write' },
       });
       if (!locked) throw this.menuNotFound();
+      const previous = locked.imageStorageKey;
+      if (!previous) return null;
       locked.imageStorageKey = null;
       await manager.getRepository(MenuItemEntity).save(locked);
       await this.audit(
@@ -498,7 +498,9 @@ export class CatalogService {
         requestId,
         {},
       );
+      return previous;
     });
+    if (!previousKey) return { removed: false };
     void this.storage.deleteObject(previousKey).catch(() => undefined);
     return { removed: true };
   }

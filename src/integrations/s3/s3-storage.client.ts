@@ -106,7 +106,7 @@ export class S3StorageClient
     if (contentLength <= 0 || contentLength > maxBytes) {
       throw new Error('S3_OBJECT_TOO_LARGE');
     }
-    if (head.ContentType && head.ContentType !== 'image/webp') {
+    if (head.ContentType !== 'image/webp') {
       throw new Error('S3_CONTENT_TYPE_INVALID');
     }
 
