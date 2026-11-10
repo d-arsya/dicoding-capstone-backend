@@ -1,8 +1,15 @@
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { HeadBucketCommand, S3Client } from '@aws-sdk/client-s3';
-import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadBucketCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { fileTypeFromBuffer } from 'file-type';
 import {
   disabledIntegration,
   type IntegrationHealthChecker,
@@ -16,18 +23,27 @@ export interface PresignedObjectInput {
   expiresInSeconds?: number;
 }
 
+export interface VerifiedObject {
+  key: string;
+  contentType: string;
+  contentLength: number;
+}
+
 @Injectable()
 export class S3StorageClient
   implements IntegrationHealthChecker, OnApplicationShutdown
 {
   readonly integration = 's3' as const;
   private client?: S3Client;
+  private publicClient?: S3Client;
 
   constructor(private readonly config: ConfigService<AppEnv, true>) {}
 
   onApplicationShutdown(): void {
     this.client?.destroy();
+    this.publicClient?.destroy();
     this.client = undefined;
+    this.publicClient = undefined;
   }
 
   async check(): Promise<IntegrationHealthResult> {
@@ -49,7 +65,7 @@ export class S3StorageClient
   }
 
   async createUploadUrl(input: PresignedObjectInput): Promise<string> {
-    const client = this.getClient();
+    const client = this.getClient(true);
     const bucket = this.config.get('S3_BUCKET');
     if (!client || !bucket) throw new Error('S3_DISABLED');
     return getSignedUrl(
@@ -64,7 +80,7 @@ export class S3StorageClient
   }
 
   async createDownloadUrl(input: PresignedObjectInput): Promise<string> {
-    const client = this.getClient();
+    const client = this.getClient(true);
     const bucket = this.config.get('S3_BUCKET');
     if (!client || !bucket) throw new Error('S3_DISABLED');
     return getSignedUrl(
@@ -74,8 +90,58 @@ export class S3StorageClient
     );
   }
 
-  private getClient(): S3Client | null {
-    if (this.client) return this.client;
+  async verifyWebpObject(
+    key: string,
+    maxBytes: number,
+  ): Promise<VerifiedObject> {
+    const client = this.getClient();
+    const bucket = this.config.get('S3_BUCKET');
+    if (!client || !bucket) throw new Error('S3_DISABLED');
+
+    const head = await client.send(
+      new HeadObjectCommand({ Bucket: bucket, Key: key }),
+      { abortSignal: AbortSignal.timeout(5_000) },
+    );
+    const contentLength = head.ContentLength ?? 0;
+    if (contentLength <= 0 || contentLength > maxBytes) {
+      throw new Error('S3_OBJECT_TOO_LARGE');
+    }
+    if (head.ContentType && head.ContentType !== 'image/webp') {
+      throw new Error('S3_CONTENT_TYPE_INVALID');
+    }
+
+    const object = await client.send(
+      new GetObjectCommand({ Bucket: bucket, Key: key }),
+      { abortSignal: AbortSignal.timeout(5_000) },
+    );
+    const body = object.Body;
+    if (!body || typeof body.transformToByteArray !== 'function') {
+      throw new Error('S3_OBJECT_BODY_UNAVAILABLE');
+    }
+    const detected = await fileTypeFromBuffer(
+      Buffer.from(await body.transformToByteArray()),
+    );
+    if (detected?.mime !== 'image/webp') {
+      throw new Error('S3_MAGIC_BYTES_INVALID');
+    }
+
+    return {
+      key,
+      contentType: 'image/webp',
+      contentLength,
+    };
+  }
+
+  async deleteObject(key: string): Promise<void> {
+    const client = this.getClient();
+    const bucket = this.config.get('S3_BUCKET');
+    if (!client || !bucket) return;
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  }
+
+  private getClient(publicEndpoint = false): S3Client | null {
+    if (publicEndpoint && this.publicClient) return this.publicClient;
+    if (!publicEndpoint && this.client) return this.client;
 
     const endpoint = this.config.get('S3_ENDPOINT');
     const region = this.config.get('S3_REGION');
@@ -83,8 +149,11 @@ export class S3StorageClient
     const secretKey = this.config.get('S3_SECRET_KEY');
     if (!endpoint || !region || !accessKey || !secretKey) return null;
 
-    this.client = new S3Client({
-      endpoint,
+    const resolvedEndpoint = publicEndpoint
+      ? (this.config.get('S3_PUBLIC') ?? endpoint)
+      : endpoint;
+    const client = new S3Client({
+      endpoint: resolvedEndpoint,
       region,
       forcePathStyle: this.config.get('S3_FORCE_PATH_STYLE'),
       credentials: {
@@ -92,6 +161,8 @@ export class S3StorageClient
         secretAccessKey: secretKey,
       },
     });
-    return this.client;
+    if (publicEndpoint) this.publicClient = client;
+    else this.client = client;
+    return client;
   }
 }

@@ -5,5 +5,6 @@ export default defineConfig({
     include: ['test/**/*.spec.ts', 'test/**/*.e2e-spec.ts'],
     environment: 'node',
     clearMocks: true,
+    fileParallelism: false,
   },
 });

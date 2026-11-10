@@ -5,6 +5,7 @@ import {
   type IntegrationName,
 } from '../common/integration/integration-health.types.js';
 import { HealthDataDto } from './health-response.dto.js';
+import { appCommitSha, appVersion } from '../config/app-version.js';
 
 @Injectable()
 export class HealthService {
@@ -14,6 +15,8 @@ export class HealthService {
     const integrationResults = await this.integrationHealth.checkAll();
     return {
       status: 'ok',
+      version: appVersion,
+      commitSha: appCommitSha,
       integrations: this.toIntegrationMap(integrationResults),
     };
   }

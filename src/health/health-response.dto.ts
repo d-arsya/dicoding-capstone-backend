@@ -40,6 +40,12 @@ export class HealthDataDto {
   @ApiProperty({ enum: ['ok'], example: 'ok' })
   status!: 'ok';
 
+  @ApiProperty({ example: '0.2.0' })
+  version!: string;
+
+  @ApiProperty({ nullable: true, example: 'abc123' })
+  commitSha!: string | null;
+
   @ApiProperty({ type: IntegrationHealthMapDto })
   integrations!: IntegrationHealthMapDto;
 }

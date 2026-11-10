@@ -59,7 +59,17 @@ async function bootstrap(): Promise<void> {
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.useGlobalInterceptors(new ApiResponseInterceptor());
   app.useGlobalFilters(new ApiExceptionFilter());
-  app.enableCors({ origin: config.getOrThrow<string[]>('CORS_ORIGINS') });
+  app.enableCors({
+    origin: config.getOrThrow<string[]>('CORS_ORIGINS'),
+    credentials: true,
+    exposedHeaders: ['X-Request-Id'],
+    allowedHeaders: [
+      'Content-Type',
+      'X-CSRF-Token',
+      'X-Action-Pin',
+      'X-Request-Id',
+    ],
+  });
   app.enableShutdownHooks();
 
   const openApiConfig = new DocumentBuilder()

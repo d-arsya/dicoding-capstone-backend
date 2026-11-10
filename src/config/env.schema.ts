@@ -9,6 +9,7 @@ export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4050),
+    APP_COMMIT_SHA: z.string().trim().min(1).optional(),
     DATABASE_URL: z
       .url()
       .refine(
@@ -34,6 +35,7 @@ export const envSchema = z
     CENTRIFUGO_URL: z.url().optional(),
     CENTRIFUGO_API_KEY: z.string().trim().min(1).optional(),
     S3_ENDPOINT: z.url().optional(),
+    S3_PUBLIC: z.url().optional(),
     S3_REGION: z.string().trim().min(1).optional(),
     S3_BUCKET: z.string().trim().min(1).optional(),
     S3_ACCESS_KEY: z.string().trim().min(1).optional(),

@@ -38,4 +38,20 @@ describe('environment auth validation', () => {
       }).COOKIE_SECURE,
     ).toBe(true);
   });
+
+  it('accepts optional public S3 endpoint and commit metadata', () => {
+    const parsed = envSchema.parse({
+      ...validEnv,
+      APP_COMMIT_SHA: 'abc123',
+      S3_PUBLIC: 'https://s3.example.test',
+    });
+    expect(parsed.APP_COMMIT_SHA).toBe('abc123');
+    expect(parsed.S3_PUBLIC).toBe('https://s3.example.test');
+  });
+
+  it('rejects an invalid public S3 endpoint', () => {
+    expect(() =>
+      envSchema.parse({ ...validEnv, S3_PUBLIC: 'not-a-url' }),
+    ).toThrow();
+  });
 });
