@@ -2,7 +2,7 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
-## [0.2.0] - Unreleased
+## [0.2.0] - 2026-11-10
 
 ### Added
 
