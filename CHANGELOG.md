@@ -2,6 +2,14 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
+## [0.2.1] - 2026-11-10
+
+### Fixed
+
+- Menyelaraskan endpoint mutation option group dan choice dengan kontrak `/menu-option-groups/*` serta `/menu-option-choices/*`.
+
+## [0.2.0] - 2026-11-10
+
 ## [0.2.0] - 2026-11-10
 
 ### Added
