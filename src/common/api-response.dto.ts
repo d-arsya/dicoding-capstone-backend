@@ -12,6 +12,17 @@ export class ApiMetaDto implements ApiMeta {
   total!: number;
 }
 
+export class ActionResultDto {
+  @ApiProperty({ example: true })
+  reset?: boolean;
+
+  @ApiProperty({ example: true })
+  revoked?: boolean;
+
+  @ApiProperty({ example: true })
+  removed?: boolean;
+}
+
 export class ApiErrorResponseDto {
   @ApiProperty({ enum: [false], example: false })
   success!: false;

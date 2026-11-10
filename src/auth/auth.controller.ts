@@ -22,6 +22,12 @@ import {
 import { CsrfService } from './csrf.service.js';
 import { loginSchema, type LoginInput } from './auth.schemas.js';
 import type { AuthenticatedRequest } from './request.types.js';
+import {
+  AuthActionResponseDto,
+  AuthDataDto,
+  CsrfTokenDto,
+} from './auth-response.dto.js';
+import { ApiEnvelopeResponse } from '../common/api-response.swagger.js';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -34,6 +40,7 @@ export class AuthController {
 
   @Get('csrf')
   @ApiOperation({ summary: 'Generate a CSRF token' })
+  @ApiEnvelopeResponse(CsrfTokenDto)
   getCsrf(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -44,6 +51,7 @@ export class AuthController {
   @Post('login')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({ summary: 'Login with email and password' })
+  @ApiEnvelopeResponse(AuthDataDto, { status: 201 })
   @ApiBody({
     schema: {
       type: 'object',
@@ -77,6 +85,7 @@ export class AuthController {
   @Post('refresh')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({ summary: 'Rotate the refresh token' })
+  @ApiEnvelopeResponse(AuthDataDto, { status: 201 })
   async refresh(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -101,6 +110,7 @@ export class AuthController {
   @UseGuards(AuthGuard, SessionGuard)
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Revoke the current session' })
+  @ApiEnvelopeResponse(AuthActionResponseDto, { status: 201 })
   async logout(
     @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
@@ -117,6 +127,7 @@ export class AuthController {
   @UseGuards(AuthGuard, SessionGuard)
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Get the current user' })
+  @ApiEnvelopeResponse(AuthDataDto)
   me(@Req() request: AuthenticatedRequest) {
     return { user: this.toPublicUser(request.user) };
   }

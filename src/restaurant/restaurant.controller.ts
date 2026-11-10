@@ -9,13 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBody,
-  ApiCookieAuth,
-  ApiOkResponse,
-  ApiOperation,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBody, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard, RolesGuard, SessionGuard } from '../auth/auth.guards.js';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import { UserRole, type AuthenticatedUser } from '../auth/auth.types.js';
@@ -24,6 +18,10 @@ import {
   type PaginationInput,
 } from '../auth/auth.schemas.js';
 import { requestContext } from '../observability/request-context.js';
+import {
+  ApiEnvelopeResponse,
+  ApiPaginatedResponse,
+} from '../common/api-response.swagger.js';
 import {
   restaurantConfigPatchSchema,
   taxRateCreateSchema,
@@ -34,7 +32,6 @@ import {
 import { RestaurantService } from './restaurant.service.js';
 import {
   RestaurantConfigResponseDto,
-  TaxRateListResponseDto,
   TaxRateResponseDto,
 } from './restaurant-response.dto.js';
 
@@ -47,7 +44,7 @@ export class RestaurantController {
   constructor(private readonly restaurantService: RestaurantService) {}
 
   @Get()
-  @ApiOkResponse({ type: RestaurantConfigResponseDto })
+  @ApiEnvelopeResponse(RestaurantConfigResponseDto)
   @ApiOperation({
     operationId: 'getRestaurantConfig',
     summary: 'Get restaurant configuration',
@@ -57,12 +54,23 @@ export class RestaurantController {
   }
 
   @Patch()
-  @ApiOkResponse({ type: RestaurantConfigResponseDto })
+  @ApiEnvelopeResponse(RestaurantConfigResponseDto)
   @ApiOperation({
     operationId: 'updateRestaurantConfig',
     summary: 'Update restaurant configuration',
   })
-  @ApiBody({ schema: { type: 'object', additionalProperties: true } })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        city: { type: 'string' },
+        timezone: { type: 'string', example: 'Asia/Jakarta' },
+        qrBaseUrl: { type: 'string', format: 'uri' },
+      },
+      minProperties: 1,
+    },
+  })
   updateConfig(
     @CurrentUser() actor: AuthenticatedUser,
     @Body({ schema: restaurantConfigPatchSchema })
@@ -76,7 +84,7 @@ export class RestaurantController {
   }
 
   @Get('tax-rates')
-  @ApiOkResponse({ type: TaxRateListResponseDto })
+  @ApiPaginatedResponse(TaxRateResponseDto)
   @ApiOperation({
     operationId: 'listTaxRates',
     summary: 'List tax rate history',
@@ -91,7 +99,7 @@ export class RestaurantController {
   }
 
   @Post('tax-rates')
-  @ApiOkResponse({ type: TaxRateResponseDto })
+  @ApiEnvelopeResponse(TaxRateResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'createTaxRate',
     summary: 'Schedule a tax rate',
@@ -119,7 +127,7 @@ export class RestaurantController {
 
   @Post('tax-rates/:id/cancel')
   @HttpCode(200)
-  @ApiOkResponse({ type: TaxRateResponseDto })
+  @ApiEnvelopeResponse(TaxRateResponseDto)
   @ApiOperation({
     operationId: 'cancelTaxRate',
     summary: 'Cancel a future tax rate',

@@ -1,5 +1,6 @@
 import { Controller, Get, Header } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiEnvelopeResponse } from '../common/api-response.swagger.js';
 import { CatalogService } from './catalog.service.js';
 import { PublicCatalogResponseDto } from './catalog-response.dto.js';
 
@@ -10,7 +11,7 @@ export class PublicCatalogController {
 
   @Get('catalog')
   @Header('Cache-Control', 'no-store')
-  @ApiOkResponse({ type: PublicCatalogResponseDto })
+  @ApiEnvelopeResponse(PublicCatalogResponseDto)
   @ApiOperation({
     operationId: 'getPublicCatalog',
     summary: 'Get the public restaurant catalog',

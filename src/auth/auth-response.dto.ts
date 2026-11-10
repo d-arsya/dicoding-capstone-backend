@@ -35,3 +35,8 @@ export class AuthDataDto {
   @ApiProperty({ type: AuthSessionDto, required: false })
   session?: AuthSessionDto;
 }
+
+export class AuthActionResponseDto {
+  @ApiProperty({ example: true })
+  revoked!: boolean;
+}

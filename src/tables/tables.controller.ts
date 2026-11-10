@@ -9,17 +9,15 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBody,
-  ApiCookieAuth,
-  ApiOkResponse,
-  ApiOperation,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBody, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard, RolesGuard, SessionGuard } from '../auth/auth.guards.js';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import { UserRole, type AuthenticatedUser } from '../auth/auth.types.js';
 import { requestContext } from '../observability/request-context.js';
+import {
+  ApiEnvelopeResponse,
+  ApiPaginatedResponse,
+} from '../common/api-response.swagger.js';
 import {
   tableCreateSchema,
   tableIdParamsSchema,
@@ -33,7 +31,6 @@ import {
 import { TablesService } from './tables.service.js';
 import {
   PublicTableResponseDto,
-  TableListResponseDto,
   TableResponseDto,
 } from './tables-response.dto.js';
 
@@ -46,7 +43,7 @@ export class TablesController {
   constructor(private readonly tablesService: TablesService) {}
 
   @Get()
-  @ApiOkResponse({ type: TableListResponseDto })
+  @ApiPaginatedResponse(TableResponseDto)
   @ApiOperation({
     operationId: 'listTables',
     summary: 'List restaurant tables',
@@ -56,7 +53,7 @@ export class TablesController {
   }
 
   @Post()
-  @ApiOkResponse({ type: TableResponseDto })
+  @ApiEnvelopeResponse(TableResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'createTable',
     summary: 'Create a restaurant table',
@@ -81,7 +78,7 @@ export class TablesController {
   }
 
   @Patch(':id')
-  @ApiOkResponse({ type: TableResponseDto })
+  @ApiEnvelopeResponse(TableResponseDto)
   @ApiOperation({
     operationId: 'updateTable',
     summary: 'Update a restaurant table',
@@ -96,7 +93,7 @@ export class TablesController {
 
   @Post(':id/rotate-token')
   @HttpCode(200)
-  @ApiOkResponse({ type: TableResponseDto })
+  @ApiEnvelopeResponse(TableResponseDto)
   @ApiOperation({
     operationId: 'rotateTableQrToken',
     summary: 'Rotate a table QR token',
@@ -119,7 +116,7 @@ export class PublicTablesController {
   constructor(private readonly tablesService: TablesService) {}
 
   @Get(':token')
-  @ApiOkResponse({ type: PublicTableResponseDto })
+  @ApiEnvelopeResponse(PublicTableResponseDto)
   @ApiOperation({
     operationId: 'resolvePublicTable',
     summary: 'Resolve a public table QR token',

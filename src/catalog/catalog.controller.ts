@@ -10,16 +10,15 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBody,
-  ApiCookieAuth,
-  ApiOkResponse,
-  ApiOperation,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBody, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard, RolesGuard, SessionGuard } from '../auth/auth.guards.js';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import { UserRole, type AuthenticatedUser } from '../auth/auth.types.js';
+import { ActionResultDto } from '../common/api-response.dto.js';
+import {
+  ApiEnvelopeResponse,
+  ApiPaginatedResponse,
+} from '../common/api-response.swagger.js';
 import { requestContext } from '../observability/request-context.js';
 import {
   categoryCreateSchema,
@@ -53,10 +52,9 @@ import {
   type MenuOptionGroupUpdateInput,
 } from './catalog.schemas.js';
 import { CatalogService } from './catalog.service.js';
+import { MenuImageUploadResponseDto } from './catalog-upload-response.dto.js';
 import {
-  CategoryListResponseDto,
   CategoryResponseDto,
-  MenuItemListResponseDto,
   MenuItemResponseDto,
   MenuOptionChoiceResponseDto,
   MenuOptionGroupResponseDto,
@@ -71,7 +69,7 @@ export class CategoryController {
   constructor(private readonly catalogService: CatalogService) {}
 
   @Get()
-  @ApiOkResponse({ type: CategoryListResponseDto })
+  @ApiPaginatedResponse(CategoryResponseDto)
   @ApiOperation({
     operationId: 'listCategories',
     summary: 'List menu categories',
@@ -81,7 +79,7 @@ export class CategoryController {
   }
 
   @Post()
-  @ApiOkResponse({ type: CategoryResponseDto })
+  @ApiEnvelopeResponse(CategoryResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'createCategory',
     summary: 'Create a menu category',
@@ -106,7 +104,7 @@ export class CategoryController {
   }
 
   @Patch(':id')
-  @ApiOkResponse({ type: CategoryResponseDto })
+  @ApiEnvelopeResponse(CategoryResponseDto)
   @ApiOperation({
     operationId: 'updateCategory',
     summary: 'Update a menu category',
@@ -138,14 +136,14 @@ export class MenuController {
   constructor(private readonly catalogService: CatalogService) {}
 
   @Get()
-  @ApiOkResponse({ type: MenuItemListResponseDto })
+  @ApiPaginatedResponse(MenuItemResponseDto)
   @ApiOperation({ operationId: 'listMenuItems', summary: 'List menu items' })
   list(@Query({ schema: menuItemListSchema }) input: MenuItemListInput) {
     return this.catalogService.listMenuItems(input);
   }
 
   @Get(':id')
-  @ApiOkResponse({ type: MenuItemResponseDto })
+  @ApiEnvelopeResponse(MenuItemResponseDto)
   @ApiOperation({
     operationId: 'getMenuItem',
     summary: 'Get a menu item with options',
@@ -155,7 +153,7 @@ export class MenuController {
   }
 
   @Post()
-  @ApiOkResponse({ type: MenuItemResponseDto })
+  @ApiEnvelopeResponse(MenuItemResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'createMenuItem',
     summary: 'Create a menu item',
@@ -183,7 +181,7 @@ export class MenuController {
   }
 
   @Patch(':id')
-  @ApiOkResponse({ type: MenuItemResponseDto })
+  @ApiEnvelopeResponse(MenuItemResponseDto)
   @ApiOperation({
     operationId: 'updateMenuItem',
     summary: 'Update a menu item',
@@ -202,7 +200,7 @@ export class MenuController {
   }
 
   @Post(':id/option-groups')
-  @ApiOkResponse({ type: MenuOptionGroupResponseDto })
+  @ApiEnvelopeResponse(MenuOptionGroupResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'createMenuOptionGroup',
     summary: 'Create a menu option group',
@@ -223,18 +221,7 @@ export class MenuController {
 
   @Post(':id/image-upload')
   @HttpCode(200)
-  @ApiOkResponse({
-    schema: {
-      type: 'object',
-      properties: {
-        storageKey: { type: 'string' },
-        uploadUrl: { type: 'string' },
-        method: { type: 'string' },
-        headers: { type: 'object' },
-        expiresAt: { type: 'string', format: 'date-time' },
-      },
-    },
-  })
+  @ApiEnvelopeResponse(MenuImageUploadResponseDto)
   @ApiOperation({
     operationId: 'createMenuImageUpload',
     summary: 'Create a presigned menu image upload URL',
@@ -254,7 +241,7 @@ export class MenuController {
 
   @Post(':id/image-confirm')
   @HttpCode(200)
-  @ApiOkResponse({ type: MenuItemResponseDto })
+  @ApiEnvelopeResponse(MenuItemResponseDto)
   @ApiOperation({
     operationId: 'confirmMenuImage',
     summary: 'Verify and attach a menu image',
@@ -274,9 +261,7 @@ export class MenuController {
 
   @Delete(':id/image')
   @HttpCode(200)
-  @ApiOkResponse({
-    schema: { type: 'object', properties: { removed: { type: 'boolean' } } },
-  })
+  @ApiEnvelopeResponse(ActionResultDto)
   @ApiOperation({
     operationId: 'removeMenuImage',
     summary: 'Remove a menu image',
@@ -302,7 +287,7 @@ export class MenuOptionGroupController {
   constructor(private readonly catalogService: CatalogService) {}
 
   @Patch(':id')
-  @ApiOkResponse({ type: MenuOptionGroupResponseDto })
+  @ApiEnvelopeResponse(MenuOptionGroupResponseDto)
   @ApiOperation({
     operationId: 'updateMenuOptionGroup',
     summary: 'Update a menu option group',
@@ -322,7 +307,7 @@ export class MenuOptionGroupController {
   }
 
   @Post(':groupId/choices')
-  @ApiOkResponse({ type: MenuOptionChoiceResponseDto })
+  @ApiEnvelopeResponse(MenuOptionChoiceResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'createMenuOptionChoice',
     summary: 'Create a menu option choice',
@@ -356,7 +341,7 @@ export class MenuOptionChoiceController {
   constructor(private readonly catalogService: CatalogService) {}
 
   @Patch(':id')
-  @ApiOkResponse({ type: MenuOptionChoiceResponseDto })
+  @ApiEnvelopeResponse(MenuOptionChoiceResponseDto)
   @ApiOperation({
     operationId: 'updateMenuOptionChoice',
     summary: 'Update a menu option choice',

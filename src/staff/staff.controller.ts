@@ -27,6 +27,14 @@ import {
 } from '../auth/auth.schemas.js';
 import { requestContext } from '../observability/request-context.js';
 import { StaffService } from './staff.service.js';
+import {
+  StaffActionResponseDto,
+  StaffResponseDto,
+} from './staff-response.dto.js';
+import {
+  ApiEnvelopeResponse,
+  ApiPaginatedResponse,
+} from '../common/api-response.swagger.js';
 
 @ApiTags('Staff')
 @ApiCookieAuth('access_token')
@@ -37,6 +45,7 @@ export class StaffController {
 
   @Get()
   @ApiOperation({ summary: 'List staff accounts in the actor scope' })
+  @ApiPaginatedResponse(StaffResponseDto)
   list(
     @CurrentUser() actor: AuthenticatedUser,
     @Query({ schema: paginationSchema }) pagination: PaginationInput,
@@ -48,6 +57,7 @@ export class StaffController {
   @ApiOperation({
     summary: 'Create an Admin or Cashier account in the actor scope',
   })
+  @ApiEnvelopeResponse(StaffResponseDto, { status: 201 })
   @ApiBody({
     schema: {
       type: 'object',
@@ -74,6 +84,7 @@ export class StaffController {
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update staff profile or status' })
+  @ApiEnvelopeResponse(StaffResponseDto)
   @ApiBody({
     schema: {
       type: 'object',
@@ -98,6 +109,7 @@ export class StaffController {
 
   @Post(':id/reset-password')
   @ApiOperation({ summary: 'Reset a managed staff password' })
+  @ApiEnvelopeResponse(StaffActionResponseDto, { status: 201 })
   @ApiBody({
     schema: {
       type: 'object',
@@ -122,6 +134,7 @@ export class StaffController {
 
   @Post(':id/reset-pin')
   @ApiOperation({ summary: 'Reset a managed staff PIN' })
+  @ApiEnvelopeResponse(StaffActionResponseDto, { status: 201 })
   @ApiBody({
     schema: {
       type: 'object',
