@@ -16,7 +16,13 @@ export class CreatePaymentAndPos20261112100000 implements MigrationInterface {
       "CREATE TYPE \"order_status\" AS ENUM ('pending_payment', 'paid', 'processing', 'ready', 'delivered', 'expired')",
     );
     await queryRunner.query(
+      'ALTER TABLE "orders" ALTER COLUMN "status" DROP DEFAULT',
+    );
+    await queryRunner.query(
       'ALTER TABLE "orders" ALTER COLUMN "status" TYPE "order_status" USING "status"::text::"order_status"',
+    );
+    await queryRunner.query(
+      'ALTER TABLE "orders" ALTER COLUMN "status" SET DEFAULT \'pending_payment\'::"order_status"',
     );
     await queryRunner.query(
       'ALTER TABLE "order_status_history" ALTER COLUMN "from_status" TYPE "order_status" USING "from_status"::text::"order_status"',
@@ -356,7 +362,13 @@ export class CreatePaymentAndPos20261112100000 implements MigrationInterface {
       "CREATE TYPE \"order_status\" AS ENUM ('pending_payment', 'expired')",
     );
     await queryRunner.query(
+      'ALTER TABLE "orders" ALTER COLUMN "status" DROP DEFAULT',
+    );
+    await queryRunner.query(
       'ALTER TABLE "orders" ALTER COLUMN "status" TYPE "order_status" USING "status"::text::"order_status"',
+    );
+    await queryRunner.query(
+      'ALTER TABLE "orders" ALTER COLUMN "status" SET DEFAULT \'pending_payment\'::"order_status"',
     );
     await queryRunner.query(
       'ALTER TABLE "order_status_history" ALTER COLUMN "from_status" TYPE "order_status" USING "from_status"::text::"order_status"',
