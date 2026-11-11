@@ -55,12 +55,29 @@ export const orderIdParamsSchema = z.object({ id: z.uuid() });
 export const orderListSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  status: z.enum(['pending_payment', 'expired']).optional(),
+  status: z
+    .enum([
+      'pending_payment',
+      'paid',
+      'processing',
+      'ready',
+      'delivered',
+      'expired',
+    ])
+    .optional(),
   paymentStatus: z
-    .enum(['pending_payment', 'pending_proof', 'expired'])
+    .enum([
+      'pending_payment',
+      'pending_proof',
+      'pending_verification',
+      'rejected',
+      'paid',
+      'expired',
+    ])
     .optional(),
   paymentMethod: z.enum(['cash', 'qris']).optional(),
   tableId: z.uuid().optional(),
+  queue: z.enum(['payment', 'fulfillment', 'active']).optional(),
 });
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;

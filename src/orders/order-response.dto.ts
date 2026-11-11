@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiHideProperty, ApiProperty } from '@nestjs/swagger';
 import { ApiMetaDto } from '../common/api-response.dto.js';
 import { QrisInstructionResponseDto } from '../restaurant/qris-response.dto.js';
 
@@ -29,9 +29,28 @@ export class OrderResponseDto {
   @ApiProperty({ format: 'uuid' }) tableId!: string;
   @ApiProperty() tableCode!: string;
   @ApiProperty() tableName!: string;
-  @ApiProperty({ enum: ['pending_payment', 'expired'] }) status!: string;
+  @ApiProperty({
+    enum: [
+      'pending_payment',
+      'paid',
+      'processing',
+      'ready',
+      'delivered',
+      'expired',
+    ],
+  })
+  status!: string;
   @ApiProperty({ enum: ['cash', 'qris'] }) paymentMethod!: string;
-  @ApiProperty({ enum: ['pending_payment', 'pending_proof', 'expired'] })
+  @ApiProperty({
+    enum: [
+      'pending_payment',
+      'pending_proof',
+      'pending_verification',
+      'rejected',
+      'paid',
+      'expired',
+    ],
+  })
   paymentStatus!: string;
   @ApiProperty({ example: 212000 }) subtotal!: number;
   @ApiProperty({ example: 1100 }) taxRateBps!: number;
@@ -42,6 +61,14 @@ export class OrderResponseDto {
   @ApiProperty({ type: [OrderItemResponseDto] }) items!: OrderItemResponseDto[];
   @ApiProperty({ type: QrisInstructionResponseDto, nullable: true })
   qris!: QrisInstructionResponseDto | null;
+  @ApiProperty({ type: 'array', items: { type: 'object' } })
+  proofAttempts!: Array<Record<string, unknown>>;
+  @ApiProperty()
+  canResubmitPaymentProof!: boolean;
+  @ApiProperty({ nullable: true, example: 12000 })
+  actualHpp!: number | null;
+  @ApiProperty({ nullable: true })
+  hppComplete!: boolean | null;
 }
 
 export class OrderQueueResponseDto {
@@ -53,9 +80,28 @@ export class OrderQueueResponseDto {
   @ApiProperty({ nullable: true }) customerPhoneMasked!: string | null;
   @ApiProperty() itemCount!: number;
   @ApiProperty({ example: 235320 }) grandTotal!: number;
-  @ApiProperty({ enum: ['pending_payment', 'expired'] }) status!: string;
+  @ApiProperty({
+    enum: [
+      'pending_payment',
+      'paid',
+      'processing',
+      'ready',
+      'delivered',
+      'expired',
+    ],
+  })
+  status!: string;
   @ApiProperty({ enum: ['cash', 'qris'] }) paymentMethod!: string;
-  @ApiProperty({ enum: ['pending_payment', 'pending_proof', 'expired'] })
+  @ApiProperty({
+    enum: [
+      'pending_payment',
+      'pending_proof',
+      'pending_verification',
+      'rejected',
+      'paid',
+      'expired',
+    ],
+  })
   paymentStatus!: string;
   @ApiProperty({ format: 'date-time' }) expiresAt!: string;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
@@ -68,9 +114,28 @@ export class OrderQueueListResponseDto {
 }
 
 export class OrderHistoryResponseDto {
-  @ApiProperty({ enum: ['pending_payment', 'expired'], nullable: true })
+  @ApiProperty({
+    enum: [
+      'pending_payment',
+      'paid',
+      'processing',
+      'ready',
+      'delivered',
+      'expired',
+    ],
+    nullable: true,
+  })
   fromStatus!: string | null;
-  @ApiProperty({ enum: ['pending_payment', 'expired'] })
+  @ApiProperty({
+    enum: [
+      'pending_payment',
+      'paid',
+      'processing',
+      'ready',
+      'delivered',
+      'expired',
+    ],
+  })
   toStatus!: string;
   @ApiProperty({ enum: ['customer', 'system', 'staff'] })
   actorKind!: string;
@@ -83,10 +148,16 @@ export class OrderHistoryResponseDto {
 }
 
 export class StaffOrderDetailResponseDto extends OrderResponseDto {
+  @ApiHideProperty()
+  declare trackingToken: never;
   @ApiProperty({ nullable: true })
   customerName!: string | null;
   @ApiProperty()
   customerPhone!: string;
   @ApiProperty({ type: [OrderHistoryResponseDto] })
   history!: OrderHistoryResponseDto[];
+  @ApiProperty({ type: [OrderHistoryResponseDto] })
+  paymentHistory!: OrderHistoryResponseDto[];
+  @ApiProperty({ type: 'array', items: { type: 'object' } })
+  shortages!: Array<Record<string, unknown>>;
 }

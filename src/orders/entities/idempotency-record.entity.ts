@@ -8,7 +8,8 @@ import {
 
 @Entity({ name: 'idempotency_records' })
 @Unique('UQ_idempotency_records_scope', [
-  'scopeTableId',
+  'scopeType',
+  'scopeId',
   'operation',
   'idempotencyKey',
 ])
@@ -16,8 +17,11 @@ export class IdempotencyRecordEntity {
   @PrimaryColumn('uuid')
   id!: string;
 
-  @Column({ name: 'scope_table_id', type: 'uuid' })
-  scopeTableId!: string;
+  @Column({ name: 'scope_type', type: 'varchar', length: 16 })
+  scopeType!: 'table' | 'order' | 'user';
+
+  @Column({ name: 'scope_id', type: 'uuid' })
+  scopeId!: string;
 
   @Column({ type: 'varchar', length: 80 })
   operation!: string;

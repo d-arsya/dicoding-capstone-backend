@@ -2,6 +2,19 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
+## [0.5.0] - 2026-11-11
+
+### Added
+
+- Settlement Tunai dan QRIS manual dengan private proof upload, verifikasi/rejection/resubmission, dan audit history.
+- Atomic `Paid` transition dengan FEFO stock consumption, HPP aktual, inventory shortage tracking, dan snapshot tax/order.
+- Fulfillment Cashier `Paid → Processing → Ready → Delivered`.
+- Transactional outbox, retry/dead-letter delivery, Centrifugo JWT credentials, dan realtime invalidation untuk Cashier serta pelanggan.
+
+### Known limitations
+
+- Proof tidak dihapus otomatis; shift, void, refund, receipt, KDS, split bill, dan payment gateway belum termasuk.
+
 ## [0.4.0] - 2026-11-11
 
 ### Added

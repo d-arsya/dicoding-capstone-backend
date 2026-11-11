@@ -20,6 +20,7 @@ import type { AppEnv } from '../../config/env.schema.js';
 export interface PresignedObjectInput {
   key: string;
   contentType?: string;
+  contentLength?: number;
   expiresInSeconds?: number;
 }
 
@@ -78,6 +79,7 @@ export class S3StorageClient
         Bucket: bucket,
         Key: input.key,
         ContentType: input.contentType,
+        ContentLength: input.contentLength,
       }),
       { expiresIn: input.expiresInSeconds ?? 300 },
     );

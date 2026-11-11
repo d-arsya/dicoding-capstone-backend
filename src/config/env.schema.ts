@@ -35,6 +35,8 @@ export const envSchema = z
     COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
     CENTRIFUGO_URL: z.url().optional(),
     CENTRIFUGO_API_KEY: z.string().trim().min(1).optional(),
+    CENTRIFUGO_PUBLIC_URL: z.url().optional(),
+    CENTRIFUGO_TOKEN_SECRET: z.string().trim().min(32).optional(),
     S3_ENDPOINT: z.url().optional(),
     S3_PUBLIC: z.url().optional(),
     S3_REGION: z.string().trim().min(1).optional(),
@@ -54,6 +56,21 @@ export const envSchema = z
     DUMP_EMAIL: z.email().optional(),
   })
   .superRefine((env, context) => {
+    const centrifugo = [
+      env.CENTRIFUGO_URL,
+      env.CENTRIFUGO_API_KEY,
+      env.CENTRIFUGO_PUBLIC_URL,
+      env.CENTRIFUGO_TOKEN_SECRET,
+    ];
+    if (centrifugo.some(Boolean) && !centrifugo.every(Boolean)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CENTRIFUGO_URL'],
+        message:
+          'CENTRIFUGO_URL, CENTRIFUGO_API_KEY, CENTRIFUGO_PUBLIC_URL, and CENTRIFUGO_TOKEN_SECRET must be configured together',
+      });
+    }
+
     if (env.NODE_ENV === 'production' && !env.COOKIE_SECURE) {
       context.addIssue({
         code: 'custom',

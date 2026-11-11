@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { createHmac } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import {
   disabledIntegration,
@@ -73,4 +74,59 @@ export class CentrifugoClient implements IntegrationHealthChecker {
       throw new Error(`CENTRIFUGO_API_${body.error.code ?? 'UNKNOWN'}`);
     }
   }
+
+  async createConnectionToken(
+    subject: string,
+    expiresInSeconds = 300,
+  ): Promise<string> {
+    const secret = this.config.get('CENTRIFUGO_TOKEN_SECRET');
+    if (!secret) throw new Error('CENTRIFUGO_DISABLED');
+    const payload = {
+      sub: subject,
+      aud: 'centrifugo',
+      iss: 'banyu-bening-api',
+    };
+    return signHmacJwt(payload, secret, expiresInSeconds);
+  }
+
+  async createSubscriptionToken(
+    subject: string,
+    channel: string,
+    expiresInSeconds = 300,
+  ): Promise<string> {
+    const secret = this.config.get('CENTRIFUGO_TOKEN_SECRET');
+    if (!secret) throw new Error('CENTRIFUGO_DISABLED');
+    const payload = {
+      sub: subject,
+      channel,
+      aud: 'centrifugo',
+      iss: 'banyu-bening-api',
+    };
+    return signHmacJwt(payload, secret, expiresInSeconds);
+  }
+
+  publicUrl(): string {
+    const value = this.config.get('CENTRIFUGO_PUBLIC_URL');
+    if (!value) throw new Error('CENTRIFUGO_DISABLED');
+    return value;
+  }
+}
+
+function signHmacJwt(
+  payload: Record<string, unknown>,
+  secret: string,
+  expiresInSeconds: number,
+): string {
+  const header = { alg: 'HS256', typ: 'JWT' };
+  const body = {
+    ...payload,
+    exp: Math.floor(Date.now() / 1000) + expiresInSeconds,
+  };
+  const encode = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  const unsigned = `${encode(header)}.${encode(body)}`;
+  const signature = createHmac('sha256', secret)
+    .update(unsigned)
+    .digest('base64url');
+  return `${unsigned}.${signature}`;
 }

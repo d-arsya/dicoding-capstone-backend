@@ -1,6 +1,6 @@
 # Banyu Bening Resto API
 
-Backend NestJS untuk aplikasi Banyu Bening Resto. Identity/access, staff management, konfigurasi restoran, katalog master data, meja/QR, customer ordering QR, cashier queue read-only, inventory/BOM foundation, koneksi PostgreSQL, health check, dan dokumentasi OpenAPI tersedia. Payment confirmation, stock consumption, HPP, dan fulfillment belum dibangun.
+Backend NestJS untuk aplikasi Banyu Bening Resto. Identity/access, staff management, konfigurasi restoran, katalog master data, meja/QR, customer ordering QR, payment Tunai/QRIS manual, settlement FEFO, snapshot HPP, fulfillment Cashier, transactional outbox, realtime invalidation, inventory/BOM foundation, koneksi PostgreSQL, health check, dan dokumentasi OpenAPI tersedia.
 
 Roadmap capability dan aturan release backend tersedia di [Backend Release Roadmap](docs/backend-release-roadmap.md). Satu versi adalah satu milestone dan dapat terdiri dari banyak commit.
 
@@ -26,6 +26,9 @@ Backend berjalan di `http://localhost:4050`. Startup gagal jika variabel lingkun
 | `/api/v1/public/catalog` dan `/api/v1/public/tables/:token`              | Public catalog dan resolusi meja tanpa autentikasi.                                                                   |
 | `/api/v1/public/tables/:token/orders` dan `/api/v1/public/orders/:token` | Create order idempoten dari QR meja dan tracking status publik.                                                       |
 | `/api/v1/orders`                                                         | Antrean dan detail order read-only untuk Cashier.                                                                     |
+| `/api/v1/orders/*/confirm-cash` dan `/api/v1/orders/*/payment-proofs/*` | Settlement Tunai, review proof QRIS, dan akses proof private untuk Cashier.                                          |
+| `/api/v1/orders/*/transition`                                           | Transisi `paid → processing → ready → delivered` oleh Cashier.                                                       |
+| `/api/v1/public/orders/*/payment-proof-*`                               | Upload/confirm proof QRIS melalui tracking token pelanggan.                                                         |
 | `/api/v1/ingredients`, `/api/v1/purchases`                               | Master ingredient, draft/receive purchase, stock batch, dan ledger untuk Owner/Admin.                                 |
 | `/api/v1/menu-items/:id/recipe`                                          | BOM menu dan signed option adjustment untuk Owner/Admin.                                                              |
 | `/openapi.json`                                                          | Kontrak OpenAPI yang dihasilkan dari anotasi NestJS.                                                                  |
@@ -65,6 +68,8 @@ Setelah migration berhasil, jalankan [`docs/auth-bootstrap.sql`](docs/auth-boots
 Kontrak master data, aturan role, lifecycle tarif, dan flow presigned WebP tercatat di [`docs/backend-master-data.md`](docs/backend-master-data.md). Kontrak customer ordering, snapshot harga, invoice harian, expiry, QRIS static configuration, dan idempotency tercatat di [`docs/backend-customer-ordering.md`](docs/backend-customer-ordering.md). Migration tidak menanam kategori, menu, atau meja demo.
 
 Kontrak inventory, purchase receive, expiry, FEFO, BOM, dan snapshot kebutuhan bahan tercatat di [`docs/backend-inventory-bom.md`](docs/backend-inventory-bom.md). Stok belum dipotong sebelum order berstatus `Paid`.
+
+Kontrak settlement, proof QRIS, HPP aktual, fulfillment, outbox, dan realtime tercatat di [`docs/backend-payment-pos.md`](docs/backend-payment-pos.md). Proof QRIS diverifikasi terhadap mutasi merchant/bank secara manual oleh Cashier; backend tidak memakai payment gateway.
 
 `db:generate` membaca `.env.local` dan menghasilkan file migrasi bertimestamp di `src/database/migrations`. `db:migrate:local` menjalankan migrasi yang sudah ditinjau. Untuk environment server yang telah menyediakan variabel melalui proses, gunakan `pnpm db:migrate`; perintah ini tidak dipanggil otomatis oleh aplikasi atau workflow deploy.
 

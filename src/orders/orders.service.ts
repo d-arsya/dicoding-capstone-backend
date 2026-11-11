@@ -21,12 +21,17 @@ import { RestaurantConfigEntity } from '../restaurant/entities/restaurant-config
 import { RestaurantService } from '../restaurant/restaurant.service.js';
 import { TaxRateEntity } from '../restaurant/entities/tax-rate.entity.js';
 import { RestaurantTableEntity } from '../tables/entities/restaurant-table.entity.js';
+import { OutboxService } from '../integrations/outbox.service.js';
 import {
   InventoryService,
   type InventoryRequirement,
 } from '../inventory/inventory.service.js';
 import { IdempotencyRecordEntity } from './entities/idempotency-record.entity.js';
 import { InvoiceCounterEntity } from './entities/invoice-counter.entity.js';
+import { PaymentEntity } from './entities/payment.entity.js';
+import { PaymentProofAttemptEntity } from './entities/payment-proof-attempt.entity.js';
+import { PaymentStatusHistoryEntity } from './entities/payment-status-history.entity.js';
+import { InventoryShortageEntity } from '../inventory/entities/inventory-shortage.entity.js';
 import {
   OrderEntity,
   OrderPaymentMethod,
@@ -65,6 +70,7 @@ interface ItemSnapshot {
   }>;
   inventoryRequirements: InventoryRequirement[];
   inventoryRevision: number | null;
+  inventoryTracked: boolean;
 }
 
 interface OrderData {
@@ -89,6 +95,17 @@ interface OrderData {
     expiresAt: string;
     payload: string;
   } | null;
+  actualHpp: number | null;
+  hppComplete: boolean | null;
+  proofAttempts: Array<{
+    id: string;
+    attemptNumber: number;
+    status: string;
+    rejectionCode: string | null;
+    rejectionNote: string | null;
+    submittedAt: string;
+  }>;
+  canResubmitPaymentProof: boolean;
 }
 
 @Injectable()
@@ -98,6 +115,7 @@ export class OrdersService {
     private readonly restaurantService: RestaurantService,
     private readonly authService: AuthService,
     private readonly inventoryService: InventoryService,
+    private readonly outbox: OutboxService,
   ) {}
 
   async createPublicOrder(
@@ -119,7 +137,8 @@ export class OrdersService {
         .getRepository(IdempotencyRecordEntity)
         .findOne({
           where: {
-            scopeTableId: table.id,
+            scopeType: 'table',
+            scopeId: table.id,
             operation: ORDER_CREATE_OPERATION,
             idempotencyKey: key,
           },
@@ -208,9 +227,35 @@ export class OrdersService {
         taxRateBps: taxRate.rateBps,
         taxAmount: taxNumber,
         grandTotal: grandTotalNumber,
+        actualHpp: null,
+        hppComplete: null,
+        paidAt: null,
+        paidBy: null,
         expiresAt: new Date(now.getTime() + config.orderExpiryMinutes * 60_000),
       });
       await manager.getRepository(OrderEntity).save(order);
+      const payment = manager.getRepository(PaymentEntity).create({
+        id: randomUUID(),
+        orderId: order.id,
+        method: paymentMethod,
+        status: paymentStatus,
+        amount: grandTotalNumber,
+        verifiedBy: null,
+        verifiedAt: null,
+        externalVerificationConfirmed: false,
+        externalReference: null,
+      });
+      await manager.getRepository(PaymentEntity).save(payment);
+      await manager.getRepository(PaymentStatusHistoryEntity).save({
+        id: randomUUID(),
+        paymentId: payment.id,
+        fromStatus: null,
+        toStatus: paymentStatus,
+        actorKind: 'customer',
+        actorUserId: null,
+        reason: 'order_created',
+        requestId,
+      });
 
       for (const [index, snapshot] of snapshots.entries()) {
         await manager.getRepository(OrderItemEntity).save(
@@ -225,13 +270,16 @@ export class OrdersService {
             lineTotal: snapshot.lineTotal,
             note: snapshot.note,
             sortOrder: index,
+            inventoryTracked: snapshot.inventoryTracked,
+            actualHpp: null,
+            hppComplete: null,
           }),
         );
         await this.inventoryService.saveOrderRequirementSnapshots(
           manager,
           snapshot.id,
           {
-            tracked: snapshot.inventoryRequirements.length > 0,
+            tracked: snapshot.inventoryTracked,
             revision: snapshot.inventoryRevision,
             requirements: snapshot.inventoryRequirements,
           },
@@ -279,11 +327,17 @@ export class OrdersService {
           itemCount: snapshots.length,
         },
       });
+      await this.outbox.enqueueOrderEvent(manager, {
+        orderId: order.id,
+        eventType: 'order.created',
+        updatedAt: order.updatedAt,
+      });
 
       const data = this.toOrderData(order, snapshots, qris);
       await manager.getRepository(IdempotencyRecordEntity).save({
         id: randomUUID(),
-        scopeTableId: table.id,
+        scopeType: 'table',
+        scopeId: table.id,
         operation: ORDER_CREATE_OPERATION,
         idempotencyKey: key,
         requestHash,
@@ -326,7 +380,11 @@ export class OrdersService {
               QRIS_URL_TTL_SECONDS,
             )
           : null;
-      return this.toOrderData(refreshed, snapshots, qris);
+      const proofAttempts = await this.publicProofAttempts(
+        manager,
+        refreshed.id,
+      );
+      return this.toOrderData(refreshed, snapshots, qris, proofAttempts);
     });
   }
 
@@ -334,10 +392,15 @@ export class OrdersService {
     await this.expireDueOrdersOutsideTransaction(requestId);
     const repository = this.dataSource.getRepository(OrderEntity);
     const query = repository.createQueryBuilder('order');
-    this.applyOrderFilters(query, {
-      ...input,
-      status: input.status ?? OrderStatus.PENDING_PAYMENT,
-    });
+    this.applyOrderFilters(
+      query,
+      input.queue
+        ? input
+        : {
+            ...input,
+            status: input.status ?? OrderStatus.PENDING_PAYMENT,
+          },
+    );
     const [orders, total] = await query
       .orderBy('order.created_at', 'ASC')
       .addOrderBy('order.id', 'ASC')
@@ -378,10 +441,50 @@ export class OrdersService {
         where: { orderId: id },
         order: { createdAt: 'ASC', id: 'ASC' },
       });
+    const payment = await this.dataSource
+      .getRepository(PaymentEntity)
+      .findOneBy({ orderId: id });
+    const paymentHistory = payment
+      ? await this.dataSource.getRepository(PaymentStatusHistoryEntity).find({
+          where: { paymentId: payment.id },
+          order: { createdAt: 'ASC', id: 'ASC' },
+        })
+      : [];
+    const shortages = await this.dataSource
+      .getRepository(InventoryShortageEntity)
+      .find({
+        where: { orderId: id },
+        order: { createdAt: 'ASC', id: 'ASC' },
+      });
+    const orderData = this.toOrderData(
+      order,
+      snapshots,
+      null,
+      await this.publicProofAttempts(this.dataSource.manager, order.id),
+    );
+    const { trackingToken: _trackingToken, ...staffOrderData } = orderData;
     return {
-      ...this.toOrderData(order, snapshots, null),
+      ...staffOrderData,
       customerName: order.customerName,
       customerPhone: order.customerPhone,
+      paymentHistory: paymentHistory.map((entry) => ({
+        fromStatus: entry.fromStatus,
+        toStatus: entry.toStatus,
+        actorKind: entry.actorKind,
+        actorUserId: entry.actorUserId,
+        reason: entry.reason,
+        createdAt: entry.createdAt.toISOString(),
+      })),
+      shortages: shortages.map((shortage) => ({
+        id: shortage.id,
+        orderItemId: shortage.orderItemId,
+        ingredientId: shortage.ingredientId,
+        ingredientName: shortage.ingredientNameSnapshot,
+        requiredQuantity: shortage.requiredQuantity,
+        allocatedQuantity: shortage.allocatedQuantity,
+        missingQuantity: shortage.missingQuantity,
+        resolvedAt: shortage.resolvedAt?.toISOString() ?? null,
+      })),
       history: history.map((entry) => ({
         fromStatus: entry.fromStatus,
         toStatus: entry.toStatus,
@@ -420,6 +523,9 @@ export class OrdersService {
       .getRepository(OrderEntity)
       .createQueryBuilder('order')
       .where('order.status = :status', { status: OrderStatus.PENDING_PAYMENT })
+      .andWhere('order.payment_status <> :verification', {
+        verification: OrderPaymentStatus.PENDING_VERIFICATION,
+      })
       .andWhere('order.expires_at <= :now', { now })
       .orderBy('order.expires_at', 'ASC')
       .addOrderBy('order.id', 'ASC')
@@ -432,7 +538,26 @@ export class OrdersService {
     for (const order of due) {
       order.status = OrderStatus.EXPIRED;
       order.paymentStatus = OrderPaymentStatus.EXPIRED;
+      const payment = await manager.getRepository(PaymentEntity).findOne({
+        where: { orderId: order.id },
+        lock: { mode: 'pessimistic_write' },
+      });
       await manager.getRepository(OrderEntity).save(order);
+      if (payment && payment.status !== OrderPaymentStatus.EXPIRED) {
+        const previousPaymentStatus = payment.status;
+        payment.status = OrderPaymentStatus.EXPIRED;
+        await manager.getRepository(PaymentEntity).save(payment);
+        await manager.getRepository(PaymentStatusHistoryEntity).save({
+          id: randomUUID(),
+          paymentId: payment.id,
+          fromStatus: previousPaymentStatus,
+          toStatus: OrderPaymentStatus.EXPIRED,
+          actorKind: 'system',
+          actorUserId: null,
+          reason: 'payment_timeout',
+          requestId,
+        });
+      }
       await manager.getRepository(OrderStatusHistoryEntity).save({
         id: randomUUID(),
         orderId: order.id,
@@ -442,6 +567,11 @@ export class OrdersService {
         actorUserId: null,
         reason: 'payment_timeout',
         requestId,
+      });
+      await this.outbox.enqueueOrderEvent(manager, {
+        orderId: order.id,
+        eventType: 'order.expired',
+        updatedAt: order.updatedAt,
       });
     }
     return due.length;
@@ -561,6 +691,7 @@ export class OrdersService {
         }),
         inventoryRequirements: [],
         inventoryRevision: null,
+        inventoryTracked: false,
       });
       const inventory = await this.inventoryService.resolveMenuRequirements(
         manager,
@@ -570,6 +701,7 @@ export class OrdersService {
       );
       result[result.length - 1].inventoryRequirements = inventory.requirements;
       result[result.length - 1].inventoryRevision = inventory.revision;
+      result[result.length - 1].inventoryTracked = inventory.tracked;
     }
     await this.inventoryService.assertCartStock(
       manager,
@@ -617,6 +749,7 @@ export class OrdersService {
       })),
       inventoryRequirements: [],
       inventoryRevision: null,
+      inventoryTracked: item.inventoryTracked,
     }));
   }
 
@@ -624,6 +757,7 @@ export class OrdersService {
     order: OrderEntity,
     items: ItemSnapshot[],
     qris: OrderData['qris'],
+    proofAttempts: OrderData['proofAttempts'] = [],
   ): OrderData {
     return {
       id: order.id,
@@ -639,11 +773,43 @@ export class OrdersService {
       taxRateBps: order.taxRateBps,
       taxAmount: order.taxAmount,
       grandTotal: order.grandTotal,
+      actualHpp: order.actualHpp,
+      hppComplete: order.hppComplete,
       expiresAt: order.expiresAt.toISOString(),
       createdAt: order.createdAt.toISOString(),
       items,
       qris,
+      proofAttempts,
+      canResubmitPaymentProof:
+        order.paymentMethod === OrderPaymentMethod.QRIS &&
+        order.status === OrderStatus.PENDING_PAYMENT &&
+        [
+          OrderPaymentStatus.PENDING_PROOF,
+          OrderPaymentStatus.REJECTED,
+        ].includes(order.paymentStatus) &&
+        proofAttempts.length < 3,
     };
+  }
+
+  private async publicProofAttempts(manager: EntityManager, orderId: string) {
+    const payment = await manager
+      .getRepository(PaymentEntity)
+      .findOne({ where: { orderId } });
+    if (!payment) return [];
+    const attempts = await manager
+      .getRepository(PaymentProofAttemptEntity)
+      .find({
+        where: { paymentId: payment.id },
+        order: { attemptNumber: 'ASC' },
+      });
+    return attempts.map((attempt) => ({
+      id: attempt.id,
+      attemptNumber: attempt.attemptNumber,
+      status: attempt.status,
+      rejectionCode: attempt.rejectionCode,
+      rejectionNote: attempt.rejectionNote,
+      submittedAt: attempt.submittedAt.toISOString(),
+    }));
   }
 
   private async nextInvoiceNumber(
@@ -674,6 +840,31 @@ export class OrdersService {
     query: SelectQueryBuilder<OrderEntity>,
     input: OrderListInput,
   ) {
+    if (input.queue) {
+      if (input.status || input.paymentStatus) {
+        throw new BadRequestException({
+          code: 'ORDER_QUEUE_FILTER_CONFLICT',
+          message: 'queue cannot be combined with status or paymentStatus',
+        });
+      }
+      if (input.queue === 'payment') {
+        query.andWhere('order.status = :paymentQueueStatus', {
+          paymentQueueStatus: OrderStatus.PENDING_PAYMENT,
+        });
+      } else if (input.queue === 'fulfillment') {
+        query.andWhere('order.status IN (:...fulfillmentStatuses)', {
+          fulfillmentStatuses: [
+            OrderStatus.PAID,
+            OrderStatus.PROCESSING,
+            OrderStatus.READY,
+          ],
+        });
+      } else {
+        query.andWhere('order.status <> :expiredStatus', {
+          expiredStatus: OrderStatus.EXPIRED,
+        });
+      }
+    }
     if (input.status)
       query.andWhere('order.status = :status', { status: input.status });
     if (input.paymentStatus)

@@ -9,6 +9,10 @@ import { safeIntegerTransformer } from '../../common/safe-integer.transformer.js
 
 export enum OrderStatus {
   PENDING_PAYMENT = 'pending_payment',
+  PAID = 'paid',
+  PROCESSING = 'processing',
+  READY = 'ready',
+  DELIVERED = 'delivered',
   EXPIRED = 'expired',
 }
 
@@ -20,6 +24,9 @@ export enum OrderPaymentMethod {
 export enum OrderPaymentStatus {
   PENDING_PAYMENT = 'pending_payment',
   PENDING_PROOF = 'pending_proof',
+  PENDING_VERIFICATION = 'pending_verification',
+  REJECTED = 'rejected',
+  PAID = 'paid',
   EXPIRED = 'expired',
 }
 
@@ -95,6 +102,23 @@ export class OrderEntity {
     transformer: safeIntegerTransformer,
   })
   grandTotal!: number;
+
+  @Column({
+    name: 'actual_hpp',
+    type: 'bigint',
+    transformer: safeIntegerTransformer,
+    nullable: true,
+  })
+  actualHpp!: number | null;
+
+  @Column({ name: 'hpp_complete', type: 'boolean', nullable: true })
+  hppComplete!: boolean | null;
+
+  @Column({ name: 'paid_at', type: 'timestamptz', nullable: true })
+  paidAt!: Date | null;
+
+  @Column({ name: 'paid_by', type: 'uuid', nullable: true })
+  paidBy!: string | null;
 
   @Column({ name: 'expires_at', type: 'timestamptz' })
   expiresAt!: Date;

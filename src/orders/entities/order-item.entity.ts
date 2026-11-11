@@ -46,6 +46,20 @@ export class OrderItemEntity {
   @Column({ name: 'sort_order', type: 'smallint' })
   sortOrder!: number;
 
+  @Column({ name: 'inventory_tracked', type: 'boolean', default: false })
+  inventoryTracked!: boolean;
+
+  @Column({
+    name: 'actual_hpp',
+    type: 'bigint',
+    transformer: safeIntegerTransformer,
+    nullable: true,
+  })
+  actualHpp!: number | null;
+
+  @Column({ name: 'hpp_complete', type: 'boolean', nullable: true })
+  hppComplete!: boolean | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 }

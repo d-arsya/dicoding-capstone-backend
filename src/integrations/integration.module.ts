@@ -7,6 +7,7 @@ import { CentrifugoClient } from './centrifugo/centrifugo.client.js';
 import { DatabaseHealthClient } from './database/database-health.client.js';
 import { S3StorageClient } from './s3/s3-storage.client.js';
 import { WahaStatusClient } from './waha/waha-status.client.js';
+import { OutboxService } from './outbox.service.js';
 
 @Module({
   imports: [DatabaseModule],
@@ -17,6 +18,7 @@ import { WahaStatusClient } from './waha/waha-status.client.js';
     S3StorageClient,
     EmailRecipientResolver,
     WahaStatusClient,
+    OutboxService,
     {
       provide: IntegrationHealthService,
       useFactory: (
@@ -44,6 +46,7 @@ import { WahaStatusClient } from './waha/waha-status.client.js';
     S3StorageClient,
     EmailRecipientResolver,
     WahaStatusClient,
+    OutboxService,
   ],
 })
 export class IntegrationModule {}
