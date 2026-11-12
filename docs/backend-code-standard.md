@@ -6,7 +6,7 @@ Bahasa dokumen: Bahasa Indonesia; nama kode, field, enum, dan endpoint memakai B
 
 ## 1. Tujuan dan sumber kebenaran
 
-Dokumen ini menjadi pedoman implementasi backend Banyu Bening Resto. Dokumen ini mengatur struktur kode, kontrak API, data, security, observability, verifikasi, dependency, dan definition of done.
+Dokumen ini menjadi pedoman implementasi backend SaaS operasional restoran, dengan Banyu Bening Resto sebagai tenant awal. Dokumen ini mengatur struktur kode, kontrak API, data, security, observability, verifikasi, dependency, dan definition of done.
 
 Sumber kebenaran dipakai dengan urutan berikut:
 
@@ -21,7 +21,8 @@ Jika sumber berbeda pada scope, state bisnis, alur pembayaran, atau data, konfli
 - Backend adalah NestJS modular monolith dengan TypeScript ESM, PostgreSQL, dan TypeORM.
 - Bootstrap sudah memiliki prefix `/api/v1`, envelope response, exception filter, request ID, structured logging, Zod validation, OpenAPI, Scalar, dan explicit migration configuration.
 - `synchronize` dan automatic migration saat startup harus tetap nonaktif.
-- Backend sudah memiliki modul identity/access, user/session/audit entities, dan focused auth test suite; modul domain transaksi belum tersedia.
+- Backend sampai `v0.5.0` sudah memiliki identity/access, master data, customer ordering, inventory/BOM, settlement, fulfillment, outbox, serta focused test suite.
+- Schema yang berjalan masih single-tenant: konfigurasi restoran singleton dan entity tenant-owned belum konsisten memiliki `tenant_id`. Dokumentasi target SaaS tidak berarti migration isolasi sudah diterapkan.
 - Frontend mengonsumsi `/openapi.json`, memakai envelope `{ success, data, meta, error }`, dan menghasilkan tipe API dari kontrak backend.
 - `pnpm-workspace.yaml` mengatur supply-chain policy; jangan menghapus atau mengganti isinya tanpa keputusan pemilik repository.
 
@@ -29,24 +30,30 @@ Jika sumber berbeda pada scope, state bisnis, alur pembayaran, atau data, konfli
 
 ### Scope aktif
 
-Sistem diperlakukan sebagai aplikasi untuk satu restoran:
+Sistem diperlakukan sebagai SaaS multi-tenant:
 
-- Tidak ada `tenant_id`, multi-outlet, Platform Admin, atau isolasi SaaS.
+- Tabel `tenants` menjadi root kepemilikan; setiap row domain milik tenant memiliki `tenant_id` non-null setelah backfill legacy selesai.
+- Pada baseline satu tenant mewakili satu bisnis/restoran. Platform Admin adalah capability global untuk lifecycle tenant; multi-outlet, hierarchy organisasi, billing, tenant switching lintas membership, serta impersonation tetap keputusan terpisah.
+- Satu frontend codebase/build melayani public apex (`apps.com`), Platform Admin (`admin.apps.com`), serta tenant subdomain/custom domain. Satu backend codebase tetap tersedia pada canonical API domain (`api.apps.com`) dan menerima request browser melalui same-origin frontend rewrite.
+- Authenticated tenant berasal dari session/JWT tervalidasi. Public tenant berasal dari token meja/order. `tenant_id` bebas dari client tidak menjadi authorization boundary.
+- Semua query, business unique constraint, idempotency record, audit log, outbox event, storage object, realtime channel, cache, scheduler, dan reporting tenant-owned harus di-scope tenant. Resolver token yang menemukan tenant sebelum context tersedia tetap global-unique.
+- Cross-tenant reference harus dicegah pada application layer dan constraint database. Resource tenant lain diperlakukan tidak ditemukan agar keberadaannya tidak bocor.
 - Alur inti: pelanggan memindai QR meja → memilih menu → membuat order → kasir memproses → pembayaran sah → rekap manajerial.
 - Pembayaran aktif: tunai dan QRIS manual tanpa payment gateway.
 - Status pembayaran harus eksplisit, server-side, idempoten, dan aman terhadap retry/concurrency.
-- Role aktif: Owner, Admin, dan Cashier.
+- Role aktif per tenant: Owner, Admin, dan Cashier.
 - Data primer restoran diprioritaskan; data contoh harus diberi label dan tidak boleh berisi secret atau PII.
 
 ### Keputusan produk yang masih terbuka
 
 Standar teknis tidak mengarang keputusan berikut:
 
-- Sumber pemeriksaan bukti QRIS, aturan reject/retry, dan retention proof.
+- Model self-service onboarding tenant, lifecycle delete, dan apakah user dapat memiliki membership di lebih dari satu tenant. Provisioning dilakukan Platform Admin/operator; DNS tetap manual di luar aplikasi.
+- Detail capability Platform Admin, billing/subscription, multi-outlet, impersonation, serta PostgreSQL Row Level Security sebagai defense-in-depth.
 - Klasifikasi pajak dan validasi tarif.
 - Detail refund dan rekonsiliasi setelah pembayaran sah.
 - Daftar endpoint yang mewajibkan PIN setelah UI final.
-- Prioritas implementasi inventory, BOM, FEFO, stock opname, reviews, realtime, dan AI.
+- Prioritas implementasi stock opname, reviews, dan AI setelah foundation tenancy selesai.
 
 ## 3. Arsitektur aplikasi
 
@@ -74,6 +81,8 @@ src/
   integrations/           # S3, Brevo, Centrifugo, AI gateway adapters
   modules/
     auth/
+    platform/
+    tenants/
     catalog/
     tables/
     orders/
@@ -82,7 +91,9 @@ src/
     reporting/
 ```
 
-Inventory, reviews, notifications, dan AI ditambahkan sebagai feature module ketika scope dan acceptance criteria-nya sudah aktif. Jangan membuat folder kosong hanya untuk mencerminkan semua layar desain.
+Reviews, notifications, dan AI ditambahkan sebagai feature module ketika scope dan acceptance criteria-nya sudah aktif. Inventory, orders, payments, outbox, dan realtime sudah tersedia pada baseline `v0.5.0`, tetapi belum tenant-aware. Jangan membuat folder kosong hanya untuk mencerminkan semua layar desain.
+
+Integration AI atau analytics wajib menerima tenant context dari backend dan hanya mengirim dataset tenant yang berwenang. Cache, embedding, vector namespace, prompt context, dan hasil model tidak boleh bercampur antar-tenant.
 
 Aturan modul:
 
@@ -90,6 +101,7 @@ Aturan modul:
 - Service memegang business rule dan orchestration persistence.
 - Schema request/response berada dekat feature yang memilikinya.
 - Entity tidak dikirim langsung sebagai response API.
+- Service tenant-owned menerima `TenantContext` dari guard/token resolver yang terpercaya. Lookup berdasarkan `id` saja dilarang; query dan mutation selalu menyertakan `tenant_id`.
 - Dependency mengarah dari feature ke `common`/`integrations`, bukan antar-feature secara melingkar.
 - Hindari barrel export yang menyembunyikan dependency atau menyebabkan circular import.
 - Generic `BaseService`, generic repository, CQRS, dan domain event bus memerlukan justifikasi tertulis.
@@ -165,13 +177,38 @@ Gunakan page-limit untuk semua collection pada baseline:
 
 ### Idempotency
 
-Mutation berisiko menerima `Idempotency-Key`, minimal untuk create order, payment confirmation, void, refund, shift closing, dan operasi yang mengirim integration event. Key di-scope oleh actor dan operation, menyimpan request fingerprint serta hasil, dan mengembalikan hasil yang sama untuk retry identik. Reuse dengan payload berbeda menghasilkan conflict.
+Mutation berisiko menerima `Idempotency-Key`, minimal untuk create order, payment confirmation, void, refund, shift closing, dan operasi yang mengirim integration event. Key di-scope oleh tenant, actor, dan operation, menyimpan request fingerprint serta hasil, dan mengembalikan hasil yang sama untuk retry identik. Reuse dengan payload berbeda menghasilkan conflict.
+
+### Tenant context
+
+- Staff request memperoleh `tenantId` dari session aktif/JWT yang sudah diverifikasi terhadap database.
+- Guest request memperoleh tenant dari table token atau order tracking token; token dipetakan server-side dan tidak mengungkap tenant lain.
+- Scheduled job dan outbox worker membawa `tenant_id` eksplisit pada setiap item kerja.
+- Header seperti `X-Tenant-Id`, query, atau request body tidak boleh menjadi bukti akses. Jika tenant switching kelak didukung, backend memverifikasi membership lalu menerbitkan session tenant-bound baru.
+- Error cross-tenant menggunakan bentuk not-found yang sama dengan ID tidak ada. Public token pada tenant inactive juga memakai not-found; login memakai kegagalan credential generik. Request authenticated dengan session yang sebelumnya valid ditolak `403 TENANT_INACTIVE`.
+- Kontrak login baseline tetap `{ email, password }`; karena itu email lowercase tetap unique global dan satu user terikat ke satu tenant pada migration gate pertama. Email per-tenant atau user multi-tenant memerlukan membership serta resolver tenant eksplisit.
+
+### Hostname dan surface context
+
+- Apex seperti `apps.com` hanya melayani public customer. Tenant public tetap diselesaikan dari table/order token.
+- Hostname `admin.apps.com` hanya melayani Platform Admin global dan namespace `/platform/*`.
+- Hostname `{tenantSlug}.apps.com` atau custom domain menyelesaikan mapping `tenant_domains` global-unique ke tenant aktif; tenant hasil hostname harus sama dengan tenant pada session staff.
+- Canonical frontend host dibaca dari request atau reverse proxy tepercaya. Ingress menghapus forwarded header dari client dan menulis ulang nilai canonical; `X-Forwarded-Host` dari koneksi langsung tidak dipercaya.
+- Slug lowercase menolak nilai reserved seperti `admin`, `www`, dan `api`. Unknown/inactive host tidak boleh fallback ke tenant lain.
+- DNS record, wildcard/custom domain, certificate, dan pemasangan hostname pada frontend hosting dikelola manual di luar aplikasi. Backend menyimpan mapping serta status verifikasi, tetapi tidak menambahkan SDK/integrasi DNS provider.
+- `GET /api/v1/public/host-context` menyelesaikan original frontend host tanpa menerima hostname dari client payload. Response hanya memuat surface dan identity/branding aman, menggunakan `no-store`, serta menyamakan unknown/pending/disabled sebagai `HOST_NOT_CONFIGURED`.
 
 ## 6. Data, nominal, dan transaction boundary
 
 ### Identitas dan waktu
 
 - Gunakan UUID v4 sebagai primary key.
+- `tenants` adalah global root table minimum dengan identity, slug global-unique, nama akun bisnis, status `active | inactive`, serta timestamp. Nama publik restoran, kota, dan timezone tetap dimiliki `restaurant_config`; billing dan outlet tidak ditambahkan sebelum kontraknya aktif.
+- `tenant_domains` menyimpan tenant, normalized hostname global-unique, kind `subdomain | custom`, status `pending | active | disabled`, primary flag, verification actor/time, serta timestamp. Hanya mapping active yang dapat menentukan tenant.
+- `platform_users` dan `platform_auth_sessions` adalah identity global tanpa `tenant_id`. Endpoint platform memakai guard/audience terpisah dan tidak boleh meneruskan platform principal sebagai tenant principal.
+- Seluruh entity tenant-owned, termasuk users/staff, sessions, audit logs, restaurant configuration, tax rates, catalog, tables, orders, payments, inventory, idempotency, outbox, dan reporting snapshot memiliki `tenant_id`.
+- Unique constraint bisnis di-scope oleh tenant, misalnya `(tenant_id, category_name)` atau `(tenant_id, invoice_date, sequence)`. Email user, table token, dan order tracking token menjadi pengecualian global-unique: email menjaga login tetap tidak ambigu, sedangkan token publik menjadi resolver tenant sebelum context tersedia.
+- Untuk relasi berisiko tinggi, gunakan `UNIQUE (tenant_id, id)` pada parent dan composite foreign key `(tenant_id, parent_id)` agar database menolak cross-tenant reference.
 - PostgreSQL menyimpan waktu sebagai `timestamptz` UTC.
 - API mengirim ISO-8601 UTC.
 - Soft delete bukan default global; gunakan `is_active` untuk master data atau aturan domain eksplisit.
@@ -190,9 +227,9 @@ Gunakan PostgreSQL enum untuk status bisnis dan migration eksplisit untuk setiap
 
 Pisahkan konsep:
 
-- `orderStatus__: lifecycle order.
-- `paymentStatus__: unpaid, pending verification, paid, rejected, expired, atau status final yang disetujui.
-- `fulfillmentStatus__: hanya bila proses operasional memang memerlukannya.
+- `orderStatus`: lifecycle order.
+- `paymentStatus`: unpaid, pending verification, paid, rejected, expired, atau status final yang disetujui.
+- `fulfillmentStatus`: hanya bila proses operasional memang memerlukannya.
 - cancellation/void/refund reason sebagai data terpisah, bukan status campuran.
 
 Setiap transition harus mendefinisikan actor, precondition, HTTP error, idempotensi, audit, dan dampak reporting.
@@ -200,6 +237,7 @@ Setiap transition harus mendefinisikan actor, precondition, HTTP error, idempote
 ### Transaksi dan concurrency
 
 - Semua write uang/stok memakai transaction database.
+- Semua row yang dikunci atau dimutasi dalam satu transaction harus memiliki `tenant_id` yang sama dengan tenant context; mismatch menggagalkan transaksi.
 - Di dalam callback transaction, gunakan manager/repository dari transaction tersebut; jangan memakai repository global.
 - Payment confirmation memakai idempotency, row lock, dan audit dalam transaction yang sama.
 - FEFO mengunci batch yang dipertimbangkan dan menulis konsumsi atomik.
@@ -215,20 +253,26 @@ Setiap transition harus mendefinisikan actor, precondition, HTTP error, idempote
 - Simpan session server-side yang dapat direvoke.
 - Satu akun hanya boleh memiliki satu active session. Login baru merevoke session sebelumnya dalam transaction.
 - Guard membaca session aktif pada setiap request authenticated agar revocation berlaku segera.
-- JWT claims minimal: subject, session ID, role, issued-at, expiry, dan token version bila diperlukan.
+- JWT claims minimal: subject, session ID, tenant ID, role, issued-at, expiry, dan token version bila diperlukan. Claim tenant tetap diverifikasi terhadap session aktif agar suspend/revocation segera berlaku.
+- `GET /auth/me` mengembalikan ringkasan tenant aman yang menjadi namespace cache frontend. Login tenant inactive memakai kegagalan credential generik dan tidak membocorkan apakah email atau tenant terdaftar.
+- Platform Admin memakai identity/session/capability global yang terpisah dan tidak membawa `tenant_id`. Ia tidak otomatis dapat membaca order, payment proof, PII, atau inventory tenant; aksi lifecycle tenant selalu diaudit.
 
-### Cookie dan direct cross-site deployment
+### Cookie, origin, dan banyak hostname
 
-Frontend yang tetap berada di `*.vercel.app` dan API di `arsyadkamaluddin.com` adalah cross-site. Kontrak deployment harus menggunakan:
+Satu frontend build dipasang pada apex, admin host, seluruh subdomain tenant, dan custom domain. Browser production memakai relative `/api`; rewrite setiap frontend hostname meneruskan request ke satu canonical API domain. Kontrak keamanan harus menggunakan:
 
-- `Secure`, `HttpOnly`, `SameSite=None`, host-only cookie.
-- `credentials: include` di browser dan credentials enabled di CORS.
-- Exact allowlist origin; tidak memakai `*`.
+- `Secure`, `HttpOnly`, host-only cookie; jangan memakai `Domain=.apps.com`.
+- Nama/boundary cookie Platform Admin berbeda dari cookie tenant agar credential platform tidak pernah dikirim ke subdomain tenant.
+- Relative `/api` sebagai jalur browser resmi agar custom domain tidak bergantung pada third-party cookie.
+- Rewrite meneruskan method/body/cookie/CSRF/request ID/`Set-Cookie`, menghapus forwarded header dari client, menulis canonical original host, dan menonaktifkan cache `/api/*`.
+- Exact/dynamic allowlist origin hanya bila direct cross-origin API benar-benar dibutuhkan; origin harus berasal dari apex/platform config atau active `tenant_domains`, tidak memakai `*` maupun wildcard credentialed origin.
 - `X-CSRF-Token` pada seluruh state-changing request.
-- CSRF double-submit token yang dikembalikan melalui response body karena frontend tidak dapat membaca cookie API domain.
-- Acceptance test pada browser target dengan third-party cookies diaktifkan dan diblokir.
+- Validasi `Origin` dan canonical host harus cocok dengan surface/session yang digunakan.
+- CSRF double-submit token dikembalikan melalui response body bila frontend tidak dapat membaca cookie backend.
+- Acceptance test mencakup login platform di `admin.apps.com`, login tenant di dua subdomain berbeda, dan penolakan credential pada hostname yang salah.
+- Acceptance test juga mencakup satu custom domain, host unknown/pending, serta original host spoofing dari koneksi yang tidak melewati trusted proxy.
 
-Third-party cookie restriction dapat membuat direct cross-site authentication gagal walaupun CORS benar. Fallback resmi adalah Vercel rewrite same-origin atau custom subdomain under the same registrable domain.
+Canonical `api.apps.com` tetap tersedia untuk health, OpenAPI, server-to-server, dan diagnostics. Direct browser authentication ke origin tersebut bukan fallback custom domain. S3 presigned request dan Centrifugo yang diakses langsung memerlukan exact origin onboarding manual untuk setiap custom domain, atau proxy platform pada implementasi berikutnya.
 
 ### PIN step-up
 
@@ -238,11 +282,11 @@ Rate limit diterapkan minimal per account/session dan IP. Kegagalan menghasilkan
 
 ## 8. Async, outbox, realtime, dan integrations
 
-Fondasi integrasi V1 tidak membuat transactional outbox, dispatcher, migration outbox, atau scheduled worker karena belum ada event asynchronous dari order/payment yang perlu dikirim. `GET /api/v1/health` memeriksa PostgreSQL, Centrifugo, S3, Brevo, dan WAHA secara on-demand dan paralel tanpa periodic polling. PostgreSQL diperlakukan sebagai dependency eksternal bernama `database`, sejajar dengan provider lain. Status utama `ok` menyatakan proses API hidup; setiap dependency melaporkan `up`, `down`, atau `disabled` secara independen dan kegagalan salah satunya tidak mengubah respons menjadi `503`.
+Milestone `v0.5.0` sudah memiliki transactional outbox dan dispatcher untuk invalidation order/payment. `GET /api/v1/health` memeriksa PostgreSQL, Centrifugo, S3, Brevo, dan WAHA secara on-demand dan paralel tanpa periodic polling. PostgreSQL diperlakukan sebagai dependency eksternal bernama `database`, sejajar dengan provider lain. Status utama `ok` menyatakan proses API hidup; setiap dependency melaporkan `up`, `down`, atau `disabled` secara independen dan kegagalan salah satunya tidak mengubah respons menjadi `503`.
 
-Ketika email, Centrifugo, atau WAHA mulai dipicu oleh event bisnis nyata, gunakan `integration_outbox` yang ditulis dalam transaction domain. Outbox tersebut harus memiliki event type, aggregate reference, payload teredaksi, status, attempts, next-attempt time, dan last error yang aman.
+Ketika email, Centrifugo, atau WAHA dipicu oleh event bisnis nyata, gunakan `integration_outbox` yang ditulis dalam transaction domain. Outbox tersebut harus memiliki `tenant_id`, event type, aggregate reference, payload teredaksi, status, attempts, next-attempt time, dan last error yang aman.
 
-Implementasi outbox di masa berikutnya tidak boleh memakai BullMQ, pg-boss, Redis, atau job queue framework tanpa keputusan arsitektur baru. Dispatcher yang dipilih harus:
+Implementasi outbox tidak boleh diganti atau diperluas memakai BullMQ, pg-boss, Redis, atau job queue framework tanpa keputusan arsitektur baru. Dispatcher harus:
 
 - menggunakan `FOR UPDATE SKIP LOCKED`;
 - memiliki retry/backoff dan dead-letter atau terminal failure state;
@@ -250,15 +294,16 @@ Implementasi outbox di masa berikutnya tidak boleh memakai BullMQ, pg-boss, Redi
 - tidak memblokir request utama;
 - dapat dipindahkan ke process terpisah jika volume terbukti membutuhkannya.
 
-`@nestjs/schedule` tetap tersedia untuk kebutuhan dispatcher masa depan, bukan untuk polling health pada V1.
+`@nestjs/schedule` digunakan untuk dispatcher/sweeper yang sudah memiliki producer domain, bukan untuk polling health.
 
-Centrifugo hanya menjadi delivery channel. REST tetap sumber kebenaran. Event realtime memuat event ID/type, resource ID, dan version atau updated-at; tidak memuat PII, token, atau URL private.
+Centrifugo hanya menjadi delivery channel. REST tetap sumber kebenaran. Channel staff dan order harus tenant-scoped; authorization token hanya memberi akses ke channel tenant aktif. Event realtime memuat event ID/type, tenant-safe resource ID, dan version atau updated-at; tidak memuat PII, token, atau URL private.
 
-S3 proof storage harus private, menggunakan presigned upload/download, membatasi MIME/ukuran, memverifikasi magic bytes, dan tidak mengekspos object key mentah ke client.
+S3 proof storage harus private, memakai prefix `tenants/{tenantId}/...`, menggunakan presigned upload/download, membatasi MIME/ukuran, memverifikasi magic bytes, dan tidak mengekspos object key mentah ke client. Object key dari client tidak dipercaya; confirm, download, replace, dan delete selalu memeriksa database ownership serta prefix tenant sebelum operasi.
 
 ## 9. Observability
 
 - Pertahankan `X-Request-Id` dari ingress sampai log dan error envelope.
+- Sertakan tenant ID yang sudah tervalidasi pada structured context agar operasi dapat diaudit, tetapi jangan menerima nilai tenant mentah dari client sebagai log context tepercaya.
 - Gunakan `nestjs-pino`, Pino, dan `pino-http` untuk structured JSON logging.
 - Redact `authorization`, cookies, `X-Action-Pin`, `X-CSRF-Token`, request body sensitif, query sensitif, SQL parameters, dan raw SQL.
 - Log route template dan status, bukan raw URL dengan query.
@@ -308,7 +353,7 @@ Dependency version range mengikuti gaya manifest saat ini dan lockfile wajib dig
 
 ## 11. Standar verifikasi
 
-Milestone `0.1.0` memasang Vitest, Supertest, `@nestjs/testing`, dan coverage provider untuk focused auth tests. Test database memakai PostgreSQL service di CI dan test-only fixture; tidak ada seeder runtime atau Testcontainers.
+Milestone `0.1.0` memasang Vitest, Supertest, `@nestjs/testing`, dan coverage provider. Suite berkembang sampai `v0.5.0` untuk auth, master data, ordering, inventory/BOM, payment, fulfillment, outbox, dan realtime. Test database memakai PostgreSQL service di CI dan test-only fixture; tidak ada seeder runtime atau Testcontainers.
 
 Verifikasi minimum untuk setiap perubahan adalah lint, format check, build, serta smoke test terfokus terhadap perilaku yang diubah. Perubahan kontrak API juga wajib diperiksa melalui OpenAPI. Perubahan entity tetap memerlukan migration eksplisit yang ditinjau sebelum dijalankan.
 
@@ -324,23 +369,29 @@ pnpm format:check
 pnpm build
 ```
 
-Feature yang mengubah entity wajib memiliki migration eksplisit dan migration smoke test. Feature yang mengubah API wajib memperbarui OpenAPI dan menghasilkan tipe frontend melalui workflow `pnpm api:types`; generated frontend type tidak diedit manual.
+Feature yang mengubah entity wajib memiliki migration eksplisit dan migration smoke test. Migration tenancy juga wajib diuji pada database kosong dan database legacy berisi data, termasuk pemeriksaan null/orphan serta rollback atau recovery plan. Feature yang mengubah API wajib memperbarui OpenAPI dan menghasilkan tipe frontend melalui workflow `pnpm api:types`; generated frontend type tidak diedit manual.
+
+Setiap endpoint tenant-owned wajib memiliki negative isolation test: credential/token tenant A tidak dapat membaca, mengubah, menebak, subscribe, atau memperoleh asset tenant B. Test mencakup ID langsung, pagination/filter, token publik, idempotency replay, realtime channel, dan presigned object bila relevan.
 
 Deployment trigger belum dikunci oleh owner, tetapi seluruh quality gate di atas harus tersedia sebelum deployment production. CI harus memakai frozen lockfile.
 
 ## 13. Urutan vertical slice yang disarankan
 
-1. Auth/session/role guard dan error contract.
-2. Catalog/menu dan table QR session.
-3. Create order dengan price/tax snapshot dan idempotency.
-4. Cashier order processing dan payment confirmation manual.
-5. Reporting eligibility berdasarkan status bisnis yang sah.
-6. S3 QRIS proof, outbox email, dan Centrifugo invalidation setelah core flow stabil.
-7. Inventory/BOM/FEFO/stock opname, reviews, AI, dan modul roadmap setelah scope serta acceptance criteria dikonfirmasi.
+1. Tambahkan `tenants` dengan slug dan migration/backfill seluruh schema legacy ke tenant Banyu Bening.
+2. Tambahkan hostname resolver untuk apex public, Platform Admin, dan tenant subdomain; bind auth/session/cookie/CSRF ke surface yang benar.
+3. Bind tenant auth session, guard, request context, audit, dan repository query ke tenant; tambahkan cross-tenant negative tests.
+4. Tambahkan Platform Admin identity/capability serta lifecycle tenant yang diaudit tanpa akses operasional implisit.
+5. Migrasikan master data, QR/public tokens, orders, payments, inventory, outbox, realtime, dan storage menjadi tenant-aware tanpa mengubah hasil bisnis tenant awal.
+6. Verifikasi catalog/menu, table QR session, order/payment/reporting, outbox, asset, dan cache isolation per tenant.
+7. Tambahkan billing, multi-outlet, tenant switching, impersonation, self-service signup, reviews, dan AI hanya setelah scope serta acceptance criteria dikonfirmasi.
 
 ## 14. Checklist implementer
 
 - [ ] Feature memiliki module boundary dan owner business rule.
+- [ ] Tenant context berasal dari session/token terpercaya; seluruh query, constraint, dan side effect tenant-owned ter-scope dengan benar.
+- [ ] Canonical hostname memilih surface yang benar; platform session tidak berlaku di tenant host dan tenant session tidak berlaku di platform/tenant lain.
+- [ ] DNS/certificate tetap external/manual; aplikasi tidak memiliki side effect ke provider DNS.
+- [ ] Negative isolation test membuktikan tenant lain tidak dapat membaca, memutasi, subscribe, atau memperoleh asset.
 - [ ] Request schema Zod dan OpenAPI tersedia.
 - [ ] Error code, status HTTP, dan envelope terdokumentasi.
 - [ ] Authorization dan PIN policy eksplisit bila diperlukan.

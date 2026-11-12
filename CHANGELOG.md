@@ -2,6 +2,24 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
+## [Unreleased]
+
+### Changed
+
+- Arah produk ditetapkan sebagai SaaS multi-tenant. Implementasinya mewajibkan tabel `tenants` dan `tenant_id` pada seluruh data tenant-owned.
+- Banyu Bening ditetapkan sebagai tenant awal untuk backfill data legacy; satu tenant mewakili satu bisnis/restoran pada baseline.
+- Tenant staff harus berasal dari session tervalidasi dan tenant guest dari token meja/order; `tenant_id` bebas dari client bukan authorization boundary.
+- Satu frontend build melayani public apex, hostname Platform Admin, serta subdomain/custom domain tenant. Satu backend codebase tetap memakai canonical API domain dan menerima browser request melalui same-origin rewrite.
+- DNS, certificate, pemasangan domain pada hosting, serta provisioning hostname ditetapkan sebagai tanggung jawab operator di luar aplikasi dan dilakukan manual; aplikasi menyimpan `tenant_domains` serta status verifikasinya.
+- Roadmap menempatkan migration dan isolation gate SaaS sebelum capability operasional berikutnya.
+- Kontrak kompatibilitas mempertahankan email login serta table/order resolver token sebagai global-unique; business uniqueness lain berpindah menjadi tenant-scoped.
+
+### Known limitations
+
+- Perubahan ini baru memperbarui dokumentasi. Code dan migration sampai `v0.5.0` masih single-tenant, termasuk `restaurant_config` singleton dan resource tanpa `tenant_id`.
+- Deployment belum aman untuk onboarding tenant kedua sampai backfill, tenant-aware constraint, scoped query, auth/session binding, storage/realtime isolation, dan negative isolation test selesai.
+- Multi-outlet, billing/subscription, tenant switching lintas membership, impersonation, dan self-service signup belum diputuskan. Platform Admin yang aktif belum berarti akses otomatis ke data operasional tenant.
+
 ## [0.5.0] - 2026-11-11
 
 ### Added
@@ -68,8 +86,6 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 ### Fixed
 
 - Menyelaraskan endpoint mutation option group dan choice dengan kontrak `/menu-option-groups/*` serta `/menu-option-choices/*`.
-
-## [0.2.0] - 2026-11-10
 
 ## [0.2.0] - 2026-11-10
 
