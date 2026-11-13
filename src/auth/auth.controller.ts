@@ -8,7 +8,6 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { ApiBody, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
@@ -16,8 +15,8 @@ import { requestContext } from '../observability/request-context.js';
 import { AuthService } from './auth.service.js';
 import { AuthGuard, SessionGuard } from './auth.guards.js';
 import {
-  clearAuthCookies,
-  setAuthCookies,
+  applyAuthCookies,
+  applyClearCookies,
   REFRESH_COOKIE,
 } from './auth-cookies.js';
 import { AllowPasswordChange } from './auth.decorators.js';
@@ -42,7 +41,6 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly csrfService: CsrfService,
-    private readonly config: ConfigService,
   ) {}
 
   @Get('csrf')
@@ -79,12 +77,7 @@ export class AuthController {
       input,
       requestContext.getStore()?.requestId ?? null,
     );
-    setAuthCookies(
-      response,
-      this.config,
-      result.accessToken,
-      result.refreshToken,
-    );
+    applyAuthCookies(response, result.cookies);
     return {
       user: this.toPublicUser(result.user),
       session: { expiresAt: result.expiresAt.toISOString() },
@@ -104,12 +97,7 @@ export class AuthController {
       request.cookies?.[REFRESH_COOKIE],
       requestContext.getStore()?.requestId ?? null,
     );
-    setAuthCookies(
-      response,
-      this.config,
-      result.accessToken,
-      result.refreshToken,
-    );
+    applyAuthCookies(response, result.cookies);
     return {
       user: this.toPublicUser(result.user),
       session: { expiresAt: result.expiresAt.toISOString() },
@@ -126,12 +114,12 @@ export class AuthController {
     @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
   ) {
-    await this.authService.logout(
+    const result = await this.authService.logout(
       request.user?.tenantId ?? this.tenantId(request),
       request.user?.sessionId,
       requestContext.getStore()?.requestId ?? null,
     );
-    clearAuthCookies(response, this.config);
+    applyClearCookies(response, result.clearCookies);
     return { revoked: true };
   }
 
@@ -155,12 +143,12 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     if (!request.user) throw new Error('Authenticated user is missing');
-    await this.authService.changePassword(
+    const result = await this.authService.changePassword(
       request.user,
       input,
       requestContext.getStore()?.requestId ?? null,
     );
-    clearAuthCookies(response, this.config);
+    applyClearCookies(response, result.clearCookies);
     return { changed: true, reauthenticationRequired: true };
   }
 

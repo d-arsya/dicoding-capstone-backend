@@ -73,6 +73,30 @@ describe('AuthController (HTTP)', () => {
       refreshToken: 'refresh-token',
       user,
       expiresAt: new Date('2026-11-17T00:00:00.000Z'),
+      cookies: [
+        {
+          name: 'access_token',
+          value: 'access-token',
+          options: {
+            httpOnly: true,
+            secure: false,
+            sameSite: 'lax',
+            path: '/api/v1',
+            maxAge: 1800000,
+          },
+        },
+        {
+          name: 'refresh_token',
+          value: 'refresh-token',
+          options: {
+            httpOnly: true,
+            secure: false,
+            sameSite: 'lax',
+            path: '/api/v1/auth',
+            maxAge: 604800000,
+          },
+        },
+      ],
     });
 
     const csrfResponse = await request(application.getHttpServer()).get(
@@ -86,11 +110,10 @@ describe('AuthController (HTTP)', () => {
       .send({ email: user.email, password: 'password' });
     expect(loginResponse.status).toBe(201);
     expect(loginResponse.body.data.user.email).toBe(user.email);
-    expect(loginResponse.headers['set-cookie'].join(';')).toContain(
-      'access_token=',
-    );
-    expect(loginResponse.headers['set-cookie'].join(';')).toContain(
-      'refresh_token=',
-    );
+    const setCookieHeader = [loginResponse.headers['set-cookie']]
+      .flat()
+      .join(';');
+    expect(setCookieHeader).toContain('access_token=');
+    expect(setCookieHeader).toContain('refresh_token=');
   });
 });

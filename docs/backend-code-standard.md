@@ -97,8 +97,8 @@ Integration AI atau analytics wajib menerima tenant context dari backend dan han
 
 Aturan modul:
 
-- Controller tipis; controller tidak menghitung total, pajak, stok, atau transition status.
-- Service memegang business rule dan orchestration persistence.
+- Controller tipis; controller tidak menghitung total, pajak, stok, atau transition status. Controller dilarang menginjeksi `ConfigService` secara langsung untuk konfigurasi transport/cookies. Pembentukan instruksi cookie didelegasikan ke service melalui Cookie Directives pattern dan dieksekusi dengan helper murni.
+- Service memegang business rule dan orchestration persistence. Pembacaan konfigurasi environment pada service wajib menggunakan strongly-typed `ConfigService<AppEnv, true>` dengan pendekatan eager di constructor guna menjamin type safety dan fail-fast validation.
 - Schema request/response berada dekat feature yang memilikinya.
 - Entity tidak dikirim langsung sebagai response API.
 - Service tenant-owned menerima `TenantContext` dari guard/token resolver yang terpercaya. Lookup berdasarkan `id` saja dilarang; query dan mutation selalu menyertakan `tenant_id`.

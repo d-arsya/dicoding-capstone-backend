@@ -6,7 +6,7 @@ import { UserRole, UserStatus } from '../src/auth/auth.types.js';
 const input = {
   email: 'staff@banyubening.com',
   displayName: 'Staff',
-  role: UserRole.CASHIER,
+  role: UserRole.CASHIER as const,
   password: 'password',
   pin: '1234',
 };
@@ -18,11 +18,13 @@ describe('StaffService hierarchy', () => {
       service.create(
         {
           id: 'owner',
+          tenantId: 'tenant-1',
           email: 'owner@banyubening.com',
           displayName: 'Owner',
           role: UserRole.OWNER,
           status: UserStatus.ACTIVE,
           sessionId: 'session',
+          mustChangePassword: false,
         },
         input,
         null,
@@ -38,11 +40,13 @@ describe('StaffService hierarchy', () => {
       service.create(
         {
           id: 'admin',
+          tenantId: 'tenant-1',
           email: 'admin@banyubening.com',
           displayName: 'Admin',
           role: UserRole.ADMIN,
           status: UserStatus.ACTIVE,
           sessionId: 'session',
+          mustChangePassword: false,
         },
         { ...input, role: UserRole.ADMIN },
         null,

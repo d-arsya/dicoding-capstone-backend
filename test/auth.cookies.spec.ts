@@ -1,6 +1,11 @@
 import { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
-import { clearAuthCookies, setAuthCookies } from '../src/auth/auth-cookies.js';
+import {
+  ACCESS_COOKIE,
+  REFRESH_COOKIE,
+  applyAuthCookies,
+  applyClearCookies,
+} from '../src/auth/auth-cookies.js';
 import { CsrfService } from '../src/auth/csrf.service.js';
 
 function config() {
@@ -14,10 +19,52 @@ function config() {
 }
 
 describe('auth cookies and CSRF', () => {
-  it('uses unprefixed access and refresh cookie names', () => {
+  it('applies auth and clear cookie directives using unprefixed names', () => {
     const response = { cookie: vi.fn(), clearCookie: vi.fn() };
-    setAuthCookies(response as never, config(), 'access', 'refresh');
-    clearAuthCookies(response as never, config());
+    applyAuthCookies(response as never, [
+      {
+        name: ACCESS_COOKIE,
+        value: 'access',
+        options: {
+          httpOnly: true,
+          secure: false,
+          sameSite: 'lax',
+          path: '/api/v1',
+          maxAge: 1800000,
+        },
+      },
+      {
+        name: REFRESH_COOKIE,
+        value: 'refresh',
+        options: {
+          httpOnly: true,
+          secure: false,
+          sameSite: 'lax',
+          path: '/api/v1/auth',
+          maxAge: 604800000,
+        },
+      },
+    ]);
+    applyClearCookies(response as never, [
+      {
+        name: ACCESS_COOKIE,
+        options: {
+          httpOnly: true,
+          secure: false,
+          sameSite: 'lax',
+          path: '/api/v1',
+        },
+      },
+      {
+        name: REFRESH_COOKIE,
+        options: {
+          httpOnly: true,
+          secure: false,
+          sameSite: 'lax',
+          path: '/api/v1/auth',
+        },
+      },
+    ]);
 
     expect(response.cookie.mock.calls.map(([name]) => name)).toEqual([
       'access_token',
@@ -30,7 +77,7 @@ describe('auth cookies and CSRF', () => {
   });
 
   it('validates a generated double-submit token', () => {
-    const service = new CsrfService(config());
+    const service = new CsrfService(config() as never);
     const request = {
       ip: '127.0.0.1',
       cookies: {} as Record<string, string>,

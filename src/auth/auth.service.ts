@@ -10,7 +10,14 @@ import {
   type EntityManager,
   type Repository,
 } from 'typeorm';
+import type { AppEnv } from '../config/env.schema.js';
 import { authError } from './auth-error.js';
+import {
+  ACCESS_COOKIE,
+  REFRESH_COOKIE,
+  type ClearCookieDirective,
+  type CookieDirective,
+} from './auth-cookies.js';
 import {
   type AccessTokenPayload,
   type AuthenticatedUser,
@@ -27,6 +34,11 @@ export interface TokenBundle {
   refreshToken: string;
   user: AuthenticatedUser;
   expiresAt: Date;
+  cookies: CookieDirective[];
+}
+
+export interface ClearCookieResult {
+  clearCookies: ClearCookieDirective[];
 }
 
 const BCRYPT_COST = 12;
@@ -37,6 +49,8 @@ export class AuthService {
   private readonly refreshSecret: string;
   private readonly accessTtlSeconds: number;
   private readonly refreshTtlSeconds: number;
+  private readonly cookieSecure: boolean;
+  private readonly cookieSameSite: 'lax' | 'strict' | 'none';
 
   constructor(
     private readonly dataSource: DataSource,
@@ -45,14 +59,14 @@ export class AuthService {
     @InjectRepository(AuthSessionEntity)
     private readonly sessions: Repository<AuthSessionEntity>,
     private readonly jwt: JwtService,
-    config: ConfigService,
+    config: ConfigService<AppEnv, true>,
   ) {
-    this.accessSecret = config.getOrThrow<string>('JWT_ACCESS_SECRET');
-    this.refreshSecret = config.getOrThrow<string>('JWT_REFRESH_SECRET');
-    this.accessTtlSeconds = config.getOrThrow<number>('JWT_ACCESS_TTL_SECONDS');
-    this.refreshTtlSeconds = config.getOrThrow<number>(
-      'JWT_REFRESH_TTL_SECONDS',
-    );
+    this.accessSecret = config.get('JWT_ACCESS_SECRET');
+    this.refreshSecret = config.get('JWT_REFRESH_SECRET');
+    this.accessTtlSeconds = config.get('JWT_ACCESS_TTL_SECONDS');
+    this.refreshTtlSeconds = config.get('JWT_REFRESH_TTL_SECONDS');
+    this.cookieSecure = config.get('COOKIE_SECURE');
+    this.cookieSameSite = config.get('COOKIE_SAME_SITE');
   }
 
   async login(
@@ -131,6 +145,7 @@ export class AuthService {
       refreshToken,
       user: this.toAuthenticatedUser(candidate, sessionId),
       expiresAt,
+      cookies: this.createAuthCookies(accessToken, refreshToken),
     };
   }
 
@@ -225,6 +240,7 @@ export class AuthService {
         refreshToken: nextRefreshToken,
         user: this.toAuthenticatedUser(user, session.id),
         expiresAt,
+        cookies: this.createAuthCookies(nextAccessToken, nextRefreshToken),
       };
     });
   }
@@ -284,25 +300,27 @@ export class AuthService {
     tenantId: string,
     sessionId: string | undefined,
     requestId: string | null,
-  ): Promise<void> {
-    if (!sessionId) return;
-    await this.dataSource.transaction(async (manager) => {
-      const result = await manager
-        .getRepository(AuthSessionEntity)
-        .update(
-          { tenantId, id: sessionId, revokedAt: IsNull() },
-          { revokedAt: new Date(), revokedReason: 'logout' },
-        );
-      if (result.affected) {
-        await this.writeAudit(manager, {
-          tenantId,
-          action: 'auth.logout',
-          targetType: 'session',
-          targetId: sessionId,
-          requestId,
-        });
-      }
-    });
+  ): Promise<ClearCookieResult> {
+    if (sessionId) {
+      await this.dataSource.transaction(async (manager) => {
+        const result = await manager
+          .getRepository(AuthSessionEntity)
+          .update(
+            { tenantId, id: sessionId, revokedAt: IsNull() },
+            { revokedAt: new Date(), revokedReason: 'logout' },
+          );
+        if (result.affected) {
+          await this.writeAudit(manager, {
+            tenantId,
+            action: 'auth.logout',
+            targetType: 'session',
+            targetId: sessionId,
+            requestId,
+          });
+        }
+      });
+    }
+    return { clearCookies: this.createClearCookies() };
   }
 
   async createPasswordHash(password: string): Promise<string> {
@@ -313,7 +331,7 @@ export class AuthService {
     user: AuthenticatedUser,
     input: ChangePasswordInput,
     requestId: string | null,
-  ): Promise<void> {
+  ): Promise<ClearCookieResult> {
     const candidate = await this.users.findOne({
       where: { tenantId: user.tenantId, id: user.id },
     });
@@ -349,6 +367,7 @@ export class AuthService {
         requestId,
       });
     });
+    return { clearCookies: this.createClearCookies() };
   }
 
   async createPinHash(pin: string): Promise<string> {
@@ -490,5 +509,58 @@ export class AuthService {
       sessionId,
       mustChangePassword: user.mustChangePassword,
     };
+  }
+
+  private createAuthCookies(
+    accessToken: string,
+    refreshToken: string,
+  ): CookieDirective[] {
+    return [
+      {
+        name: ACCESS_COOKIE,
+        value: accessToken,
+        options: {
+          httpOnly: true,
+          secure: this.cookieSecure,
+          sameSite: this.cookieSameSite,
+          path: '/api/v1',
+          maxAge: this.accessTtlSeconds * 1000,
+        },
+      },
+      {
+        name: REFRESH_COOKIE,
+        value: refreshToken,
+        options: {
+          httpOnly: true,
+          secure: this.cookieSecure,
+          sameSite: this.cookieSameSite,
+          path: '/api/v1/auth',
+          maxAge: this.refreshTtlSeconds * 1000,
+        },
+      },
+    ];
+  }
+
+  private createClearCookies(): ClearCookieDirective[] {
+    return [
+      {
+        name: ACCESS_COOKIE,
+        options: {
+          httpOnly: true,
+          secure: this.cookieSecure,
+          sameSite: this.cookieSameSite,
+          path: '/api/v1',
+        },
+      },
+      {
+        name: REFRESH_COOKIE,
+        options: {
+          httpOnly: true,
+          secure: this.cookieSecure,
+          sameSite: this.cookieSameSite,
+          path: '/api/v1/auth',
+        },
+      },
+    ];
   }
 }
