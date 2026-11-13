@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -16,18 +17,35 @@ import type { Response } from 'express';
 import { requestContext } from '../observability/request-context.js';
 import type { TenancyRequest } from '../tenancy/tenancy-request.js';
 import { TenantStatus } from '../restaurant/entities/restaurant-config.entity.js';
+import {
+  ApiEnvelopeResponse,
+  ApiPaginatedResponse,
+} from '../common/api-response.swagger.js';
 import { PlatformAuthService } from './platform-auth.service.js';
 import { PlatformGuard, type PlatformRequest } from './platform.guard.js';
 import {
   platformLoginSchema,
+  platformTenantActivityListSchema,
   platformTenantCreateSchema,
   platformTenantIdSchema,
+  platformTenantListSchema,
+  platformTenantOwnerResetCredentialsSchema,
+  platformTenantOwnerUpdateSchema,
   platformTenantUpdateSchema,
   type PlatformLoginInput,
+  type PlatformTenantActivityListInput,
   type PlatformTenantCreateInput,
+  type PlatformTenantListInput,
+  type PlatformTenantOwnerResetCredentialsInput,
+  type PlatformTenantOwnerUpdateInput,
   type PlatformTenantUpdateInput,
 } from './platform.schemas.js';
 import { PlatformService } from './platform.service.js';
+import {
+  PlatformTenantActivityResponseDto,
+  PlatformTenantResponseDto,
+  PlatformTenantSummaryResponseDto,
+} from './platform-response.dto.js';
 
 @ApiTags('Platform Admin')
 @Controller('platform')
@@ -82,12 +100,41 @@ export class PlatformController {
 
   @Get('tenants')
   @UseGuards(PlatformGuard)
-  listTenants() {
-    return this.platform.listTenants();
+  @ApiPaginatedResponse(PlatformTenantResponseDto)
+  listTenants(
+    @Query({ schema: platformTenantListSchema }) input: PlatformTenantListInput,
+  ) {
+    return this.platform.listTenants(input);
+  }
+
+  @Get('tenants/summary')
+  @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformTenantSummaryResponseDto)
+  tenantSummary() {
+    return this.platform.getTenantSummary();
+  }
+
+  @Get('tenants/:id')
+  @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformTenantResponseDto)
+  getTenant(@Param({ schema: platformTenantIdSchema }) params: { id: string }) {
+    return this.platform.getTenant(params.id);
+  }
+
+  @Get('tenants/:id/activity')
+  @UseGuards(PlatformGuard)
+  @ApiPaginatedResponse(PlatformTenantActivityResponseDto)
+  getTenantActivity(
+    @Param({ schema: platformTenantIdSchema }) params: { id: string },
+    @Query({ schema: platformTenantActivityListSchema })
+    input: PlatformTenantActivityListInput,
+  ) {
+    return this.platform.getTenantActivity(params.id, input);
   }
 
   @Post('tenants')
   @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformTenantResponseDto, { status: 201 })
   createTenant(
     @Req() request: PlatformRequest,
     @Body({ schema: platformTenantCreateSchema })
@@ -102,6 +149,7 @@ export class PlatformController {
 
   @Patch('tenants/:id')
   @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformTenantResponseDto)
   updateTenant(
     @Req() request: PlatformRequest,
     @Param({ schema: platformTenantIdSchema }) params: { id: string },
@@ -116,8 +164,43 @@ export class PlatformController {
     );
   }
 
+  @Patch('tenants/:id/owner')
+  @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformTenantResponseDto)
+  updateTenantOwner(
+    @Req() request: PlatformRequest,
+    @Param({ schema: platformTenantIdSchema }) params: { id: string },
+    @Body({ schema: platformTenantOwnerUpdateSchema })
+    input: PlatformTenantOwnerUpdateInput,
+  ) {
+    return this.platform.updateTenantOwner(
+      this.operator(request),
+      params.id,
+      input,
+      this.requestId(),
+    );
+  }
+
+  @Post('tenants/:id/owner/reset-credentials')
+  @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformTenantResponseDto, { status: 201 })
+  resetTenantOwnerCredentials(
+    @Req() request: PlatformRequest,
+    @Param({ schema: platformTenantIdSchema }) params: { id: string },
+    @Body({ schema: platformTenantOwnerResetCredentialsSchema })
+    input: PlatformTenantOwnerResetCredentialsInput,
+  ) {
+    return this.platform.resetTenantOwnerCredentials(
+      this.operator(request),
+      params.id,
+      input,
+      this.requestId(),
+    );
+  }
+
   @Post('tenants/:id/activate')
   @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformTenantResponseDto, { status: 201 })
   activate(
     @Req() request: PlatformRequest,
     @Param({ schema: platformTenantIdSchema }) params: { id: string },
@@ -132,6 +215,7 @@ export class PlatformController {
 
   @Post('tenants/:id/deactivate')
   @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformTenantResponseDto, { status: 201 })
   deactivate(
     @Req() request: PlatformRequest,
     @Param({ schema: platformTenantIdSchema }) params: { id: string },

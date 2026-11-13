@@ -29,6 +29,15 @@ export const envSchema = z
           value.startsWith('postgres://') || value.startsWith('postgresql://'),
         'DATABASE_URL must use the postgres or postgresql protocol',
       ),
+    ALLOW_REMOTE_DATABASE_RESET: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    ALLOW_PRODUCTION_DATABASE_RESET: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    DATABASE_RESET_CONFIRMATION: z.string().trim().min(1).optional(),
     CORS_ORIGINS: z
       .string()
       .min(1)

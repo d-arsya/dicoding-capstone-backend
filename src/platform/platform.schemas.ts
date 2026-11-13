@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TenantStatus } from '../restaurant/entities/restaurant-config.entity.js';
 
 export const platformLoginSchema = z.object({
   email: z.email().transform((value) => value.toLowerCase()),
@@ -42,6 +43,35 @@ export const platformTenantUpdateSchema = z
   })
   .refine((value) => Object.keys(value).length > 0);
 
+export const platformTenantListSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(8),
+  search: z.string().trim().max(120).optional(),
+  status: z.enum(TenantStatus).optional(),
+  city: z.string().trim().min(1).max(120).optional(),
+  sort: z.enum(['newest', 'name']).default('newest'),
+});
+
+export const platformTenantOwnerUpdateSchema = z
+  .object({
+    displayName: z.string().trim().min(1).max(120).optional(),
+    email: z
+      .email()
+      .transform((value) => value.toLowerCase())
+      .optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0);
+
+export const platformTenantOwnerResetCredentialsSchema = z.object({
+  password: z.string().min(8).max(128),
+  pin: z.string().regex(/^\d{4}$/),
+});
+
+export const platformTenantActivityListSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+});
+
 export const platformTenantIdSchema = z.object({ id: z.uuid() });
 
 export type PlatformLoginInput = z.infer<typeof platformLoginSchema>;
@@ -50,4 +80,14 @@ export type PlatformTenantCreateInput = z.infer<
 >;
 export type PlatformTenantUpdateInput = z.infer<
   typeof platformTenantUpdateSchema
+>;
+export type PlatformTenantListInput = z.infer<typeof platformTenantListSchema>;
+export type PlatformTenantOwnerUpdateInput = z.infer<
+  typeof platformTenantOwnerUpdateSchema
+>;
+export type PlatformTenantOwnerResetCredentialsInput = z.infer<
+  typeof platformTenantOwnerResetCredentialsSchema
+>;
+export type PlatformTenantActivityListInput = z.infer<
+  typeof platformTenantActivityListSchema
 >;

@@ -364,6 +364,20 @@ export class AuthService {
     await this.revokeUserSessions(manager, tenantId, userId, reason);
   }
 
+  async revokeTenantSessions(
+    manager: EntityManager,
+    tenantId: string,
+    reason: string,
+  ): Promise<void> {
+    await manager
+      .getRepository(AuthSessionEntity)
+      .createQueryBuilder()
+      .update(AuthSessionEntity)
+      .set({ revokedAt: new Date(), revokedReason: reason })
+      .where('tenant_id = :tenantId AND revoked_at IS NULL', { tenantId })
+      .execute();
+  }
+
   async writeAudit(
     manager: EntityManager,
     input: {

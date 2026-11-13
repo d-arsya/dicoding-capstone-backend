@@ -1,0 +1,95 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { UserStatus } from '../auth/auth.types.js';
+import { TenantStatus } from '../restaurant/entities/restaurant-config.entity.js';
+
+export class PlatformTenantOwnerResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ format: 'email' })
+  email!: string;
+
+  @ApiProperty()
+  displayName!: string;
+
+  @ApiProperty({ enum: UserStatus })
+  status!: UserStatus;
+
+  @ApiProperty()
+  mustChangePassword!: boolean;
+}
+
+export class PlatformTenantResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  slug!: string;
+
+  @ApiProperty()
+  hostname!: string;
+
+  @ApiProperty({ enum: TenantStatus })
+  status!: TenantStatus;
+
+  @ApiProperty()
+  city!: string;
+
+  @ApiProperty()
+  timezone!: string;
+
+  @ApiProperty({ format: 'uri' })
+  qrBaseUrl!: string;
+
+  @ApiProperty()
+  orderExpiryMinutes!: number;
+
+  @ApiProperty({ type: PlatformTenantOwnerResponseDto, nullable: true })
+  owner!: PlatformTenantOwnerResponseDto | null;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  updatedAt!: string;
+}
+
+export class PlatformTenantSummaryResponseDto {
+  @ApiProperty()
+  total!: number;
+
+  @ApiProperty()
+  active!: number;
+
+  @ApiProperty()
+  pending!: number;
+
+  @ApiProperty()
+  inactive!: number;
+
+  @ApiProperty({ type: [String] })
+  cities!: string[];
+}
+
+export class PlatformTenantActivityResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  operatorEmail!: string;
+
+  @ApiProperty()
+  action!: string;
+
+  @ApiProperty({ nullable: true })
+  requestId!: string | null;
+
+  @ApiProperty({ type: 'object', additionalProperties: true })
+  metadata!: Record<string, unknown>;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+}

@@ -6,6 +6,7 @@ import { CreateCustomerOrdering20261111120000 } from '../src/database/migrations
 import { CreateInventoryAndBom20261111140000 } from '../src/database/migrations/20261111140000-CreateInventoryAndBom.js';
 import { CreatePaymentAndPos20261112100000 } from '../src/database/migrations/20261112100000-CreatePaymentAndPos.js';
 import { CreateSaasTenantFoundation20261113120000 } from '../src/database/migrations/20261113120000-CreateSaasTenantFoundation.js';
+import { AddPlatformTenantManagementIndexes20261113150000 } from '../src/database/migrations/20261113150000-AddPlatformTenantManagementIndexes.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -55,6 +56,7 @@ describe.skipIf(!databaseUrl)('SaaS tenant migration', () => {
       migrations: [
         ...baselineMigrations,
         CreateSaasTenantFoundation20261113120000,
+        AddPlatformTenantManagementIndexes20261113150000,
       ],
       synchronize: false,
       migrationsRun: false,
@@ -125,6 +127,29 @@ describe.skipIf(!databaseUrl)('SaaS tenant migration', () => {
           )
         `),
       ).rejects.toMatchObject({ driverError: { code: '23503' } });
+      await expect(
+        dataSource.query(`
+          INSERT INTO users (
+            id, email, display_name, role, status, password_hash, pin_hash,
+            tenant_id, must_change_password
+          ) VALUES (
+            '7d1f5d21-6d61-4b7c-9c3e-4f4a2a5db004',
+            'second-owner@legacy.example', 'Second Owner', 'owner', 'active',
+            '$2b$12$dKvAgsCjjOzSZz2.TIP/SuwtxoWWgjKpBYLlTKXNYO1qP2Ta6EHhy',
+            '$2b$12$iPvNein9RemeHoc4Bf2n3uCln2WpdV3o/bF28Nu4A0ajWYDpb2Sau',
+            '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db001', false
+          )
+        `),
+      ).rejects.toMatchObject({ driverError: { code: '23505' } });
+      const managementIndexes = (await dataSource.query(`
+        SELECT indexname
+        FROM pg_indexes
+        WHERE indexname IN (
+          'UQ_users_tenant_owner',
+          'IX_platform_audit_logs_tenant_created'
+        )
+      `)) as Array<{ indexname: string }>;
+      expect(managementIndexes).toHaveLength(2);
     } finally {
       await dataSource.destroy();
     }

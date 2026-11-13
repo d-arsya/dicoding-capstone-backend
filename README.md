@@ -39,27 +39,27 @@ pnpm start:dev
 
 Backend berjalan di `http://localhost:4050`. Startup gagal jika variabel lingkungan tidak valid atau PostgreSQL tidak dapat dihubungi. Frontend lokal berjalan di `http://localhost:5173`.
 
-| URL                                                                      | Kegunaan                                                                                                                                    |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/api/v1/health`                                                         | Memeriksa PostgreSQL, Centrifugo, S3, Brevo, dan WAHA secara paralel; setiap dependency melaporkan statusnya sendiri.                       |
-| `/api/v1/auth/*`                                                         | CSRF bootstrap, login, refresh rotation, logout, dan current user berbasis cookie.                                                          |
-| `/api/v1/staff`                                                          | Staff listing dan management sesuai hierarchy Owner → Admin → Cashier.                                                                      |
-| `/api/v1/restaurant-config`                                              | Konfigurasi restoran dan riwayat tarif pajak milik tenant pada session.                                                                     |
-| `/api/v1/categories` dan `/api/v1/menu-items`                            | Master kategori, menu, opsi, dan foundation upload gambar untuk Admin.                                                                      |
-| `/api/v1/tables`                                                         | Master meja, ordering URL, dan rotasi token QR untuk Admin.                                                                                 |
-| `/api/v1/public/tables/:token/catalog` dan `/api/v1/public/tables/:token`| Katalog dan resolusi meja publik; tenant selalu diturunkan server-side dari token meja.                                                      |
-| `/api/v1/public/tables/:token/orders` dan `/api/v1/public/orders/:token` | Create order idempoten dari QR meja dan tracking status publik.                                                                             |
-| `/api/v1/orders`                                                         | Antrean dan detail order read-only untuk Cashier.                                                                                           |
-| `/api/v1/orders/*/confirm-cash` dan `/api/v1/orders/*/payment-proofs/*`  | Settlement Tunai, review proof QRIS, dan akses proof private untuk Cashier.                                                                 |
-| `/api/v1/orders/*/transition`                                            | Transisi `paid → processing → ready → delivered` oleh Cashier.                                                                              |
-| `/api/v1/public/orders/*/payment-proof-*`                                | Upload/confirm proof QRIS melalui tracking token pelanggan.                                                                                 |
-| `/api/v1/ingredients`, `/api/v1/purchases`                               | Master ingredient, draft/receive purchase, stock batch, dan ledger untuk Owner/Admin.                                                       |
-| `/api/v1/menu-items/:id/recipe`                                          | BOM menu dan signed option adjustment untuk Owner/Admin.                                                                                    |
-| `/api/v1/public/host-context`                                            | Surface hostname tervalidasi dan identitas tenant aman untuk bootstrap UI.                                                                  |
-| `/api/v1/platform/*`                                                     | Login Platform Admin environment dan lifecycle tenant.                                                                                       |
-| `/openapi.json`                                                          | Kontrak OpenAPI yang dihasilkan dari anotasi NestJS.                                                                                        |
-| `/docs`                                                                  | Dokumentasi interaktif Scalar dengan identitas Banyu Bening.                                                                                |
-| `/`                                                                      | Mengarahkan browser ke `/docs`.                                                                                                             |
+| URL                                                                       | Kegunaan                                                                                                              |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `/api/v1/health`                                                          | Memeriksa PostgreSQL, Centrifugo, S3, Brevo, dan WAHA secara paralel; setiap dependency melaporkan statusnya sendiri. |
+| `/api/v1/auth/*`                                                          | CSRF bootstrap, login, refresh rotation, logout, dan current user berbasis cookie.                                    |
+| `/api/v1/staff`                                                           | Staff listing dan management sesuai hierarchy Owner → Admin → Cashier.                                                |
+| `/api/v1/restaurant-config`                                               | Konfigurasi restoran dan riwayat tarif pajak milik tenant pada session.                                               |
+| `/api/v1/categories` dan `/api/v1/menu-items`                             | Master kategori, menu, opsi, dan foundation upload gambar untuk Admin.                                                |
+| `/api/v1/tables`                                                          | Master meja, ordering URL, dan rotasi token QR untuk Admin.                                                           |
+| `/api/v1/public/tables/:token/catalog` dan `/api/v1/public/tables/:token` | Katalog dan resolusi meja publik; tenant selalu diturunkan server-side dari token meja.                               |
+| `/api/v1/public/tables/:token/orders` dan `/api/v1/public/orders/:token`  | Create order idempoten dari QR meja dan tracking status publik.                                                       |
+| `/api/v1/orders`                                                          | Antrean dan detail order read-only untuk Cashier.                                                                     |
+| `/api/v1/orders/*/confirm-cash` dan `/api/v1/orders/*/payment-proofs/*`   | Settlement Tunai, review proof QRIS, dan akses proof private untuk Cashier.                                           |
+| `/api/v1/orders/*/transition`                                             | Transisi `paid → processing → ready → delivered` oleh Cashier.                                                        |
+| `/api/v1/public/orders/*/payment-proof-*`                                 | Upload/confirm proof QRIS melalui tracking token pelanggan.                                                           |
+| `/api/v1/ingredients`, `/api/v1/purchases`                                | Master ingredient, draft/receive purchase, stock batch, dan ledger untuk Owner/Admin.                                 |
+| `/api/v1/menu-items/:id/recipe`                                           | BOM menu dan signed option adjustment untuk Owner/Admin.                                                              |
+| `/api/v1/public/host-context`                                             | Surface hostname tervalidasi dan identitas tenant aman untuk bootstrap UI.                                            |
+| `/api/v1/platform/*`                                                      | Login Platform Admin environment dan lifecycle tenant.                                                                |
+| `/openapi.json`                                                           | Kontrak OpenAPI yang dihasilkan dari anotasi NestJS.                                                                  |
+| `/docs`                                                                   | Dokumentasi interaktif Scalar dengan identitas Banyu Bening.                                                          |
+| `/`                                                                       | Mengarahkan browser ke `/docs`.                                                                                       |
 
 Atur `DATABASE_URL`, `CORS_ORIGINS`, secret auth, `INGRESS_SHARED_SECRET`, serta credential/session secret Platform Admin pada environment server. Jangan membuka onboarding tenant kedua sebelum migration production dan activation gate selesai.
 
@@ -93,7 +93,7 @@ Untuk database development, tinjau migration auth dan master data lalu jalankan:
 pnpm db:migrate:local
 ```
 
-Tenant dan Owner baru dibuat dari Platform Admin dalam satu transaksi. Owner pertama wajib mengganti password pada login pertama. [`docs/auth-bootstrap.sql`](docs/auth-bootstrap.sql) hanya untuk data development legacy dan tidak boleh dipakai sebagai onboarding production.
+Tenant dan Owner baru dibuat dari Platform Admin dalam satu transaksi. Owner pertama wajib mengganti password pada login pertama. Tidak ada SQL bootstrap akun atau tenant; database fresh dimulai tanpa tenant.
 
 Kontrak target tenant-aware untuk master data, aturan role, lifecycle tarif, dan flow presigned WebP tercatat di [`docs/backend-master-data.md`](docs/backend-master-data.md). Kontrak customer ordering, snapshot harga, invoice harian per tenant, expiry, QRIS static configuration, dan idempotency tercatat di [`docs/backend-customer-ordering.md`](docs/backend-customer-ordering.md). Migration tidak menanam kategori, menu, atau meja demo.
 
@@ -102,6 +102,12 @@ Kontrak inventory, purchase receive, expiry, FEFO, BOM, dan snapshot kebutuhan b
 Kontrak settlement, proof QRIS, HPP aktual, fulfillment, outbox, dan realtime tercatat di [`docs/backend-payment-pos.md`](docs/backend-payment-pos.md). Proof QRIS diverifikasi terhadap mutasi merchant/bank secara manual oleh Cashier; backend tidak memakai payment gateway.
 
 `db:generate` membaca `.env.local` dan menghasilkan file migrasi bertimestamp di `src/database/migrations`. `db:migrate:local` menjalankan migrasi yang sudah ditinjau. Untuk environment server yang telah menyediakan variabel melalui proses, gunakan `pnpm db:migrate`; perintah ini tidak dipanggil otomatis oleh aplikasi atau workflow deploy.
+
+Untuk mengosongkan database development sepenuhnya lalu menjalankan seluruh migration dari nol:
+
+```bash
+pnpm db:migrate:fresh:local
+```
 
 Image Docker hanya memuat dependensi produksi dan tidak memasang `pnpm` di runner. Jika migrasi manual dijalankan dari dalam container, panggil `node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js` dengan environment server yang sesuai.
 

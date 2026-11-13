@@ -1,6 +1,17 @@
-import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  PrimaryColumn,
+} from 'typeorm';
 
 @Entity({ name: 'platform_audit_logs' })
+@Index('IX_platform_audit_logs_tenant_created', [
+  'targetTenantId',
+  'createdAt',
+  'id',
+])
 export class PlatformAuditLogEntity {
   @PrimaryColumn('uuid')
   id!: string;

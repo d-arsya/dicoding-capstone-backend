@@ -5,10 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource } from 'typeorm';
+import { DataSource, In, type EntityManager } from 'typeorm';
 import { AuthService } from '../auth/auth.service.js';
 import { UserEntity } from '../auth/entities/user.entity.js';
 import { UserRole, UserStatus } from '../auth/auth.types.js';
+import { PaginatedResult } from '../common/api-response.js';
 import type { AppEnv } from '../config/env.schema.js';
 import {
   RestaurantConfigEntity,
@@ -18,6 +19,10 @@ import { TenancyService } from '../tenancy/tenancy.service.js';
 import { PlatformAuditLogEntity } from './entities/platform-audit-log.entity.js';
 import type {
   PlatformTenantCreateInput,
+  PlatformTenantActivityListInput,
+  PlatformTenantListInput,
+  PlatformTenantOwnerResetCredentialsInput,
+  PlatformTenantOwnerUpdateInput,
   PlatformTenantUpdateInput,
 } from './platform.schemas.js';
 
@@ -30,13 +35,115 @@ export class PlatformService {
     private readonly config: ConfigService<AppEnv, true>,
   ) {}
 
-  async listTenants() {
-    const tenants = await this.dataSource
+  async listTenants(input: PlatformTenantListInput) {
+    const repository = this.dataSource.getRepository(RestaurantConfigEntity);
+    const query = repository.createQueryBuilder('tenant');
+    if (input.status) {
+      query.andWhere('tenant.status = :status', { status: input.status });
+    }
+    if (input.city) {
+      query.andWhere('tenant.city = :city', { city: input.city });
+    }
+    if (input.search) {
+      query.andWhere(
+        `(
+          tenant.name ILIKE :search OR tenant.slug ILIKE :search OR
+          tenant.hostname ILIKE :search OR tenant.city ILIKE :search OR
+          EXISTS (
+            SELECT 1 FROM users owner_search
+            WHERE owner_search.tenant_id = tenant.id
+              AND owner_search.role = :ownerRole
+              AND (
+                owner_search.display_name ILIKE :search OR
+                owner_search.email ILIKE :search
+              )
+          )
+        )`,
+        { search: `%${input.search}%`, ownerRole: UserRole.OWNER },
+      );
+    }
+    if (input.sort === 'name') {
+      query.orderBy('LOWER(tenant.name)', 'ASC').addOrderBy('tenant.id', 'ASC');
+    } else {
+      query
+        .orderBy('tenant.created_at', 'DESC')
+        .addOrderBy('tenant.id', 'DESC');
+    }
+    const [tenants, total] = await query
+      .skip((input.page - 1) * input.limit)
+      .take(input.limit)
+      .getManyAndCount();
+    const owners = await this.ownersByTenantId(
+      this.dataSource.manager,
+      tenants.map((tenant) => tenant.id),
+    );
+    return new PaginatedResult(
+      tenants.map((tenant) =>
+        this.publicTenant(tenant, owners.get(tenant.id) ?? null),
+      ),
+      { page: input.page, limit: input.limit, total },
+    );
+  }
+
+  async getTenantSummary() {
+    const repository = this.dataSource.getRepository(RestaurantConfigEntity);
+    const statusRows = (await repository
+      .createQueryBuilder('tenant')
+      .select('tenant.status', 'status')
+      .addSelect('COUNT(*)::int', 'count')
+      .groupBy('tenant.status')
+      .getRawMany()) as Array<{ status: TenantStatus; count: number | string }>;
+    const counts = new Map(
+      statusRows.map((row) => [row.status, Number(row.count)]),
+    );
+    const cityRows = (await repository
+      .createQueryBuilder('tenant')
+      .select('tenant.city', 'city')
+      .distinct(true)
+      .orderBy('tenant.city', 'ASC')
+      .getRawMany()) as Array<{ city: string }>;
+    const active = counts.get(TenantStatus.ACTIVE) ?? 0;
+    const pending = counts.get(TenantStatus.PENDING) ?? 0;
+    const inactive = counts.get(TenantStatus.INACTIVE) ?? 0;
+    return {
+      total: active + pending + inactive,
+      active,
+      pending,
+      inactive,
+      cities: cityRows.map((row) => row.city),
+    };
+  }
+
+  async getTenant(id: string) {
+    const tenant = await this.dataSource
       .getRepository(RestaurantConfigEntity)
-      .find({
+      .findOneBy({ id });
+    if (!tenant) this.notFound();
+    const owner = await this.findOwner(this.dataSource.manager, id);
+    return this.publicTenant(tenant, owner);
+  }
+
+  async getTenantActivity(id: string, input: PlatformTenantActivityListInput) {
+    await this.assertTenantExists(this.dataSource.manager, id);
+    const [activity, total] = await this.dataSource
+      .getRepository(PlatformAuditLogEntity)
+      .findAndCount({
+        where: { targetTenantId: id },
         order: { createdAt: 'DESC', id: 'DESC' },
+        skip: (input.page - 1) * input.limit,
+        take: input.limit,
       });
-    return tenants.map((tenant) => this.publicTenant(tenant));
+    return new PaginatedResult(
+      activity.map((item) => ({
+        id: item.id,
+        operatorEmail: item.operatorEmail,
+        action: item.action,
+        requestId: item.requestId,
+        metadata: item.metadata,
+        createdAt: item.createdAt,
+      })),
+      { page: input.page, limit: input.limit, total },
+    );
   }
 
   async createTenant(
@@ -89,10 +196,7 @@ export class PlatformService {
             ownerUserId: owner.id,
           },
         );
-        return {
-          tenant: this.publicTenant(tenant),
-          owner: this.publicOwner(owner),
-        };
+        return this.publicTenant(tenant, owner);
       });
     } catch (error) {
       if (this.isUniqueViolation(error)) {
@@ -117,26 +221,105 @@ export class PlatformService {
         ? { hostname: this.assertTenantHostname(input.hostname) }
         : {}),
     };
-    return this.dataSource.transaction(async (manager) => {
-      const repository = manager.getRepository(RestaurantConfigEntity);
-      const tenant = await repository.findOne({
-        where: { id },
-        lock: { mode: 'pessimistic_write' },
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const repository = manager.getRepository(RestaurantConfigEntity);
+        const tenant = await repository.findOne({
+          where: { id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!tenant) this.notFound();
+        const changes = this.changes(tenant, values);
+        Object.assign(tenant, values);
+        await repository.save(tenant);
+        await this.audit(
+          manager,
+          operatorEmail,
+          'tenant.updated',
+          tenant.id,
+          requestId,
+          { fields: Object.keys(values), changes },
+        );
+        const owner = await this.findOwner(manager, tenant.id);
+        return this.publicTenant(tenant, owner);
       });
-      if (!tenant) this.notFound();
-      Object.assign(tenant, values);
-      await repository.save(tenant);
+    } catch (error) {
+      if (this.isUniqueViolation(error)) {
+        throw new ConflictException({
+          code: 'TENANT_ALREADY_EXISTS',
+          message: 'Slug atau hostname sudah digunakan',
+        });
+      }
+      throw error;
+    }
+  }
+
+  async updateTenantOwner(
+    operatorEmail: string,
+    id: string,
+    input: PlatformTenantOwnerUpdateInput,
+    requestId: string | null,
+  ) {
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const tenant = await this.lockTenant(manager, id);
+        const owner = await this.findOwner(manager, id, true);
+        if (!owner) this.ownerNotFound();
+        const changes = this.changes(owner, input);
+        Object.assign(owner, input);
+        await manager.getRepository(UserEntity).save(owner);
+        await this.audit(
+          manager,
+          operatorEmail,
+          'tenant.owner_updated',
+          tenant.id,
+          requestId,
+          { ownerUserId: owner.id, fields: Object.keys(input), changes },
+        );
+        return this.publicTenant(tenant, owner);
+      });
+    } catch (error) {
+      if (this.isUniqueViolation(error)) {
+        throw new ConflictException({
+          code: 'OWNER_EMAIL_ALREADY_EXISTS',
+          message: 'Email Owner sudah digunakan',
+        });
+      }
+      throw error;
+    }
+  }
+
+  async resetTenantOwnerCredentials(
+    operatorEmail: string,
+    id: string,
+    input: PlatformTenantOwnerResetCredentialsInput,
+    requestId: string | null,
+  ) {
+    const passwordHash = await this.auth.createPasswordHash(input.password);
+    const pinHash = await this.auth.createPinHash(input.pin);
+    return this.dataSource.transaction(async (manager) => {
+      const tenant = await this.lockTenant(manager, id);
+      const owner = await this.findOwner(manager, id, true);
+      if (!owner) this.ownerNotFound();
+      owner.passwordHash = passwordHash;
+      owner.pinHash = pinHash;
+      owner.mustChangePassword = true;
+      await manager.getRepository(UserEntity).save(owner);
+      await this.auth.revokeAllSessions(
+        manager,
+        tenant.id,
+        owner.id,
+        'platform_credentials_reset',
+      );
       await this.audit(
         manager,
         operatorEmail,
-        'tenant.updated',
+        'tenant.owner_credentials_reset',
         tenant.id,
         requestId,
-        {
-          fields: Object.keys(values),
-        },
+        { ownerUserId: owner.id },
       );
-      return this.publicTenant(tenant);
+      return this.publicTenant(tenant, owner);
     });
   }
 
@@ -153,8 +336,16 @@ export class PlatformService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!tenant) this.notFound();
+      const previousStatus = tenant.status;
       tenant.status = status;
       await repository.save(tenant);
+      if (status === TenantStatus.INACTIVE) {
+        await this.auth.revokeTenantSessions(
+          manager,
+          tenant.id,
+          'tenant_deactivated',
+        );
+      }
       await this.audit(
         manager,
         operatorEmail,
@@ -163,8 +354,10 @@ export class PlatformService {
           : 'tenant.deactivated',
         tenant.id,
         requestId,
+        { from: previousStatus, to: status },
       );
-      return this.publicTenant(tenant);
+      const owner = await this.findOwner(manager, tenant.id);
+      return this.publicTenant(tenant, owner);
     });
   }
 
@@ -207,7 +400,7 @@ export class PlatformService {
   }
 
   private async audit(
-    manager: DataSource['manager'],
+    manager: EntityManager,
     operatorEmail: string,
     action: string,
     targetTenantId: string | null,
@@ -229,11 +422,15 @@ export class PlatformService {
       id: user.id,
       email: user.email,
       displayName: user.displayName,
+      status: user.status,
       mustChangePassword: user.mustChangePassword,
     };
   }
 
-  private publicTenant(tenant: RestaurantConfigEntity) {
+  private publicTenant(
+    tenant: RestaurantConfigEntity,
+    owner: UserEntity | null,
+  ) {
     return {
       id: tenant.id,
       name: tenant.name,
@@ -244,9 +441,69 @@ export class PlatformService {
       timezone: tenant.timezone,
       qrBaseUrl: tenant.qrBaseUrl,
       orderExpiryMinutes: tenant.orderExpiryMinutes,
+      owner: owner ? this.publicOwner(owner) : null,
       createdAt: tenant.createdAt,
       updatedAt: tenant.updatedAt,
     };
+  }
+
+  private async ownersByTenantId(
+    manager: EntityManager,
+    tenantIds: string[],
+  ): Promise<Map<string, UserEntity>> {
+    if (!tenantIds.length) return new Map();
+    const owners = await manager.getRepository(UserEntity).find({
+      where: { tenantId: In(tenantIds), role: UserRole.OWNER },
+    });
+    return new Map(owners.map((owner) => [owner.tenantId, owner]));
+  }
+
+  private findOwner(
+    manager: EntityManager,
+    tenantId: string,
+    lock = false,
+  ): Promise<UserEntity | null> {
+    return manager.getRepository(UserEntity).findOne({
+      where: { tenantId, role: UserRole.OWNER },
+      ...(lock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+    });
+  }
+
+  private async lockTenant(
+    manager: EntityManager,
+    id: string,
+  ): Promise<RestaurantConfigEntity> {
+    const tenant = await manager.getRepository(RestaurantConfigEntity).findOne({
+      where: { id },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!tenant) this.notFound();
+    return tenant;
+  }
+
+  private async assertTenantExists(
+    manager: EntityManager,
+    id: string,
+  ): Promise<void> {
+    const exists = await manager
+      .getRepository(RestaurantConfigEntity)
+      .existsBy({ id });
+    if (!exists) this.notFound();
+  }
+
+  private changes(
+    current: object,
+    values: Record<string, unknown>,
+  ): Record<string, { from: unknown; to: unknown }> {
+    return Object.fromEntries(
+      Object.entries(values).map(([field, value]) => [
+        field,
+        {
+          from: (current as Record<string, unknown>)[field],
+          to: value,
+        },
+      ]),
+    );
   }
 
   private isUniqueViolation(error: unknown): boolean {
@@ -262,6 +519,13 @@ export class PlatformService {
     throw new NotFoundException({
       code: 'TENANT_NOT_FOUND',
       message: 'Tenant tidak ditemukan',
+    });
+  }
+
+  private ownerNotFound(): never {
+    throw new NotFoundException({
+      code: 'TENANT_OWNER_NOT_FOUND',
+      message: 'Owner tenant tidak ditemukan',
     });
   }
 }

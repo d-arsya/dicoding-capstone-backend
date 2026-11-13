@@ -87,7 +87,7 @@ Migrasi dilakukan secara additive dan direhearsal pada database kosong serta sal
 8. Ubah `tenant_id` menjadi non-null setelah code kompatibel dan pemeriksaan data lulus.
 9. Jalankan negative isolation/domain suite sebelum tenant kedua diprovisikan.
 
-Migration harus memperbarui `docs/auth-bootstrap.sql` atau menggantinya dengan prosedur provisioning tenant-aware sebelum schema non-null dirilis. Credential demo lama tidak boleh otomatis dibuat untuk tenant baru.
+Provisioning tenant dan Owner dilakukan melalui Platform Admin setelah migration selesai. Tidak ada SQL bootstrap credential; `migrate:fresh` menghapus data bootstrap legacy dari histori migration sehingga database development fresh dimulai dengan nol tenant.
 
 Platform Admin memprovisikan tenant secara transactional: buat tenant pending beserta Owner awal dan konfigurasi wajib dalam satu unit kerja yang diaudit. Operasi create/edit/activate/deactivate berada pada namespace platform dan tidak memakai tenant authorization. Self-service signup, billing, impersonation, serta otomatisasi DNS tetap di luar scope.
 

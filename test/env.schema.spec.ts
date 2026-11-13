@@ -54,6 +54,18 @@ describe('environment auth validation', () => {
     expect(parsed.S3_PUBLIC).toBe('https://s3.example.test');
   });
 
+  it('keeps remote database reset disabled by default', () => {
+    const parsedDefaults = envSchema.parse(validEnv);
+    expect(parsedDefaults.ALLOW_REMOTE_DATABASE_RESET).toBe(false);
+    expect(parsedDefaults.ALLOW_PRODUCTION_DATABASE_RESET).toBe(false);
+    expect(
+      envSchema.parse({
+        ...validEnv,
+        ALLOW_REMOTE_DATABASE_RESET: 'true',
+      }).ALLOW_REMOTE_DATABASE_RESET,
+    ).toBe(true);
+  });
+
   it('rejects an invalid public S3 endpoint', () => {
     expect(() =>
       envSchema.parse({ ...validEnv, S3_PUBLIC: 'not-a-url' }),

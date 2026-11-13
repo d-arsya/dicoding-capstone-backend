@@ -11,6 +11,10 @@ import { UserRole, UserStatus } from '../auth.types.js';
 
 @Entity({ name: 'users' })
 @Index('uq_users_email', ['email'], { unique: true })
+@Index('UQ_users_tenant_owner', ['tenantId'], {
+  unique: true,
+  where: `"role" = 'owner'`,
+})
 export class UserEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
