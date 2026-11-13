@@ -1,8 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcrypt';
 import type { Response } from 'express';
 import type { AppEnv } from '../config/env.schema.js';
 import type { PlatformLoginInput } from './platform.schemas.js';
@@ -30,10 +29,10 @@ export class PlatformAuthService {
     const email = this.config.get('PLATFORM_ADMIN_EMAIL').toLowerCase();
     const matches =
       input.email === email &&
-      (await bcrypt.compare(
+      this.passwordMatches(
         input.password,
-        this.config.get('PLATFORM_ADMIN_PASSWORD_HASH'),
-      ));
+        this.config.get('PLATFORM_ADMIN_PASSWORD'),
+      );
     if (!matches) {
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
@@ -98,5 +97,11 @@ export class PlatformAuthService {
       code: 'PLATFORM_SESSION_INVALID',
       message: 'Sesi Platform Admin tidak valid',
     });
+  }
+
+  private passwordMatches(candidate: string, expected: string): boolean {
+    const candidateDigest = createHash('sha256').update(candidate).digest();
+    const expectedDigest = createHash('sha256').update(expected).digest();
+    return timingSafeEqual(candidateDigest, expectedDigest);
   }
 }

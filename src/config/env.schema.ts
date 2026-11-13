@@ -61,7 +61,7 @@ export const envSchema = z
       .toLowerCase()
       .default('banyubening.tumbass.localhost'),
     PLATFORM_ADMIN_EMAIL: z.email(),
-    PLATFORM_ADMIN_PASSWORD_HASH: z.string().trim().min(20),
+    PLATFORM_ADMIN_PASSWORD: z.string().min(12).max(128),
     PLATFORM_SESSION_SECRET: z.string().trim().min(32),
     PLATFORM_SESSION_TTL_SECONDS: z.coerce
       .number()
