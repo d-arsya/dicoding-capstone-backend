@@ -16,19 +16,25 @@ const hostnameListSchema = z
   )
   .pipe(z.array(z.string().min(1)).min(1));
 
+const databaseUrlSchema = z
+  .url()
+  .refine(
+    (value) =>
+      value.startsWith('postgres://') || value.startsWith('postgresql://'),
+    'DATABASE_URL must use the postgres or postgresql protocol',
+  );
+
+export const databaseEnvSchema = z.object({
+  DATABASE_URL: databaseUrlSchema,
+});
+
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4050),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
     APP_COMMIT_SHA: z.string().trim().min(1).optional(),
-    DATABASE_URL: z
-      .url()
-      .refine(
-        (value) =>
-          value.startsWith('postgres://') || value.startsWith('postgresql://'),
-        'DATABASE_URL must use the postgres or postgresql protocol',
-      ),
+    DATABASE_URL: databaseUrlSchema,
     CORS_ORIGINS: z
       .string()
       .min(1)

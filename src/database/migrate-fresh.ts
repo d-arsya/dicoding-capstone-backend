@@ -1,15 +1,14 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
-import { envSchema } from '../config/env.schema.js';
+import { databaseEnvSchema } from '../config/env.schema.js';
 import { createDatabaseOptions } from './database-options.js';
 import {
   assertFreshDatabaseTarget,
   removeLegacyBootstrapData,
 } from './database-reset.js';
 
-const env = envSchema.parse(process.env);
+const env = databaseEnvSchema.parse(process.env);
 const target = assertFreshDatabaseTarget({
-  nodeEnv: env.NODE_ENV,
   databaseUrl: env.DATABASE_URL,
 });
 const dataSource = new DataSource(createDatabaseOptions(env.DATABASE_URL));

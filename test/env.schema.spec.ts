@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { envSchema } from '../src/config/env.schema.js';
+import { databaseEnvSchema, envSchema } from '../src/config/env.schema.js';
 
 const validEnv = {
   NODE_ENV: 'development',
@@ -17,7 +17,13 @@ const validEnv = {
   COOKIE_SAME_SITE: 'lax',
 };
 
-describe('environment auth validation', () => {
+describe('environment validation', () => {
+  it('validates migrations with only DATABASE_URL', () => {
+    expect(
+      databaseEnvSchema.parse({ DATABASE_URL: validEnv.DATABASE_URL }),
+    ).toEqual({ DATABASE_URL: validEnv.DATABASE_URL });
+  });
+
   it('requires all auth secrets', () => {
     const { JWT_ACCESS_SECRET: _ignored, ...missingSecret } = validEnv;
     expect(() => envSchema.parse(missingSecret)).toThrow();

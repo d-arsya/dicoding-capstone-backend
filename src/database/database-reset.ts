@@ -3,10 +3,10 @@ import type { DataSource } from 'typeorm';
 export const LEGACY_TENANT_ID = '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db001';
 export const LEGACY_TAX_RATE_ID = '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db002';
 
-export function assertFreshDatabaseTarget(input: {
-  nodeEnv: string;
-  databaseUrl: string;
-}): { hostname: string; databaseName: string } {
+export function assertFreshDatabaseTarget(input: { databaseUrl: string }): {
+  hostname: string;
+  databaseName: string;
+} {
   const url = new URL(input.databaseUrl);
   const databaseName = decodeURIComponent(url.pathname.replace(/^\//, ''));
   return { hostname: url.hostname, databaseName };
