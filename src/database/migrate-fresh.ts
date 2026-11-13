@@ -10,7 +10,7 @@ import {
 const env = envSchema.parse(process.env);
 const target = assertFreshDatabaseTarget({
   nodeEnv: env.NODE_ENV,
-  databaseUrl: env.DATABASE_URL
+  databaseUrl: env.DATABASE_URL,
 });
 const dataSource = new DataSource(createDatabaseOptions(env.DATABASE_URL));
 

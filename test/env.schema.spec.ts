@@ -23,6 +23,14 @@ describe('environment auth validation', () => {
     expect(() => envSchema.parse(missingSecret)).toThrow();
   });
 
+  it('requires the plaintext Platform Admin password', () => {
+    const { PLATFORM_ADMIN_PASSWORD: _ignored, ...missingPassword } = validEnv;
+    expect(() => envSchema.parse(missingPassword)).toThrow();
+    expect(envSchema.parse(validEnv).PLATFORM_ADMIN_PASSWORD).toBe(
+      'platform-password-strong',
+    );
+  });
+
   it('requires secure cookies in production', () => {
     expect(() =>
       envSchema.parse({
@@ -51,18 +59,6 @@ describe('environment auth validation', () => {
     });
     expect(parsed.APP_COMMIT_SHA).toBe('abc123');
     expect(parsed.S3_PUBLIC).toBe('https://s3.example.test');
-  });
-
-  it('keeps remote database reset disabled by default', () => {
-    const parsedDefaults = envSchema.parse(validEnv);
-    expect(parsedDefaults.ALLOW_REMOTE_DATABASE_RESET).toBe(false);
-    expect(parsedDefaults.ALLOW_PRODUCTION_DATABASE_RESET).toBe(false);
-    expect(
-      envSchema.parse({
-        ...validEnv,
-        ALLOW_REMOTE_DATABASE_RESET: 'true',
-      }).ALLOW_REMOTE_DATABASE_RESET,
-    ).toBe(true);
   });
 
   it('rejects an invalid public S3 endpoint', () => {

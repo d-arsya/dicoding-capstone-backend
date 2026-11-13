@@ -16,16 +16,17 @@ function createService() {
   const config = {
     get: vi.fn((key: keyof typeof values) => values[key]),
   } as unknown as ConfigService<AppEnv, true>;
+  const signAsync = vi.fn().mockResolvedValue('signed-platform-session');
   const jwt = {
-    signAsync: vi.fn().mockResolvedValue('signed-platform-session'),
+    signAsync,
   } as unknown as JwtService;
 
-  return { service: new PlatformAuthService(config, jwt), jwt };
+  return { service: new PlatformAuthService(config, jwt), signAsync };
 }
 
 describe('PlatformAuthService', () => {
   it('accepts the plaintext password configured in the environment', async () => {
-    const { service, jwt } = createService();
+    const { service, signAsync } = createService();
 
     await expect(
       service.login({
@@ -36,11 +37,11 @@ describe('PlatformAuthService', () => {
       email: 'platform@example.test',
       token: 'signed-platform-session',
     });
-    expect(jwt.signAsync).toHaveBeenCalledOnce();
+    expect(signAsync).toHaveBeenCalledOnce();
   });
 
   it('rejects a password that does not match the environment', async () => {
-    const { service, jwt } = createService();
+    const { service, signAsync } = createService();
 
     await expect(
       service.login({
@@ -48,6 +49,6 @@ describe('PlatformAuthService', () => {
         password: 'wrong-password',
       }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
-    expect(jwt.signAsync).not.toHaveBeenCalled();
+    expect(signAsync).not.toHaveBeenCalled();
   });
 });
