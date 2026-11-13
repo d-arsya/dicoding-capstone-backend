@@ -1,6 +1,6 @@
 # SaaS Tenancy Contract
 
-Status: fondasi `v0.6.0` telah diimplementasikan; migration production dan activation gate tenant kedua belum dijalankan.
+Status: fondasi `v0.6.0` telah dirilis; migration production dan activation gate tenant kedua tetap prosedur manual yang belum boleh diasumsikan selesai.
 
 Dokumen ini mendefinisikan batas minimum agar backend aman melayani lebih dari satu tenant. Banyu Bening Resto menjadi tenant awal untuk seluruh data legacy. Pada baseline, satu tenant mewakili satu bisnis/restoran. Platform Admin global dan pengelolaan lifecycle tenant adalah scope aktif; multi-outlet, billing, tenant switcher, user lintas tenant, serta impersonation tetap memerlukan kontrak terpisah.
 
@@ -134,4 +134,4 @@ Deployment baru boleh menerima tenant kedua setelah:
 - same-origin rewrite, host-only cookie, S3 CORS, dan Centrifugo origin lulus pada subdomain serta minimal satu custom domain;
 - backup, recovery, dan rollback-forward migration telah direhearsal.
 
-Sampai gate tersebut lulus, dokumentasi SaaS adalah target arsitektur dan deployment tetap hanya aman untuk tenant Banyu Bening.
+Fondasi SaaS pada kode dan schema sudah aktif. Namun, sampai seluruh gate tersebut lulus pada deployment production, operasional tetap dibatasi pada tenant Banyu Bening dan tidak boleh dinyatakan siap menerima tenant kedua.

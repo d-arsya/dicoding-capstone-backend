@@ -1,6 +1,6 @@
 # Payment dan Core POS (`v0.5.0`)
 
-Milestone ini menambahkan settlement Tunai/QRIS manual, konsumsi batch FEFO, snapshot HPP aktual, fulfillment Cashier, transactional outbox, dan invalidation realtime. Implementasi `v0.5.0` masih single-tenant; target SaaS mewajibkan `tenant_id` pada order, payment, proof, batch, ledger, shortage, history, audit, idempotency, serta outbox sebelum tenant kedua aktif. Semua endpoint tetap memakai `/api/v1` serta envelope `{ success, data, meta, error }`.
+Milestone ini menambahkan settlement Tunai/QRIS manual, konsumsi batch FEFO, snapshot HPP aktual, fulfillment Cashier, transactional outbox, dan invalidation realtime. Sejak `v0.6.0`, order, payment, proof, batch, ledger, shortage, history, audit, idempotency, serta outbox sudah tenant-owned. Semua endpoint tetap memakai `/api/v1` serta envelope `{ success, data, meta, error }`.
 
 ## Pembayaran
 
@@ -54,5 +54,5 @@ Proof payment, storage key, tracking token, telepon, dan credential tidak boleh 
 - Pending verification dapat menunggu tanpa batas sampai Cashier meninjau.
 - Shortage menunggu Stock Opname pada `v0.8.0` setelah roadmap menyisipkan foundation tenancy pada `v0.6.0`.
 - Realtime bersifat invalidation hint dan at-least-once; client wajib refetch state.
-- Implementasi channel `v0.5.0` belum tenant-aware dan tidak boleh digunakan untuk tenant kedua sebelum migration serta authorization channel selesai.
+- Aktivasi tenant kedua tetap menunggu negative isolation test dan smoke test channel realtime pada deployment production.
 - Belum ada shift, void, refund, receipt, KDS, split bill, atau payment gateway.

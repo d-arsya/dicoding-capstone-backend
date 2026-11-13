@@ -4,21 +4,34 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 
 ## [Unreleased]
 
+Belum ada perubahan setelah `v0.6.0`.
+
+## [0.6.0] - 2026-11-13
+
+### Added
+
+- Fondasi SaaS multi-tenant dengan tabel `tenants` sebagai gabungan identitas tenant dan konfigurasi restoran.
+- `tenant_id` non-null, business uniqueness tenant-scoped, serta composite foreign key pada relasi tenant-owned yang berisiko.
+- Host resolver untuk public, Platform Admin, dan tenant surface melalui ingress HMAC serta `GET /public/host-context`.
+- Platform Admin tunggal dari environment dengan session host-only terpisah, audit persisten, dan tenant lifecycle management.
+- Provisioning tenant pending dan Owner awal secara transactional tanpa bootstrap credential database.
+- Tenant authentication, forced password change, dan staff management Owner → Admin → Cashier.
+- Migration rehearsal untuk database kosong dan data legacy Banyu Bening.
+
 ### Changed
 
-- Arah produk ditetapkan sebagai SaaS multi-tenant. Implementasinya mewajibkan tabel `tenants` dan `tenant_id` pada seluruh data tenant-owned.
-- Banyu Bening ditetapkan sebagai tenant awal untuk backfill data legacy; satu tenant mewakili satu bisnis/restoran pada baseline.
-- Tenant staff harus berasal dari session tervalidasi dan tenant guest dari token meja/order; `tenant_id` bebas dari client bukan authorization boundary.
-- Satu frontend build melayani public apex, hostname Platform Admin, serta subdomain/custom domain tenant. Satu backend codebase tetap memakai canonical API domain dan menerima browser request melalui same-origin rewrite.
-- DNS, certificate, pemasangan domain pada hosting, serta provisioning hostname ditetapkan sebagai tanggung jawab operator di luar aplikasi dan dilakukan manual; aplikasi menyimpan `tenant_domains` serta status verifikasinya.
-- Roadmap menempatkan migration dan isolation gate SaaS sebelum capability operasional berikutnya.
-- Kontrak kompatibilitas mempertahankan email login serta table/order resolver token sebagai global-unique; business uniqueness lain berpindah menjadi tenant-scoped.
+- Konfigurasi restoran singleton dipindahkan ke row tenant; satu tenant mewakili satu bisnis/restoran.
+- Query, session, idempotency, audit, outbox, realtime channel, storage path, scheduler, invoice counter, serta transaksi uang/stok membawa tenant context.
+- Email user tetap unik global agar login `{ email, password }` tidak ambigu. Table token dan order tracking token tetap global-unique sebagai resolver tenant publik.
+- Disable tenant atau staf mencabut session aktif; reset password Owner/staf memaksa pergantian password tanpa mencatat credential pada audit.
+- Update email staf dinormalisasi lowercase, diaudit, serta mencabut session target.
 
 ### Known limitations
 
-- Perubahan ini baru memperbarui dokumentasi. Code dan migration sampai `v0.5.0` masih single-tenant, termasuk `restaurant_config` singleton dan resource tanpa `tenant_id`.
-- Deployment belum aman untuk onboarding tenant kedua sampai backfill, tenant-aware constraint, scoped query, auth/session binding, storage/realtime isolation, dan negative isolation test selesai.
-- Multi-outlet, billing/subscription, tenant switching lintas membership, impersonation, dan self-service signup belum diputuskan. Platform Admin yang aktif belum berarti akses otomatis ke data operasional tenant.
+- Production migration, backup/restore rehearsal, dan activation gate tenant kedua tetap harus dijalankan manual sebelum onboarding tenant berikutnya.
+- DNS, certificate, pemasangan hostname Vercel, S3 CORS, dan Centrifugo origin dikelola manual di luar aplikasi.
+- Multi-outlet, billing/subscription, tenant switching lintas membership, impersonation, self-service signup, dan hard delete tenant tidak termasuk.
+- Platform Admin tidak memperoleh akses otomatis ke order, payment proof, PII, atau inventory tenant.
 
 ## [0.5.0] - 2026-11-11
 
@@ -151,7 +164,13 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 - Belum ada entity atau modul bisnis untuk authentication, katalog, meja, order, payment, inventory, reporting, maupun review.
 - Integration adapters baru menyediakan foundation dan health diagnostics; belum dipicu oleh business event.
 
-[0.1.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.1.0
+[0.6.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.6.0
+[0.5.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.5.0
 [0.4.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.4.0
 [0.3.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.3.0
+[0.2.2a]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.2.2a
+[0.2.2]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.2.2
+[0.2.1]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.2.1
+[0.2.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.2.0
+[0.1.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.1.0
 [0.0.1]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.0.1

@@ -1,6 +1,6 @@
 # Customer Ordering Backend (`v0.3.0`)
 
-Dokumen ini menjelaskan vertical slice pemesanan pelanggan yang tersedia pada milestone `v0.3.0` serta target isolasi SaaS. Implementasi milestone tersebut masih single-tenant; sebelum tenant kedua aktif, table, catalog, order, payment, snapshot, idempotency, invoice counter, audit, dan scheduler harus membawa `tenant_id`. Perubahan tetap memakai `/api/v1` dan response envelope `{ success, data, meta, error }`.
+Dokumen ini menjelaskan vertical slice pemesanan pelanggan yang pertama kali tersedia pada milestone `v0.3.0`. Sejak `v0.6.0`, table, catalog, order, payment, snapshot, idempotency, invoice counter, audit, dan scheduler sudah membawa tenant context. Tenant publik selalu diturunkan server-side dari table token atau order tracking token. Kontrak tetap memakai `/api/v1` dan response envelope `{ success, data, meta, error }`.
 
 ## Alur
 

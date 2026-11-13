@@ -1,6 +1,12 @@
-# Banyu Bening SaaS API
+# Tumbass SaaS API
 
 Backend NestJS untuk SaaS operasional restoran, dengan Banyu Bening Resto sebagai tenant awal. Identity/access, staff management, konfigurasi restoran, katalog master data, meja/QR, customer ordering QR, payment Tunai/QRIS manual, settlement FEFO, snapshot HPP, fulfillment Cashier, transactional outbox, realtime invalidation, inventory/BOM foundation, koneksi PostgreSQL, health check, dan dokumentasi OpenAPI tersedia.
+
+## Release aktif
+
+Versi backend aktif adalah [`v0.6.0`](https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.6.0), yaitu fondasi SaaS multi-tenant, Platform Admin, tenant authentication, serta staff management. Versi frontend berjalan independen; frontend `v0.2.0` adalah consumer yang ditujukan untuk backend `v0.6.0`.
+
+Riwayat perubahan tersedia di [Changelog](CHANGELOG.md), sedangkan urutan milestone berikutnya tersedia di [Backend Release Roadmap](docs/backend-release-roadmap.md).
 
 ## Status multi-tenancy
 
@@ -9,8 +15,6 @@ Migration `CreateSaasTenantFoundation` mengubah konfigurasi restoran singleton m
 Satu hostname aktif disimpan langsung pada row tenant. Tidak ada tabel `tenant_domains` pada milestone ini. Penambahan atau perpindahan custom domain diverifikasi dan dipasang manual oleh operator sebelum tenant diaktifkan. Migration sudah memiliki rehearsal otomatis, tetapi production belum boleh dinyatakan siap multi-tenant sebelum backup, migration manual, smoke test deployment, dan matriks isolasi dua tenant selesai.
 
 Tenant staff harus diturunkan dari session/JWT yang sudah diverifikasi. Tenant guest diturunkan dari token meja atau token order. API tidak boleh mempercayai `tenant_id` bebas dari body, query, atau header sebagai bukti akses.
-
-Roadmap capability dan aturan release backend tersedia di [Backend Release Roadmap](docs/backend-release-roadmap.md). Satu versi adalah satu milestone dan dapat terdiri dari banyak commit.
 
 Kontrak ownership, resolusi tenant, kompatibilitas login, tahapan backfill, storage/realtime isolation, serta activation gate tenant kedua tersedia di [SaaS Tenancy Contract](docs/backend-saas-tenancy.md).
 

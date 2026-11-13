@@ -1,18 +1,16 @@
-# Backend Master Data Contract — tenant-aware target
+# Backend Master Data Contract
 
-> Catatan tenancy v0.6.0: konfigurasi restoran dan tenant sekarang satu row pada `tenants`, dengan satu hostname aktif. Referensi `tenant_domains` di dokumen ini adalah rancangan lama; custom domain mengganti hostname setelah verifikasi operator.
+Dokumen ini mempertahankan perilaku bisnis milestone `v0.2.0` dalam schema SaaS yang aktif sejak `v0.6.0`. Tabel `tenants` menggabungkan identitas tenant dan konfigurasi restoran, memiliki satu hostname aktif, dan menjadi root seluruh master data tenant-owned. Tidak ada hard delete master data.
 
-Dokumen ini mempertahankan perilaku bisnis milestone `v0.2.0` sekaligus menetapkan target migrasi SaaS. Implementasi `v0.2.0` masih single-tenant; target berikutnya memiliki tabel `tenants` dan `tenant_id` non-null pada seluruh master data tenant-owned. Tidak ada hard delete master data.
-
-Pada baseline satu tenant mewakili satu bisnis/restoran. Platform Admin global dapat membuat, mengubah metadata, mengaktifkan, dan menonaktifkan tenant melalui boundary yang diaudit. Multi-outlet, billing, tenant switching lintas membership, serta impersonation belum termasuk kontrak ini. Slug tenant global-unique membentuk `{slug}.apps.com`, sedangkan `tenant_domains` memetakan subdomain/custom domain aktif ke tenant. Pengelolaan DNS, certificate, dan pemasangan domain pada hosting tetap manual di luar aplikasi.
+Pada baseline satu tenant mewakili satu bisnis/restoran. Platform Admin global dapat membuat, mengubah metadata, mengaktifkan, dan menonaktifkan tenant melalui boundary yang diaudit. Multi-outlet, billing, tenant switching lintas membership, serta impersonation belum termasuk kontrak ini. Field `hostname` global-unique memetakan subdomain atau custom domain aktif ke tenant. Pengelolaan DNS, certificate, dan pemasangan domain pada hosting tetap manual di luar aplikasi.
 
 ## Tenant ownership
 
-- `restaurant_config`, tax rate, category, menu item, option group/choice, table, image metadata, user/staff, audit, dan resource turunannya dimiliki satu tenant.
+- Tenant configuration, tax rate, category, menu item, option group/choice, table, image metadata, user/staff, audit, dan resource turunannya dimiliki satu tenant.
 - Staff memperoleh tenant dari session tervalidasi; endpoint tidak menerima `tenant_id` client sebagai authorization boundary.
 - Unique constraint bisnis di-scope tenant. Relasi parent-child membawa tenant yang sama dan harus ditolak bila cross-tenant.
 - Migration legacy membuat tenant Banyu Bening, melakukan backfill, memverifikasi orphan, lalu menerapkan non-null serta tenant-aware constraint.
-- Konfigurasi restoran berubah dari singleton global menjadi tepat satu konfigurasi per tenant.
+- Konfigurasi restoran berada pada row `tenants`, bukan singleton global atau tabel restoran terpisah.
 
 ## Ownership
 

@@ -1,6 +1,6 @@
 # Inventory dan BOM
 
-Milestone backend `v0.4.0` menyediakan fondasi bahan baku, penerimaan pembelian, batch stok, expiry, stock ledger, dan resep/BOM. Implementasi milestone tersebut masih single-tenant; target SaaS mewajibkan `tenant_id` pada ingredient, purchase, batch, ledger, BOM, requirement snapshot, shortage, dan seluruh relasinya.
+Milestone backend `v0.4.0` menyediakan fondasi bahan baku, penerimaan pembelian, batch stok, expiry, stock ledger, dan resep/BOM. Sejak `v0.6.0`, ingredient, purchase, batch, ledger, BOM, requirement snapshot, shortage, dan seluruh relasinya sudah tenant-owned serta membawa `tenant_id`.
 
 FEFO, availability, cost, dan HPP selalu dihitung di dalam satu tenant. Identifier tenant lain diperlakukan tidak ditemukan dan composite constraint harus mencegah purchase/BOM/order menunjuk ingredient atau batch tenant lain.
 
@@ -27,7 +27,7 @@ Satu menu memiliki satu BOM mutable dalam tenant yang sama dengan integer `revis
 
 BOM nonkosong membuat menu inventory-tracked. BOM kosong mengembalikan menu ke mode manual availability. Pada create order, backend menyimpan snapshot kebutuhan ingredient setelah pilihan pelanggan diterapkan. Snapshot ini melindungi order pending dari perubahan BOM berikutnya.
 
-HPP aktual belum dihitung pada milestone ini. Saat status order menjadi `Paid` pada `v0.5.0`, service FEFO akan mengalokasikan batch dan mengambil biaya historis dari batch tersebut.
+HPP aktual belum dihitung pada milestone `v0.4.0`. Sejak `v0.5.0`, saat status order menjadi `Paid`, service FEFO mengalokasikan batch dan mengambil biaya historis dari batch tenant yang sama.
 
 ## Availability
 
