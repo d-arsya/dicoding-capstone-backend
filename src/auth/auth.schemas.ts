@@ -14,10 +14,16 @@ export const staffCreateSchema = z.object({
   pin: z.string().regex(/^\d{4}$/, 'PIN must contain exactly 4 digits'),
 });
 
-export const staffUpdateSchema = z.object({
-  displayName: z.string().trim().min(1).max(120).optional(),
-  status: z.enum([UserStatus.ACTIVE, UserStatus.DISABLED]).optional(),
-});
+export const staffUpdateSchema = z
+  .object({
+    email: z
+      .email()
+      .transform((value) => value.toLowerCase())
+      .optional(),
+    displayName: z.string().trim().min(1).max(120).optional(),
+    status: z.enum([UserStatus.ACTIVE, UserStatus.DISABLED]).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0);
 
 export const resetPasswordSchema = z.object({
   password: z.string().min(8).max(128),

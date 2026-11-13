@@ -41,14 +41,21 @@ export class TenancyService {
       return { surface: 'platform', hostname, tenant: null };
     }
 
-    const localTenantHostname = this.config.get('LOCAL_DEV_TENANT_HOSTNAME');
-    const tenant = await this.tenants.findOne({
-      where:
-        this.config.get('NODE_ENV') === 'development' &&
-        hostname === localTenantHostname
-          ? { slug: hostname.split('.')[0] }
-          : { hostname },
-    });
+    const localTenantHostname = this.normalizeHostname(
+      this.config.get('LOCAL_DEV_TENANT_HOSTNAME'),
+    );
+    const isLocalTenant =
+      this.config.get('NODE_ENV') === 'development' &&
+      hostname === localTenantHostname;
+    const tenant = isLocalTenant
+      ? await this.tenants
+          .createQueryBuilder('tenant')
+          .where("LOWER(SPLIT_PART(tenant.hostname, ':', 1)) = :hostname", {
+            hostname,
+          })
+          .orWhere('tenant.slug = :slug', { slug: hostname.split('.')[0] })
+          .getOne()
+      : await this.tenants.findOne({ where: { hostname } });
     if (!tenant) {
       throw new NotFoundException({
         code: 'UNKNOWN_FRONTEND_HOST',

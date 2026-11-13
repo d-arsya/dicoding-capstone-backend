@@ -1,8 +1,29 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { AuthUserDto } from '../auth/auth-response.dto.js';
+import { UserRole, UserStatus } from '../auth/auth.types.js';
 import { ApiMetaDto } from '../common/api-response.dto.js';
 
-export class StaffResponseDto extends AuthUserDto {}
+export class StaffResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ format: 'email' })
+  email!: string;
+
+  @ApiProperty()
+  displayName!: string;
+
+  @ApiProperty({ enum: UserRole })
+  role!: UserRole;
+
+  @ApiProperty({ enum: UserStatus })
+  status!: UserStatus;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({ format: 'date-time' })
+  updatedAt!: string;
+}
 
 export class StaffListResponseDto {
   @ApiProperty({ type: [StaffResponseDto] })

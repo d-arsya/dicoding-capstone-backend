@@ -129,44 +129,69 @@ export class StaffService {
       );
     }
 
-    await this.dataSource.transaction(async (manager) => {
-      const repository = manager.getRepository(UserEntity);
-      const locked = await repository.findOne({
-        where: { tenantId: actor.tenantId, id: user.id },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!locked)
-        throw new NotFoundException({
-          code: 'STAFF_NOT_FOUND',
-          message: 'Staff not found',
+    try {
+      await this.dataSource.transaction(async (manager) => {
+        const repository = manager.getRepository(UserEntity);
+        const locked = await repository.findOne({
+          where: { tenantId: actor.tenantId, id: user.id },
+          lock: { mode: 'pessimistic_write' },
         });
-      if (input.displayName !== undefined)
-        locked.displayName = input.displayName;
-      if (input.status !== undefined) {
-        locked.status = input.status;
-        if (input.status === UserStatus.DISABLED) {
+        if (!locked)
+          throw new NotFoundException({
+            code: 'STAFF_NOT_FOUND',
+            message: 'Staff not found',
+          });
+
+        const previous = {
+          email: locked.email,
+          displayName: locked.displayName,
+          status: locked.status,
+        };
+        if (input.email !== undefined) locked.email = input.email;
+        if (input.displayName !== undefined)
+          locked.displayName = input.displayName;
+        if (input.status !== undefined) locked.status = input.status;
+
+        const emailChanged = locked.email !== previous.email;
+        const disabled =
+          locked.status === UserStatus.DISABLED &&
+          previous.status !== UserStatus.DISABLED;
+        if (emailChanged || disabled) {
           await this.authService.revokeAllSessions(
             manager,
             actor.tenantId,
             locked.id,
-            'account_disabled',
+            disabled ? 'account_disabled' : 'email_changed',
           );
         }
-      }
-      await repository.save(locked);
-      await this.authService.writeAudit(manager, {
-        tenantId: actor.tenantId,
-        actorUserId: actor.id,
-        action:
-          input.status === UserStatus.DISABLED
-            ? 'staff.disabled'
-            : 'staff.updated',
-        targetType: 'user',
-        targetId: locked.id,
-        requestId,
-        metadata: input.status ? { status: input.status } : undefined,
+
+        await repository.save(locked);
+        await this.authService.writeAudit(manager, {
+          tenantId: actor.tenantId,
+          actorUserId: actor.id,
+          action: disabled ? 'staff.disabled' : 'staff.updated',
+          targetType: 'user',
+          targetId: locked.id,
+          requestId,
+          metadata: {
+            previous,
+            current: {
+              email: locked.email,
+              displayName: locked.displayName,
+              status: locked.status,
+            },
+          },
+        });
       });
-    });
+    } catch (error) {
+      if (this.isUniqueViolation(error)) {
+        throw new ConflictException({
+          code: 'EMAIL_ALREADY_EXISTS',
+          message: 'Email is already in use',
+        });
+      }
+      throw error;
+    }
 
     const updated = await this.dataSource
       .getRepository(UserEntity)

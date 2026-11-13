@@ -83,12 +83,13 @@ export class StaffController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Update staff profile or status' })
+  @ApiOperation({ summary: 'Update staff identity or status' })
   @ApiEnvelopeResponse(StaffResponseDto)
   @ApiBody({
     schema: {
       type: 'object',
       properties: {
+        email: { type: 'string', format: 'email' },
         displayName: { type: 'string' },
         status: { type: 'string', enum: ['active', 'disabled'] },
       },
