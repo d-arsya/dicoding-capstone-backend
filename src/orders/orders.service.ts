@@ -13,6 +13,7 @@ import {
   type SelectQueryBuilder,
 } from 'typeorm';
 import { AuthService } from '../auth/auth.service.js';
+import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { CategoryEntity } from '../catalog/entities/category.entity.js';
 import { MenuItemEntity } from '../catalog/entities/menu-item.entity.js';
 import { MenuOptionChoiceEntity } from '../catalog/entities/menu-option-choice.entity.js';
@@ -137,6 +138,7 @@ export class OrdersService {
         .getRepository(IdempotencyRecordEntity)
         .findOne({
           where: {
+            tenantId: table.tenantId,
             scopeType: 'table',
             scopeId: table.id,
             operation: ORDER_CREATE_OPERATION,
@@ -160,30 +162,45 @@ export class OrdersService {
       }
 
       const now = new Date();
-      await this.expireDueOrders(manager, now, table.id, requestId);
+      await this.expireDueOrders(
+        manager,
+        now,
+        table.tenantId,
+        table.id,
+        requestId,
+      );
       const pendingCount = await manager.getRepository(OrderEntity).count({
-        where: { tableId: table.id, status: OrderStatus.PENDING_PAYMENT },
+        where: {
+          tenantId: table.tenantId,
+          tableId: table.id,
+          status: OrderStatus.PENDING_PAYMENT,
+        },
       });
       if (pendingCount >= 3) throw this.pendingLimit();
 
       const config = await manager
         .getRepository(RestaurantConfigEntity)
         .findOne({
-          where: { singletonKey: 1 },
+          where: { id: table.tenantId },
           lock: { mode: 'pessimistic_read' },
         });
       if (!config) throw this.restaurantNotReady();
       const taxRate = await manager
         .getRepository(TaxRateEntity)
         .createQueryBuilder('rate')
-        .where('rate.effective_from <= :now', { now })
+        .where('rate.tenant_id = :tenantId', { tenantId: table.tenantId })
+        .andWhere('rate.effective_from <= :now', { now })
         .andWhere('rate.cancelled_at IS NULL')
         .orderBy('rate.effective_from', 'DESC')
         .addOrderBy('rate.id', 'DESC')
         .getOne();
       if (!taxRate) throw this.restaurantNotReady();
 
-      const snapshots = await this.buildItemSnapshots(manager, input);
+      const snapshots = await this.buildItemSnapshots(
+        manager,
+        table.tenantId,
+        input,
+      );
       const subtotal = snapshots.reduce(
         (total, item) => total + BigInt(item.lineTotal),
         0n,
@@ -194,7 +211,11 @@ export class OrdersService {
       const taxNumber = this.toSafeNumber(taxAmount);
       const grandTotalNumber = this.toSafeNumber(grandTotal);
       const invoiceDate = formatLocalDate(now, config.timezone);
-      const invoiceNumber = await this.nextInvoiceNumber(manager, invoiceDate);
+      const invoiceNumber = await this.nextInvoiceNumber(
+        manager,
+        table.tenantId,
+        invoiceDate,
+      );
       const publicToken = randomBytes(32).toString('base64url');
       const paymentMethod = input.paymentMethod as OrderPaymentMethod;
       const paymentStatus =
@@ -212,6 +233,7 @@ export class OrdersService {
 
       const order = manager.getRepository(OrderEntity).create({
         id: randomUUID(),
+        tenantId: table.tenantId,
         tableId: table.id,
         tableCodeSnapshot: table.code,
         tableNameSnapshot: table.name,
@@ -236,6 +258,7 @@ export class OrdersService {
       await manager.getRepository(OrderEntity).save(order);
       const payment = manager.getRepository(PaymentEntity).create({
         id: randomUUID(),
+        tenantId: table.tenantId,
         orderId: order.id,
         method: paymentMethod,
         status: paymentStatus,
@@ -248,6 +271,7 @@ export class OrdersService {
       await manager.getRepository(PaymentEntity).save(payment);
       await manager.getRepository(PaymentStatusHistoryEntity).save({
         id: randomUUID(),
+        tenantId: table.tenantId,
         paymentId: payment.id,
         fromStatus: null,
         toStatus: paymentStatus,
@@ -261,6 +285,7 @@ export class OrdersService {
         await manager.getRepository(OrderItemEntity).save(
           manager.getRepository(OrderItemEntity).create({
             id: snapshot.id,
+            tenantId: table.tenantId,
             orderId: order.id,
             menuItemId: snapshot.menuItemId,
             menuNameSnapshot: snapshot.menuName,
@@ -277,6 +302,7 @@ export class OrdersService {
         );
         await this.inventoryService.saveOrderRequirementSnapshots(
           manager,
+          table.tenantId,
           snapshot.id,
           {
             tracked: snapshot.inventoryTracked,
@@ -289,6 +315,7 @@ export class OrdersService {
             snapshot.options.map((option, optionIndex) =>
               manager.getRepository(OrderItemOptionEntity).create({
                 id: option.id,
+                tenantId: table.tenantId,
                 orderItemId: snapshot.id,
                 optionGroupId: option.optionGroupId,
                 optionChoiceId: option.optionChoiceId,
@@ -304,6 +331,7 @@ export class OrdersService {
 
       await manager.getRepository(OrderStatusHistoryEntity).save({
         id: randomUUID(),
+        tenantId: table.tenantId,
         orderId: order.id,
         fromStatus: null,
         toStatus: OrderStatus.PENDING_PAYMENT,
@@ -313,6 +341,7 @@ export class OrdersService {
         requestId,
       });
       await this.authService.writeAudit(manager, {
+        tenantId: table.tenantId,
         action: 'order.created',
         targetType: 'order',
         targetId: order.id,
@@ -328,6 +357,7 @@ export class OrdersService {
         },
       });
       await this.outbox.enqueueOrderEvent(manager, {
+        tenantId: table.tenantId,
         orderId: order.id,
         eventType: 'order.created',
         updatedAt: order.updatedAt,
@@ -336,6 +366,7 @@ export class OrdersService {
       const data = this.toOrderData(order, snapshots, qris);
       await manager.getRepository(IdempotencyRecordEntity).save({
         id: randomUUID(),
+        tenantId: table.tenantId,
         scopeType: 'table',
         scopeId: table.id,
         operation: ORDER_CREATE_OPERATION,
@@ -360,38 +391,51 @@ export class OrdersService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!order) throw this.orderNotFound();
+      await this.restaurantService.getConfigEntity(order.tenantId);
       await this.expireDueOrders(
         manager,
         new Date(),
+        order.tenantId,
         undefined,
         requestId,
         order.id,
       );
       const refreshed = await manager
         .getRepository(OrderEntity)
-        .findOneBy({ id: order.id });
+        .findOneBy({ tenantId: order.tenantId, id: order.id });
       if (!refreshed) throw this.orderNotFound();
-      const snapshots = await this.loadItemSnapshots(manager, refreshed.id);
+      const snapshots = await this.loadItemSnapshots(
+        manager,
+        refreshed.tenantId,
+        refreshed.id,
+      );
       const qris =
         refreshed.paymentMethod === OrderPaymentMethod.QRIS &&
         refreshed.status === OrderStatus.PENDING_PAYMENT
           ? await this.restaurantService.getQrisInstruction(
-              await this.restaurantService.getConfigEntity(),
+              await this.restaurantService.getConfigEntity(refreshed.tenantId),
               QRIS_URL_TTL_SECONDS,
             )
           : null;
       const proofAttempts = await this.publicProofAttempts(
         manager,
+        refreshed.tenantId,
         refreshed.id,
       );
       return this.toOrderData(refreshed, snapshots, qris, proofAttempts);
     });
   }
 
-  async listForCashier(input: OrderListInput, requestId: string | null) {
-    await this.expireDueOrdersOutsideTransaction(requestId);
+  async listForCashier(
+    actor: AuthenticatedUser,
+    input: OrderListInput,
+    requestId: string | null,
+  ) {
+    await this.expireDueOrdersOutsideTransaction(actor.tenantId, requestId);
     const repository = this.dataSource.getRepository(OrderEntity);
-    const query = repository.createQueryBuilder('order');
+    const query = repository
+      .createQueryBuilder('order')
+      .where('order.tenant_id = :tenantId', { tenantId: actor.tenantId });
     this.applyOrderFilters(
       query,
       input.queue
@@ -407,7 +451,10 @@ export class OrdersService {
       .skip((input.page - 1) * input.limit)
       .take(input.limit)
       .getManyAndCount();
-    const itemCounts = await this.itemCounts(orders.map((order) => order.id));
+    const itemCounts = await this.itemCounts(
+      actor.tenantId,
+      orders.map((order) => order.id),
+    );
     return {
       data: orders.map((order) => ({
         id: order.id,
@@ -428,39 +475,51 @@ export class OrdersService {
     };
   }
 
-  async getForCashier(id: string, requestId: string | null) {
-    await this.expireDueOrdersOutsideTransaction(requestId, id);
+  async getForCashier(
+    actor: AuthenticatedUser,
+    id: string,
+    requestId: string | null,
+  ) {
+    await this.expireDueOrdersOutsideTransaction(actor.tenantId, requestId, id);
     const order = await this.dataSource
       .getRepository(OrderEntity)
-      .findOneBy({ id });
+      .findOneBy({ tenantId: actor.tenantId, id });
     if (!order) throw this.orderNotFound();
-    const snapshots = await this.loadItemSnapshots(this.dataSource.manager, id);
+    const snapshots = await this.loadItemSnapshots(
+      this.dataSource.manager,
+      actor.tenantId,
+      id,
+    );
     const history = await this.dataSource
       .getRepository(OrderStatusHistoryEntity)
       .find({
-        where: { orderId: id },
+        where: { tenantId: actor.tenantId, orderId: id },
         order: { createdAt: 'ASC', id: 'ASC' },
       });
     const payment = await this.dataSource
       .getRepository(PaymentEntity)
-      .findOneBy({ orderId: id });
+      .findOneBy({ tenantId: actor.tenantId, orderId: id });
     const paymentHistory = payment
       ? await this.dataSource.getRepository(PaymentStatusHistoryEntity).find({
-          where: { paymentId: payment.id },
+          where: { tenantId: actor.tenantId, paymentId: payment.id },
           order: { createdAt: 'ASC', id: 'ASC' },
         })
       : [];
     const shortages = await this.dataSource
       .getRepository(InventoryShortageEntity)
       .find({
-        where: { orderId: id },
+        where: { tenantId: actor.tenantId, orderId: id },
         order: { createdAt: 'ASC', id: 'ASC' },
       });
     const orderData = this.toOrderData(
       order,
       snapshots,
       null,
-      await this.publicProofAttempts(this.dataSource.manager, order.id),
+      await this.publicProofAttempts(
+        this.dataSource.manager,
+        actor.tenantId,
+        order.id,
+      ),
     );
     const { trackingToken: _trackingToken, ...staffOrderData } = orderData;
     return {
@@ -497,12 +556,20 @@ export class OrdersService {
   }
 
   async expireDueOrdersOutsideTransaction(
+    tenantId: string | undefined,
     requestId: string | null,
     orderId?: string,
   ) {
     await this.dataSource.transaction(async (manager) => {
       const now = new Date();
-      await this.expireDueOrders(manager, now, undefined, requestId, orderId);
+      await this.expireDueOrders(
+        manager,
+        now,
+        tenantId,
+        undefined,
+        requestId,
+        orderId,
+      );
       await manager
         .getRepository(IdempotencyRecordEntity)
         .createQueryBuilder()
@@ -515,6 +582,7 @@ export class OrdersService {
   async expireDueOrders(
     manager: EntityManager,
     now: Date,
+    tenantId?: string,
     tableId?: string,
     requestId: string | null = null,
     orderId?: string,
@@ -532,6 +600,7 @@ export class OrdersService {
       .take(orderId ? 1 : 100)
       .setLock('pessimistic_write')
       .setOnLocked('skip_locked');
+    if (tenantId) query.andWhere('order.tenant_id = :tenantId', { tenantId });
     if (tableId) query.andWhere('order.table_id = :tableId', { tableId });
     if (orderId) query.andWhere('order.id = :orderId', { orderId });
     const due = await query.getMany();
@@ -539,7 +608,7 @@ export class OrdersService {
       order.status = OrderStatus.EXPIRED;
       order.paymentStatus = OrderPaymentStatus.EXPIRED;
       const payment = await manager.getRepository(PaymentEntity).findOne({
-        where: { orderId: order.id },
+        where: { tenantId: order.tenantId, orderId: order.id },
         lock: { mode: 'pessimistic_write' },
       });
       await manager.getRepository(OrderEntity).save(order);
@@ -549,6 +618,7 @@ export class OrdersService {
         await manager.getRepository(PaymentEntity).save(payment);
         await manager.getRepository(PaymentStatusHistoryEntity).save({
           id: randomUUID(),
+          tenantId: order.tenantId,
           paymentId: payment.id,
           fromStatus: previousPaymentStatus,
           toStatus: OrderPaymentStatus.EXPIRED,
@@ -560,6 +630,7 @@ export class OrdersService {
       }
       await manager.getRepository(OrderStatusHistoryEntity).save({
         id: randomUUID(),
+        tenantId: order.tenantId,
         orderId: order.id,
         fromStatus: OrderStatus.PENDING_PAYMENT,
         toStatus: OrderStatus.EXPIRED,
@@ -569,6 +640,7 @@ export class OrdersService {
         requestId,
       });
       await this.outbox.enqueueOrderEvent(manager, {
+        tenantId: order.tenantId,
         orderId: order.id,
         eventType: 'order.expired',
         updatedAt: order.updatedAt,
@@ -579,6 +651,7 @@ export class OrdersService {
 
   private async buildItemSnapshots(
     manager: EntityManager,
+    tenantId: string,
     input: CreateOrderInput,
   ): Promise<ItemSnapshot[]> {
     const menuIds = [...new Set(input.items.map((item) => item.menuItemId))];
@@ -586,11 +659,14 @@ export class OrdersService {
       ...new Set(input.items.flatMap((item) => item.optionChoiceIds)),
     ];
     const menus = await manager.getRepository(MenuItemEntity).find({
-      where: { id: In(menuIds) },
+      where: { tenantId, id: In(menuIds) },
       lock: { mode: 'pessimistic_read' },
     });
     const categories = await manager.getRepository(CategoryEntity).find({
-      where: { id: In([...new Set(menus.map((menu) => menu.categoryId))]) },
+      where: {
+        tenantId,
+        id: In([...new Set(menus.map((menu) => menu.categoryId))]),
+      },
       lock: { mode: 'pessimistic_read' },
     });
     const categoryMap = new Map(
@@ -598,12 +674,12 @@ export class OrdersService {
     );
     const menuMap = new Map(menus.map((menu) => [menu.id, menu]));
     const groups = await manager.getRepository(MenuOptionGroupEntity).find({
-      where: { menuItemId: In(menuIds), isActive: true },
+      where: { tenantId, menuItemId: In(menuIds), isActive: true },
       order: { sortOrder: 'ASC', id: 'ASC' },
       lock: { mode: 'pessimistic_read' },
     });
     const choices = await manager.getRepository(MenuOptionChoiceEntity).find({
-      where: { id: In(choiceIds), isActive: true },
+      where: { tenantId, id: In(choiceIds), isActive: true },
       order: { sortOrder: 'ASC', id: 'ASC' },
       lock: { mode: 'pessimistic_read' },
     });
@@ -695,6 +771,7 @@ export class OrdersService {
       });
       const inventory = await this.inventoryService.resolveMenuRequirements(
         manager,
+        tenantId,
         menu.id,
         item.optionChoiceIds,
         item.quantity,
@@ -705,6 +782,7 @@ export class OrdersService {
     }
     await this.inventoryService.assertCartStock(
       manager,
+      tenantId,
       result.flatMap((snapshot) => snapshot.inventoryRequirements),
     );
     return result;
@@ -712,15 +790,16 @@ export class OrdersService {
 
   private async loadItemSnapshots(
     manager: EntityManager,
+    tenantId: string,
     orderId: string,
   ): Promise<ItemSnapshot[]> {
     const items = await manager.getRepository(OrderItemEntity).find({
-      where: { orderId },
+      where: { tenantId, orderId },
       order: { sortOrder: 'ASC', id: 'ASC' },
     });
     const options = items.length
       ? await manager.getRepository(OrderItemOptionEntity).find({
-          where: { orderItemId: In(items.map((item) => item.id)) },
+          where: { tenantId, orderItemId: In(items.map((item) => item.id)) },
           order: { sortOrder: 'ASC', id: 'ASC' },
         })
       : [];
@@ -791,15 +870,19 @@ export class OrdersService {
     };
   }
 
-  private async publicProofAttempts(manager: EntityManager, orderId: string) {
+  private async publicProofAttempts(
+    manager: EntityManager,
+    tenantId: string,
+    orderId: string,
+  ) {
     const payment = await manager
       .getRepository(PaymentEntity)
-      .findOne({ where: { orderId } });
+      .findOne({ where: { tenantId, orderId } });
     if (!payment) return [];
     const attempts = await manager
       .getRepository(PaymentProofAttemptEntity)
       .find({
-        where: { paymentId: payment.id },
+        where: { tenantId, paymentId: payment.id },
         order: { attemptNumber: 'ASC' },
       });
     return attempts.map((attempt) => ({
@@ -814,14 +897,15 @@ export class OrdersService {
 
   private async nextInvoiceNumber(
     manager: EntityManager,
+    tenantId: string,
     invoiceDate: string,
   ): Promise<string> {
     await manager.query(
-      `INSERT INTO invoice_counters (invoice_date, last_value) VALUES ($1, 0) ON CONFLICT (invoice_date) DO NOTHING`,
-      [invoiceDate],
+      `INSERT INTO invoice_counters (tenant_id, invoice_date, last_value) VALUES ($1, $2, 0) ON CONFLICT (tenant_id, invoice_date) DO NOTHING`,
+      [tenantId, invoiceDate],
     );
     const counter = await manager.getRepository(InvoiceCounterEntity).findOne({
-      where: { invoiceDate },
+      where: { tenantId, invoiceDate },
       lock: { mode: 'pessimistic_write' },
     });
     if (!counter) throw this.restaurantNotReady();
@@ -879,7 +963,10 @@ export class OrdersService {
       query.andWhere('order.table_id = :tableId', { tableId: input.tableId });
   }
 
-  private async itemCounts(ids: string[]): Promise<Map<string, number>> {
+  private async itemCounts(
+    tenantId: string,
+    ids: string[],
+  ): Promise<Map<string, number>> {
     if (ids.length === 0) return new Map();
     const rows = await this.dataSource
       .getRepository(OrderItemEntity)
@@ -887,6 +974,7 @@ export class OrdersService {
       .select('item.order_id', 'orderId')
       .addSelect('COUNT(*)', 'count')
       .where('item.order_id IN (:...ids)', { ids })
+      .andWhere('item.tenant_id = :tenantId', { tenantId })
       .groupBy('item.order_id')
       .getRawMany<{ orderId: string; count: string }>();
     return new Map(rows.map((row) => [row.orderId, Number(row.count)]));

@@ -41,7 +41,7 @@ export class StaffService {
 
     const repository = this.dataSource.getRepository(UserEntity);
     const [users, total] = await repository.findAndCount({
-      where: { role: In(roles) },
+      where: { tenantId: actor.tenantId, role: In(roles) },
       order: { createdAt: 'DESC', id: 'DESC' },
       skip: (pagination.page - 1) * pagination.limit,
       take: pagination.limit,
@@ -81,15 +81,18 @@ export class StaffService {
         }
         const created = manager.getRepository(UserEntity).create({
           id,
+          tenantId: actor.tenantId,
           email: input.email,
           displayName: input.displayName,
           role: input.role,
           status: UserStatus.ACTIVE,
           passwordHash,
           pinHash,
+          mustChangePassword: false,
         });
         await manager.getRepository(UserEntity).save(created);
         await this.authService.writeAudit(manager, {
+          tenantId: actor.tenantId,
           actorUserId: actor.id,
           action: 'staff.created',
           targetType: 'user',
@@ -129,7 +132,7 @@ export class StaffService {
     await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(UserEntity);
       const locked = await repository.findOne({
-        where: { id: user.id },
+        where: { tenantId: actor.tenantId, id: user.id },
         lock: { mode: 'pessimistic_write' },
       });
       if (!locked)
@@ -144,6 +147,7 @@ export class StaffService {
         if (input.status === UserStatus.DISABLED) {
           await this.authService.revokeAllSessions(
             manager,
+            actor.tenantId,
             locked.id,
             'account_disabled',
           );
@@ -151,6 +155,7 @@ export class StaffService {
       }
       await repository.save(locked);
       await this.authService.writeAudit(manager, {
+        tenantId: actor.tenantId,
         actorUserId: actor.id,
         action:
           input.status === UserStatus.DISABLED
@@ -165,7 +170,7 @@ export class StaffService {
 
     const updated = await this.dataSource
       .getRepository(UserEntity)
-      .findOneBy({ id: user.id });
+      .findOneBy({ tenantId: actor.tenantId, id: user.id });
     if (!updated)
       throw new NotFoundException({
         code: 'STAFF_NOT_FOUND',
@@ -185,13 +190,20 @@ export class StaffService {
       input.password,
     );
     await this.dataSource.transaction(async (manager) => {
-      await manager.getRepository(UserEntity).update(user.id, { passwordHash });
+      await manager
+        .getRepository(UserEntity)
+        .update(
+          { tenantId: actor.tenantId, id: user.id },
+          { passwordHash, mustChangePassword: true },
+        );
       await this.authService.revokeAllSessions(
         manager,
+        actor.tenantId,
         user.id,
         'password_reset',
       );
       await this.authService.writeAudit(manager, {
+        tenantId: actor.tenantId,
         actorUserId: actor.id,
         action: 'staff.password_reset',
         targetType: 'user',
@@ -210,8 +222,11 @@ export class StaffService {
     const user = await this.getManagedUser(actor, id);
     const pinHash = await this.authService.createPinHash(input.pin);
     await this.dataSource.transaction(async (manager) => {
-      await manager.getRepository(UserEntity).update(user.id, { pinHash });
+      await manager
+        .getRepository(UserEntity)
+        .update({ tenantId: actor.tenantId, id: user.id }, { pinHash });
       await this.authService.writeAudit(manager, {
+        tenantId: actor.tenantId,
         actorUserId: actor.id,
         action: 'staff.pin_reset',
         targetType: 'user',
@@ -227,7 +242,7 @@ export class StaffService {
   ): Promise<UserEntity> {
     const user = await this.dataSource
       .getRepository(UserEntity)
-      .findOneBy({ id });
+      .findOneBy({ tenantId: actor.tenantId, id });
     if (!user)
       throw new NotFoundException({
         code: 'STAFF_NOT_FOUND',

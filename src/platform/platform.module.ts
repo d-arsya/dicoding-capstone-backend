@@ -1,0 +1,28 @@
+import { Module } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from '../auth/auth.module.js';
+import { UserEntity } from '../auth/entities/user.entity.js';
+import { RestaurantConfigEntity } from '../restaurant/entities/restaurant-config.entity.js';
+import { TenancyModule } from '../tenancy/tenancy.module.js';
+import { PlatformAuditLogEntity } from './entities/platform-audit-log.entity.js';
+import { PlatformAuthService } from './platform-auth.service.js';
+import { PlatformController } from './platform.controller.js';
+import { PlatformGuard } from './platform.guard.js';
+import { PlatformService } from './platform.service.js';
+
+@Module({
+  imports: [
+    JwtModule.register({}),
+    TypeOrmModule.forFeature([
+      RestaurantConfigEntity,
+      UserEntity,
+      PlatformAuditLogEntity,
+    ]),
+    AuthModule,
+    TenancyModule,
+  ],
+  controllers: [PlatformController],
+  providers: [PlatformAuthService, PlatformGuard, PlatformService],
+})
+export class PlatformModule {}

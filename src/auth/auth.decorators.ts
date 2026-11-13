@@ -5,8 +5,11 @@ import { UserRole } from './auth.types.js';
 
 export const ROLES_KEY = 'roles';
 export const SKIP_CSRF_KEY = 'skipCsrf';
+export const ALLOW_PASSWORD_CHANGE_KEY = 'allowPasswordChange';
 export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_KEY, roles);
 export const SkipCsrf = () => SetMetadata(SKIP_CSRF_KEY, true);
+export const AllowPasswordChange = () =>
+  SetMetadata(ALLOW_PASSWORD_CHANGE_KEY, true);
 
 export const CurrentUser = createParamDecorator(
   (_data: unknown, context: ExecutionContext) => {

@@ -4,9 +4,9 @@ Backend NestJS untuk SaaS operasional restoran, dengan Banyu Bening Resto sebaga
 
 ## Status multi-tenancy
 
-Produk sekarang diposisikan sebagai SaaS multi-tenant. Namun code dan migration sampai `v0.5.0` masih baseline single-tenant: `restaurant_config` masih singleton dan entity domain belum memiliki `tenant_id`. Deployment saat ini **belum aman dipakai bersama oleh beberapa tenant**.
+Migration `CreateSaasTenantFoundation` mengubah konfigurasi restoran singleton menjadi tabel `tenants`, menanam dan membackfill tenant Banyu Bening, serta membuat `tenant_id` non-null pada seluruh data tenant-owned. Query, session/JWT, unique key bisnis, relasi penting, storage path, outbox, dan realtime channel membawa tenant context. Satu tenant mewakili satu bisnis/restoran; multi-outlet, billing, tenant switching lintas membership, serta impersonation belum termasuk.
 
-Milestone berikutnya harus membuat tabel `tenants` dan `tenant_domains`, membuat tenant awal Banyu Bening, melakukan backfill `tenant_id` pada seluruh data legacy, menambahkan index/unique/composite foreign key tenant-aware, mengikat session ke tenant, dan menambah negative isolation test sebelum constraint menjadi non-null. Pada baseline, satu tenant mewakili satu bisnis/restoran. Platform Admin global dan tenant lifecycle termasuk scope; multi-outlet, billing, tenant switching lintas membership, serta impersonation belum termasuk.
+Satu hostname aktif disimpan langsung pada row tenant. Tidak ada tabel `tenant_domains` pada milestone ini. Penambahan atau perpindahan custom domain diverifikasi dan dipasang manual oleh operator sebelum tenant diaktifkan. Migration sudah memiliki rehearsal otomatis, tetapi production belum boleh dinyatakan siap multi-tenant sebelum backup, migration manual, smoke test deployment, dan matriks isolasi dua tenant selesai.
 
 Tenant staff harus diturunkan dari session/JWT yang sudah diverifikasi. Tenant guest diturunkan dari token meja atau token order. API tidak boleh mempercayai `tenant_id` bebas dari body, query, atau header sebagai bukti akses.
 
@@ -18,19 +18,19 @@ Kontrak ownership, resolusi tenant, kompatibilitas login, tahapan backfill, stor
 
 Satu frontend codebase/build melayani tiga surface berdasarkan hostname tervalidasi:
 
-- public customer pada apex seperti `apps.com`;
-- Platform Admin pada `admin.apps.com`;
-- staff/backoffice tenant pada `{tenantSlug}.apps.com` atau custom domain tenant.
+- public customer pada `www.tumbass.my.id`;
+- Platform Admin pada `admin.tumbass.my.id`;
+- staff/backoffice tenant awal pada `banyubening.tumbass.my.id` atau custom domain tenant.
 
-Backend tetap satu codebase pada canonical domain seperti `api.apps.com`. Browser production memakai relative `/api` pada setiap frontend hostname; same-origin rewrite meneruskan request ke canonical API. DNS record, wildcard/custom hostname, certificate, dan pemasangan domain pada hosting menjadi tanggung jawab operator di luar aplikasi dan dilakukan manual. Backend tidak memanggil DNS provider. Slug dan mapping `tenant_domains` disimpan aplikasi, sedangkan original frontend host hanya dipercaya dari reverse proxy yang dikonfigurasi.
+Backend tetap satu codebase pada `api.tumbass.my.id`. Browser production memakai relative `/api` pada setiap frontend hostname. Ingress frontend menghapus header host buatan client, menandatangani hostname, timestamp, method, dan path, lalu backend hanya menerima surface context setelah HMAC dan masa berlakunya valid. DNS record, certificate, dan pemasangan hostname pada Vercel dilakukan manual. Backend tidak memanggil DNS provider.
 
-Platform dan tenant memakai authentication boundary serta host-only cookie yang terpisah; jangan memakai cookie `Domain=.apps.com`. Public QR pada apex memperoleh tenant dari table/order token. Tenant hostname harus cocok dengan tenant pada session, sedangkan Platform Admin memakai identity/capability global tanpa `tenant_id`. Relative API rewrite wajib untuk custom domain agar authentication tidak bergantung pada third-party cookie.
+Platform dan tenant memakai authentication boundary serta host-only cookie yang terpisah; jangan memakai cookie `Domain=.tumbass.my.id`. Public QR memperoleh tenant dari table/order token. Tenant hostname harus cocok dengan tenant pada session, sedangkan satu Platform Admin memakai identity dari environment tanpa row user tenant. Relative API proxy wajib untuk custom domain agar authentication tidak bergantung pada third-party cookie.
 
 ## Menjalankan lokal
 
 Gunakan Node.js 24 dan pnpm. Salin `.env.example` menjadi `.env.local`, lalu isi `DATABASE_URL` dengan kredensial PostgreSQL **development**. Jangan commit file ini. `CORS_ORIGINS` berisi satu atau beberapa origin frontend yang dipisahkan koma.
 
-Untuk mensimulasikan topologi production gunakan `apps.localhost:5173`, `admin.apps.localhost:5173`, dan `banyu.apps.localhost:5173` pada satu Vite server dengan proxy `/api` ke backend. Gunakan `lvh.me` atau hostname `.test` pada hosts file bila nested localhost tidak didukung.
+Untuk mensimulasikan topologi production gunakan satu Vite server pada `www.tumbass.localhost:5173`, `admin.tumbass.localhost:5173`, dan `banyubening.tumbass.localhost:5173`. Proxy `/api` menandatangani dan mempertahankan host asal sebelum meneruskan request ke backend lokal.
 
 ```bash
 pnpm install
@@ -44,10 +44,10 @@ Backend berjalan di `http://localhost:4050`. Startup gagal jika variabel lingkun
 | `/api/v1/health`                                                         | Memeriksa PostgreSQL, Centrifugo, S3, Brevo, dan WAHA secara paralel; setiap dependency melaporkan statusnya sendiri.                       |
 | `/api/v1/auth/*`                                                         | CSRF bootstrap, login, refresh rotation, logout, dan current user berbasis cookie.                                                          |
 | `/api/v1/staff`                                                          | Staff listing dan management sesuai hierarchy Owner → Admin → Cashier.                                                                      |
-| `/api/v1/restaurant-config`                                              | Konfigurasi restoran dan riwayat tarif pajak; saat ini singleton dan harus dimigrasikan menjadi per-tenant.                                 |
+| `/api/v1/restaurant-config`                                              | Konfigurasi restoran dan riwayat tarif pajak milik tenant pada session.                                                                     |
 | `/api/v1/categories` dan `/api/v1/menu-items`                            | Master kategori, menu, opsi, dan foundation upload gambar untuk Admin.                                                                      |
 | `/api/v1/tables`                                                         | Master meja, ordering URL, dan rotasi token QR untuk Admin.                                                                                 |
-| `/api/v1/public/catalog` dan `/api/v1/public/tables/:token`              | Public catalog legacy dan resolusi meja tanpa autentikasi; catalog global wajib dimigrasikan ke resolver tenant sebelum tenant kedua aktif. |
+| `/api/v1/public/tables/:token/catalog` dan `/api/v1/public/tables/:token`| Katalog dan resolusi meja publik; tenant selalu diturunkan server-side dari token meja.                                                      |
 | `/api/v1/public/tables/:token/orders` dan `/api/v1/public/orders/:token` | Create order idempoten dari QR meja dan tracking status publik.                                                                             |
 | `/api/v1/orders`                                                         | Antrean dan detail order read-only untuk Cashier.                                                                                           |
 | `/api/v1/orders/*/confirm-cash` dan `/api/v1/orders/*/payment-proofs/*`  | Settlement Tunai, review proof QRIS, dan akses proof private untuk Cashier.                                                                 |
@@ -55,11 +55,13 @@ Backend berjalan di `http://localhost:4050`. Startup gagal jika variabel lingkun
 | `/api/v1/public/orders/*/payment-proof-*`                                | Upload/confirm proof QRIS melalui tracking token pelanggan.                                                                                 |
 | `/api/v1/ingredients`, `/api/v1/purchases`                               | Master ingredient, draft/receive purchase, stock batch, dan ledger untuk Owner/Admin.                                                       |
 | `/api/v1/menu-items/:id/recipe`                                          | BOM menu dan signed option adjustment untuk Owner/Admin.                                                                                    |
+| `/api/v1/public/host-context`                                            | Surface hostname tervalidasi dan identitas tenant aman untuk bootstrap UI.                                                                  |
+| `/api/v1/platform/*`                                                     | Login Platform Admin environment dan lifecycle tenant.                                                                                       |
 | `/openapi.json`                                                          | Kontrak OpenAPI yang dihasilkan dari anotasi NestJS.                                                                                        |
 | `/docs`                                                                  | Dokumentasi interaktif Scalar dengan identitas Banyu Bening.                                                                                |
 | `/`                                                                      | Mengarahkan browser ke `/docs`.                                                                                                             |
 
-URL tersebut tersedia juga di produksi. Atur `DATABASE_URL`, `CORS_ORIGINS`, dan secret auth pada environment server sebelum mendorong perubahan ke branch yang memicu deploy. Workflow deploy yang ada tidak mengatur variabel aplikasi ini. Jangan membuka onboarding tenant kedua pada deployment yang sama sebelum milestone isolasi tenant selesai.
+Atur `DATABASE_URL`, `CORS_ORIGINS`, secret auth, `INGRESS_SHARED_SECRET`, serta credential/session secret Platform Admin pada environment server. Jangan membuka onboarding tenant kedua sebelum migration production dan activation gate selesai.
 
 Semua respons controller API dibungkus interceptor global. Respons sukses health memuat `status`, versi produk, commit SHA, dan map `integrations`. Error HTTP memakai bentuk yang sama dengan `success:false`, `data:{}`, `meta:null`, dan rincian error pada `error`; kode status HTTP tetap dipertahankan. Error tak terduga dikirim tanpa detail internal. Endpoint paginasi mengembalikan `PaginatedResult(items, { page, limit, total })` agar interceptor mengisi `meta`.
 
@@ -79,7 +81,7 @@ Body, header autentikasi, query string URL, parameter SQL, dan teks SQL mentah t
 
 TypeORM memakai migrasi eksplisit. `synchronize` dan `migrationsRun` dimatikan; startup dan health check tidak mengubah schema. Migration `CreateAuthTables` membuat users, auth sessions, dan audit logs. Migration `CreateRestaurantMasterData` membuat konfigurasi singleton, riwayat pajak efektif, kategori, menu, opsi, dan meja; migration tersebut menanam konfigurasi Banyu Bening serta tarif generik 1100 basis points. Ini adalah sejarah schema single-tenant, bukan bentuk target SaaS.
 
-Migration tenancy berikutnya harus additive dan bertahap: buat `tenants`, seed/backfill tenant Banyu Bening untuk row legacy, tambahkan `tenant_id` nullable, backfill serta validasi orphan, buat index/unique/composite FK tenant-aware, lalu ubah menjadi non-null. Invoice counter harus unik per tenant dan tanggal lokal; audit, idempotency, outbox, storage object, realtime channel, serta scheduled job juga harus membawa tenant context. SQL migration wajib direview dan direhearsal pada database kosong serta salinan development berisi data.
+Migration `CreateSaasTenantFoundation` melakukan urutan additive tersebut: rename ke `tenants`, seed/backfill Banyu Bening, menambah `tenant_id`, memvalidasi dan menetapkannya non-null, lalu memasang index/unique/composite FK tenant-aware. Invoice counter menjadi unik per tenant dan tanggal lokal. SQL migration tetap wajib direview dan direhearsal pada database development sebelum dijalankan manual ke production.
 
 Untuk menjaga kontrak login `{ email, password }`, milestone tenancy mempertahankan email user lowercase sebagai unique global dan mengikat satu user ke satu tenant. Dukungan satu user lintas tenant atau email yang sama pada beberapa tenant memerlukan membership serta tenant resolver baru; perubahan tersebut tidak dilakukan hanya dengan mengganti unique constraint.
 
@@ -91,7 +93,7 @@ Untuk database development, tinjau migration auth dan master data lalu jalankan:
 pnpm db:migrate:local
 ```
 
-Setelah migration berhasil, jalankan [`docs/auth-bootstrap.sql`](docs/auth-bootstrap.sql) secara manual untuk membuat tiga akun awal. Credential di dalam file diketahui dan tidak boleh diperlakukan sebagai secret production. Setelah migration tenancy dibuat, bootstrap harus mengikat akun awal hanya ke tenant Banyu Bening dan tidak boleh menjadi bootstrap global untuk tenant lain.
+Tenant dan Owner baru dibuat dari Platform Admin dalam satu transaksi. Owner pertama wajib mengganti password pada login pertama. [`docs/auth-bootstrap.sql`](docs/auth-bootstrap.sql) hanya untuk data development legacy dan tidak boleh dipakai sebagai onboarding production.
 
 Kontrak target tenant-aware untuk master data, aturan role, lifecycle tarif, dan flow presigned WebP tercatat di [`docs/backend-master-data.md`](docs/backend-master-data.md). Kontrak customer ordering, snapshot harga, invoice harian per tenant, expiry, QRIS static configuration, dan idempotency tercatat di [`docs/backend-customer-ordering.md`](docs/backend-customer-ordering.md). Migration tidak menanam kategori, menu, atau meja demo.
 

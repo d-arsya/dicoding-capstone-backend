@@ -76,8 +76,11 @@ export class IngredientController {
     operationId: 'listIngredients',
     summary: 'List ingredients and stock summary',
   })
-  list(@Query({ schema: ingredientListSchema }) input: IngredientListInput) {
-    return this.inventoryService.listIngredients(input);
+  list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query({ schema: ingredientListSchema }) input: IngredientListInput,
+  ) {
+    return this.inventoryService.listIngredients(actor.tenantId, input);
   }
 
   @Post()
@@ -113,8 +116,11 @@ export class IngredientController {
   @Get(':id')
   @ApiEnvelopeResponse(IngredientResponseDto)
   @ApiOperation({ operationId: 'getIngredient', summary: 'Get an ingredient' })
-  get(@Param({ schema: ingredientIdParamsSchema }) params: { id: string }) {
-    return this.inventoryService.getIngredient(params.id);
+  get(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param({ schema: ingredientIdParamsSchema }) params: { id: string },
+  ) {
+    return this.inventoryService.getIngredient(actor.tenantId, params.id);
   }
 
   @Patch(':id')
@@ -164,8 +170,11 @@ export class PurchaseController {
   @Get()
   @ApiPaginatedResponse(PurchaseResponseDto)
   @ApiOperation({ operationId: 'listPurchases', summary: 'List purchases' })
-  list(@Query({ schema: purchaseListSchema }) input: PurchaseListInput) {
-    return this.inventoryService.listPurchases(input);
+  list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query({ schema: purchaseListSchema }) input: PurchaseListInput,
+  ) {
+    return this.inventoryService.listPurchases(actor.tenantId, input);
   }
 
   @Post()
@@ -210,8 +219,11 @@ export class PurchaseController {
   @Get(':id')
   @ApiEnvelopeResponse(PurchaseResponseDto)
   @ApiOperation({ operationId: 'getPurchase', summary: 'Get a purchase' })
-  get(@Param({ schema: purchaseIdParamsSchema }) params: { id: string }) {
-    return this.inventoryService.getPurchase(params.id);
+  get(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param({ schema: purchaseIdParamsSchema }) params: { id: string },
+  ) {
+    return this.inventoryService.getPurchase(actor.tenantId, params.id);
   }
 
   @Patch(':id')
@@ -322,8 +334,11 @@ export class StockBatchController {
     operationId: 'listStockBatches',
     summary: 'List stock batches in FEFO order',
   })
-  list(@Query({ schema: stockBatchListSchema }) input: StockBatchListInput) {
-    return this.inventoryService.listBatches(input);
+  list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query({ schema: stockBatchListSchema }) input: StockBatchListInput,
+  ) {
+    return this.inventoryService.listBatches(actor.tenantId, input);
   }
 }
 
@@ -341,8 +356,11 @@ export class StockLedgerController {
     operationId: 'listStockLedger',
     summary: 'List immutable stock ledger entries',
   })
-  list(@Query({ schema: stockLedgerListSchema }) input: StockLedgerListInput) {
-    return this.inventoryService.listLedger(input);
+  list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query({ schema: stockLedgerListSchema }) input: StockLedgerListInput,
+  ) {
+    return this.inventoryService.listLedger(actor.tenantId, input);
   }
 }
 
@@ -360,8 +378,11 @@ export class MenuRecipeController {
     operationId: 'getMenuRecipe',
     summary: 'Get a menu recipe and option adjustments',
   })
-  get(@Param({ schema: menuRecipeParamsSchema }) params: { id: string }) {
-    return this.inventoryService.getRecipe(params.id);
+  get(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param({ schema: menuRecipeParamsSchema }) params: { id: string },
+  ) {
+    return this.inventoryService.getRecipe(actor.tenantId, params.id);
   }
 
   @Put(':id/recipe')

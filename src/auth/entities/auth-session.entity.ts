@@ -5,13 +5,14 @@ import {
   Index,
   PrimaryColumn,
 } from 'typeorm';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 @Entity({ name: 'auth_sessions' })
 @Index('uq_auth_sessions_active_user', ['userId'], {
   unique: true,
   where: '"revoked_at" IS NULL',
 })
-export class AuthSessionEntity {
+export class AuthSessionEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

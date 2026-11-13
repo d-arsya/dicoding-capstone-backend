@@ -1,5 +1,6 @@
 import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm';
 import { OrderStatus } from './order.entity.js';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 export enum OrderHistoryActor {
   CUSTOMER = 'customer',
@@ -8,7 +9,7 @@ export enum OrderHistoryActor {
 }
 
 @Entity({ name: 'order_status_history' })
-export class OrderStatusHistoryEntity {
+export class OrderStatusHistoryEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

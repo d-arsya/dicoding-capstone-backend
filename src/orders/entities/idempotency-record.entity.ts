@@ -5,15 +5,17 @@ import {
   PrimaryColumn,
   Unique,
 } from 'typeorm';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 @Entity({ name: 'idempotency_records' })
 @Unique('UQ_idempotency_records_scope', [
+  'tenantId',
   'scopeType',
   'scopeId',
   'operation',
   'idempotencyKey',
 ])
-export class IdempotencyRecordEntity {
+export class IdempotencyRecordEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

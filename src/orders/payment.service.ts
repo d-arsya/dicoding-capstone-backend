@@ -70,7 +70,7 @@ export class PaymentService {
       input.contentType === 'image/jpeg'
         ? 'jpg'
         : input.contentType.split('/')[1];
-    const storageKey = `payment-proofs/${order.id}/${randomBytes(16).toString('hex')}.${extension}`;
+    const storageKey = `tenants/${order.tenantId}/payment-proofs/${order.id}/${randomBytes(16).toString('hex')}.${extension}`;
     try {
       const uploadUrl = await this.s3.createUploadUrl({
         key: storageKey,
@@ -99,7 +99,11 @@ export class PaymentService {
     const key = this.validateKey(idempotencyKey);
     const order = await this.findPublicOrder(token);
     this.assertProofCanBeSubmitted(order);
-    if (!input.storageKey.startsWith(`payment-proofs/${order.id}/`))
+    if (
+      !input.storageKey.startsWith(
+        `tenants/${order.tenantId}/payment-proofs/${order.id}/`,
+      )
+    )
       throw this.proofInvalid();
     let verified: { contentType: string; contentLength: number; body: Buffer };
     try {
@@ -119,11 +123,12 @@ export class PaymentService {
       throw this.proofInvalid();
     }
     return this.dataSource.transaction(async (manager) => {
-      const locked = await this.lockOrder(manager, order.id);
+      const locked = await this.lockOrder(manager, order.tenantId, order.id);
       const existing = await manager
         .getRepository(IdempotencyRecordEntity)
         .findOne({
           where: {
+            tenantId: locked.tenantId,
             scopeType: 'order',
             scopeId: locked.id,
             operation: 'public.payment-proof.confirm',
@@ -138,15 +143,22 @@ export class PaymentService {
         return { data: existing.responseBody, replay: true };
       }
       this.assertProofCanBeSubmitted(locked);
-      const payment = await this.lockPayment(manager, locked.id);
+      const payment = await this.lockPayment(
+        manager,
+        locked.tenantId,
+        locked.id,
+      );
       const attempts = await manager
         .getRepository(PaymentProofAttemptEntity)
-        .count({ where: { paymentId: payment.id } });
+        .count({
+          where: { tenantId: locked.tenantId, paymentId: payment.id },
+        });
       if (attempts >= MAX_PROOF_ATTEMPTS) throw this.proofAttemptLimit();
       const attempt = await manager
         .getRepository(PaymentProofAttemptEntity)
         .save({
           id: randomUUID(),
+          tenantId: locked.tenantId,
           paymentId: payment.id,
           attemptNumber: attempts + 1,
           storageKey: input.storageKey,
@@ -174,6 +186,7 @@ export class PaymentService {
       locked.paymentStatus = OrderPaymentStatus.PENDING_VERIFICATION;
       await manager.getRepository(OrderEntity).save(locked);
       await this.authService.writeAudit(manager, {
+        tenantId: locked.tenantId,
         action: 'payment.proof_submitted',
         targetType: 'order',
         targetId: locked.id,
@@ -181,6 +194,7 @@ export class PaymentService {
         metadata: { attemptNumber: attempt.attemptNumber },
       });
       await this.outbox.enqueueOrderEvent(manager, {
+        tenantId: locked.tenantId,
         orderId: locked.id,
         eventType: 'payment.proof_submitted',
         updatedAt: locked.updatedAt,
@@ -188,6 +202,7 @@ export class PaymentService {
       const data = this.toProofResponse(attempt);
       await manager.getRepository(IdempotencyRecordEntity).save({
         id: randomUUID(),
+        tenantId: locked.tenantId,
         scopeType: 'order',
         scopeId: locked.id,
         operation: 'public.payment-proof.confirm',
@@ -228,20 +243,25 @@ export class PaymentService {
   ) {
     return this.dataSource.transaction(async (manager) => {
       const operation = 'staff.payment-proof.accept';
-      const order = await this.lockOrder(manager, orderId);
+      const order = await this.lockOrder(manager, user.tenantId, orderId);
       const replay = await this.checkStaffIdempotency(
         manager,
+        user.tenantId,
         orderId,
         operation,
         key,
         { attemptId, ...input },
       );
       if (replay) return { data: replay, replay: true };
-      const payment = await this.lockPayment(manager, orderId);
+      const payment = await this.lockPayment(manager, user.tenantId, orderId);
       const attempt = await manager
         .getRepository(PaymentProofAttemptEntity)
         .findOne({
-          where: { id: attemptId, paymentId: payment.id },
+          where: {
+            tenantId: user.tenantId,
+            id: attemptId,
+            paymentId: payment.id,
+          },
           lock: { mode: 'pessimistic_write' },
         });
       if (
@@ -264,6 +284,7 @@ export class PaymentService {
       attempt.reviewedAt = new Date();
       await manager.getRepository(PaymentProofAttemptEntity).save(attempt);
       await this.authService.writeAudit(manager, {
+        tenantId: user.tenantId,
         actorUserId: user.id,
         action: 'payment.proof_accepted',
         targetType: 'order',
@@ -276,6 +297,7 @@ export class PaymentService {
       });
       await this.saveIdempotencyResponse(
         manager,
+        user.tenantId,
         orderId,
         operation,
         key,
@@ -295,20 +317,25 @@ export class PaymentService {
   ) {
     return this.dataSource.transaction(async (manager) => {
       const operation = 'staff.payment-proof.reject';
-      const order = await this.lockOrder(manager, orderId);
+      const order = await this.lockOrder(manager, user.tenantId, orderId);
       const replay = await this.checkStaffIdempotency(
         manager,
+        user.tenantId,
         orderId,
         operation,
         key,
         { attemptId, ...input },
       );
       if (replay) return { data: replay, replay: true };
-      const payment = await this.lockPayment(manager, orderId);
+      const payment = await this.lockPayment(manager, user.tenantId, orderId);
       const attempt = await manager
         .getRepository(PaymentProofAttemptEntity)
         .findOne({
-          where: { id: attemptId, paymentId: payment.id },
+          where: {
+            tenantId: user.tenantId,
+            id: attemptId,
+            paymentId: payment.id,
+          },
           lock: { mode: 'pessimistic_write' },
         });
       if (
@@ -332,7 +359,8 @@ export class PaymentService {
       } else {
         order.paymentStatus = OrderPaymentStatus.REJECTED;
         order.expiresAt = new Date(
-          now.getTime() + (await this.orderExpiryMinutes()) * 60_000,
+          now.getTime() +
+            (await this.orderExpiryMinutes(user.tenantId)) * 60_000,
         );
         payment.status = OrderPaymentStatus.REJECTED;
       }
@@ -341,6 +369,7 @@ export class PaymentService {
       if (terminal) {
         await manager.getRepository(OrderStatusHistoryEntity).save({
           id: randomUUID(),
+          tenantId: user.tenantId,
           orderId: order.id,
           fromStatus: OrderStatus.PENDING_PAYMENT,
           toStatus: OrderStatus.EXPIRED,
@@ -361,6 +390,7 @@ export class PaymentService {
         previousPaymentStatus,
       );
       await this.authService.writeAudit(manager, {
+        tenantId: user.tenantId,
         actorUserId: user.id,
         action: 'payment.proof_rejected',
         targetType: 'order',
@@ -372,6 +402,7 @@ export class PaymentService {
         },
       });
       await this.outbox.enqueueOrderEvent(manager, {
+        tenantId: user.tenantId,
         orderId: order.id,
         eventType: terminal ? 'order.expired' : 'payment.proof_rejected',
         updatedAt: order.updatedAt,
@@ -384,6 +415,7 @@ export class PaymentService {
       };
       await this.saveIdempotencyResponse(
         manager,
+        user.tenantId,
         orderId,
         operation,
         key,
@@ -401,11 +433,15 @@ export class PaymentService {
   ) {
     const attempt = await this.dataSource
       .getRepository(PaymentProofAttemptEntity)
-      .findOne({ where: { id: attemptId } });
+      .findOne({ where: { tenantId: user.tenantId, id: attemptId } });
     if (!attempt) throw this.proofNotFound();
     const payment = await this.dataSource
       .getRepository(PaymentEntity)
-      .findOneBy({ id: attempt.paymentId, orderId });
+      .findOneBy({
+        tenantId: user.tenantId,
+        id: attempt.paymentId,
+        orderId,
+      });
     if (!payment) throw this.proofNotFound();
     let url: string;
     try {
@@ -417,6 +453,7 @@ export class PaymentService {
       throw this.s3Unavailable();
     }
     await this.authService.writeAudit(this.dataSource.manager, {
+      tenantId: user.tenantId,
       actorUserId: user.id,
       action: 'payment.proof_accessed',
       targetType: 'payment_proof',
@@ -438,9 +475,10 @@ export class PaymentService {
   ) {
     return this.dataSource.transaction(async (manager) => {
       const operation = 'staff.order.transition';
-      const order = await this.lockOrder(manager, orderId);
+      const order = await this.lockOrder(manager, user.tenantId, orderId);
       const replay = await this.checkStaffIdempotency(
         manager,
+        user.tenantId,
         orderId,
         operation,
         key,
@@ -457,6 +495,7 @@ export class PaymentService {
       await manager.getRepository(OrderEntity).save(order);
       await manager.getRepository(OrderStatusHistoryEntity).save({
         id: randomUUID(),
+        tenantId: user.tenantId,
         orderId,
         fromStatus: from,
         toStatus: order.status,
@@ -466,6 +505,7 @@ export class PaymentService {
         requestId,
       });
       await this.authService.writeAudit(manager, {
+        tenantId: user.tenantId,
         actorUserId: user.id,
         action: 'order.status_changed',
         targetType: 'order',
@@ -474,6 +514,7 @@ export class PaymentService {
         metadata: { from, to: order.status },
       });
       await this.outbox.enqueueOrderEvent(manager, {
+        tenantId: user.tenantId,
         orderId,
         eventType: 'order.status_changed',
         updatedAt: order.updatedAt,
@@ -481,6 +522,7 @@ export class PaymentService {
       const result = { orderId, status: order.status };
       await this.saveIdempotencyResponse(
         manager,
+        user.tenantId,
         orderId,
         operation,
         key,
@@ -492,11 +534,14 @@ export class PaymentService {
 
   async publicRealtime(token: string) {
     const order = await this.findPublicOrder(token);
-    return this.realtime(order.id, `order:${order.id}`);
+    return this.realtime(
+      order.id,
+      `$tenant:${order.tenantId}:order:${order.id}`,
+    );
   }
 
   async staffRealtime(user: AuthenticatedUser) {
-    return this.realtime(user.id, 'staff:orders');
+    return this.realtime(user.id, `$tenant:${user.tenantId}:staff:orders`);
   }
 
   private async realtime(subject: string, channelSuffix: string) {
@@ -508,10 +553,10 @@ export class PaymentService {
         expiresAt: expiresAt.toISOString(),
         subscriptions: [
           {
-            channel: `$${channelSuffix}`,
+            channel: channelSuffix,
             token: await this.centrifugo.createSubscriptionToken(
               subject,
-              `$${channelSuffix}`,
+              channelSuffix,
             ),
           },
         ],
@@ -537,16 +582,17 @@ export class PaymentService {
         method === OrderPaymentMethod.CASH
           ? 'staff.payment.cash'
           : 'staff.payment.qris';
-      const order = await this.lockOrder(manager, orderId);
+      const order = await this.lockOrder(manager, user.tenantId, orderId);
       const replay = await this.checkStaffIdempotency(
         manager,
+        user.tenantId,
         orderId,
         operation,
         key,
         { method, externalReference },
       );
       if (replay) return { data: replay, replay: true };
-      const payment = await this.lockPayment(manager, orderId);
+      const payment = await this.lockPayment(manager, user.tenantId, orderId);
       if (order.paymentMethod !== method) throw this.paymentMethodMismatch();
       if (
         order.status === OrderStatus.EXPIRED ||
@@ -561,6 +607,7 @@ export class PaymentService {
           await manager.getRepository(PaymentEntity).save(payment);
           await manager.getRepository(OrderStatusHistoryEntity).save({
             id: randomUUID(),
+            tenantId: user.tenantId,
             orderId: order.id,
             fromStatus: OrderStatus.PENDING_PAYMENT,
             toStatus: OrderStatus.EXPIRED,
@@ -580,6 +627,7 @@ export class PaymentService {
             previousPaymentStatus,
           );
           await this.outbox.enqueueOrderEvent(manager, {
+            tenantId: user.tenantId,
             orderId: order.id,
             eventType: 'order.expired',
             updatedAt: order.updatedAt,
@@ -606,6 +654,7 @@ export class PaymentService {
       );
       await this.saveIdempotencyResponse(
         manager,
+        user.tenantId,
         orderId,
         operation,
         key,
@@ -651,6 +700,7 @@ export class PaymentService {
     );
     await manager.getRepository(OrderStatusHistoryEntity).save({
       id: randomUUID(),
+      tenantId: order.tenantId,
       orderId: order.id,
       fromStatus: OrderStatus.PENDING_PAYMENT,
       toStatus: OrderStatus.PAID,
@@ -660,6 +710,7 @@ export class PaymentService {
       requestId,
     });
     await this.authService.writeAudit(manager, {
+      tenantId: order.tenantId,
       actorUserId: user.id,
       action: 'payment.paid',
       targetType: 'order',
@@ -672,6 +723,7 @@ export class PaymentService {
       },
     });
     await this.outbox.enqueueOrderEvent(manager, {
+      tenantId: order.tenantId,
       orderId: order.id,
       eventType: 'order.paid',
       updatedAt: order.updatedAt,
@@ -692,13 +744,16 @@ export class PaymentService {
     requestId: string | null,
   ) {
     const items = await manager.getRepository(OrderItemEntity).find({
-      where: { orderId: order.id },
+      where: { tenantId: order.tenantId, orderId: order.id },
       order: { sortOrder: 'ASC', id: 'ASC' },
     });
     const snapshots = await manager
       .getRepository(OrderItemIngredientSnapshotEntity)
       .find({
-        where: { orderItemId: In(items.map((item) => item.id)) },
+        where: {
+          tenantId: order.tenantId,
+          orderItemId: In(items.map((item) => item.id)),
+        },
         order: { id: 'ASC' },
       });
     const byItem = new Map<string, OrderItemIngredientSnapshotEntity[]>();
@@ -709,7 +764,7 @@ export class PaymentService {
       ]);
     const config = await manager
       .getRepository(RestaurantConfigEntity)
-      .findOne({ where: { singletonKey: 1 } });
+      .findOne({ where: { id: order.tenantId } });
     if (!config) throw this.restaurantNotReady();
     const today = formatLocalDate(new Date(), config.timezone);
     const requirements = snapshots
@@ -735,6 +790,9 @@ export class PaymentService {
         .where('batch.ingredient_id = :ingredientId', {
           ingredientId: snapshot.ingredientId,
         })
+        .andWhere('batch.tenant_id = :tenantId', {
+          tenantId: order.tenantId,
+        })
         .andWhere('batch.remaining_quantity > 0')
         .andWhere('(batch.expires_on IS NULL OR batch.expires_on >= :today)', {
           today,
@@ -759,6 +817,7 @@ export class PaymentService {
         await manager.getRepository(StockBatchEntity).save(batch);
         await manager.getRepository(StockConsumptionEntity).save({
           id: randomUUID(),
+          tenantId: order.tenantId,
           orderId: order.id,
           orderItemId: snapshot.orderItemId,
           ingredientSnapshotId: snapshot.id,
@@ -768,6 +827,7 @@ export class PaymentService {
         });
         await manager.getRepository(StockLedgerEntryEntity).save({
           id: randomUUID(),
+          tenantId: order.tenantId,
           ingredientId: snapshot.ingredientId,
           batchId: batch.id,
           movementType: 'sale_consumed',
@@ -792,9 +852,13 @@ export class PaymentService {
         completeByItem.set(snapshot.orderItemId, false);
         const ingredient = await manager
           .getRepository(IngredientEntity)
-          .findOneBy({ id: snapshot.ingredientId });
+          .findOneBy({
+            tenantId: order.tenantId,
+            id: snapshot.ingredientId,
+          });
         await manager.getRepository(InventoryShortageEntity).save({
           id: randomUUID(),
+          tenantId: order.tenantId,
           orderId: order.id,
           orderItemId: snapshot.orderItemId,
           ingredientId: snapshot.ingredientId,
@@ -832,13 +896,19 @@ export class PaymentService {
         code: 'ORDER_NOT_FOUND',
         message: 'Order not found',
       });
+    await this.restaurantService.getConfigEntity(order.tenantId);
     return order;
   }
 
-  private async lockOrder(manager: EntityManager, id: string) {
-    const order = await manager
-      .getRepository(OrderEntity)
-      .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+  private async lockOrder(
+    manager: EntityManager,
+    tenantId: string,
+    id: string,
+  ) {
+    const order = await manager.getRepository(OrderEntity).findOne({
+      where: { tenantId, id },
+      lock: { mode: 'pessimistic_write' },
+    });
     if (!order)
       throw new NotFoundException({
         code: 'ORDER_NOT_FOUND',
@@ -847,10 +917,15 @@ export class PaymentService {
     return order;
   }
 
-  private async lockPayment(manager: EntityManager, orderId: string) {
-    const payment = await manager
-      .getRepository(PaymentEntity)
-      .findOne({ where: { orderId }, lock: { mode: 'pessimistic_write' } });
+  private async lockPayment(
+    manager: EntityManager,
+    tenantId: string,
+    orderId: string,
+  ) {
+    const payment = await manager.getRepository(PaymentEntity).findOne({
+      where: { tenantId, orderId },
+      lock: { mode: 'pessimistic_write' },
+    });
     if (!payment)
       throw new ServiceUnavailableException({
         code: 'PAYMENT_NOT_READY',
@@ -888,6 +963,7 @@ export class PaymentService {
   ) {
     await manager.getRepository(PaymentStatusHistoryEntity).save({
       id: randomUUID(),
+      tenantId: payment.tenantId,
       paymentId: payment.id,
       fromStatus,
       toStatus: status,
@@ -900,6 +976,7 @@ export class PaymentService {
 
   private async checkStaffIdempotency(
     manager: EntityManager,
+    tenantId: string,
     resourceId: string,
     operation: string,
     key: string | undefined,
@@ -911,6 +988,7 @@ export class PaymentService {
       .getRepository(IdempotencyRecordEntity)
       .findOne({
         where: {
+          tenantId,
           scopeType: 'order',
           scopeId: resourceId,
           operation,
@@ -925,6 +1003,7 @@ export class PaymentService {
       await manager.getRepository(IdempotencyRecordEntity).remove(existing);
     await manager.getRepository(IdempotencyRecordEntity).save({
       id: randomUUID(),
+      tenantId,
       scopeType: 'order',
       scopeId: resourceId,
       operation,
@@ -954,6 +1033,7 @@ export class PaymentService {
 
   private async saveIdempotencyResponse(
     manager: EntityManager,
+    tenantId: string,
     scopeId: string,
     operation: string,
     key: string | undefined,
@@ -963,7 +1043,13 @@ export class PaymentService {
     const record = await manager
       .getRepository(IdempotencyRecordEntity)
       .findOne({
-        where: { scopeType: 'order', scopeId, operation, idempotencyKey: key },
+        where: {
+          tenantId,
+          scopeType: 'order',
+          scopeId,
+          operation,
+          idempotencyKey: key,
+        },
       });
     if (record) {
       record.responseBody = responseBody;
@@ -984,8 +1070,9 @@ export class PaymentService {
       submittedAt: attempt.submittedAt.toISOString(),
     };
   }
-  private async orderExpiryMinutes() {
-    return (await this.restaurantService.getConfigEntity()).orderExpiryMinutes;
+  private async orderExpiryMinutes(tenantId: string) {
+    return (await this.restaurantService.getConfigEntity(tenantId))
+      .orderExpiryMinutes;
   }
 
   private idempotencyReused() {

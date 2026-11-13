@@ -74,8 +74,11 @@ export class CategoryController {
     operationId: 'listCategories',
     summary: 'List menu categories',
   })
-  list(@Query({ schema: categoryListSchema }) input: CategoryListInput) {
-    return this.catalogService.listCategories(input);
+  list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query({ schema: categoryListSchema }) input: CategoryListInput,
+  ) {
+    return this.catalogService.listCategories(actor, input);
   }
 
   @Post()
@@ -138,8 +141,11 @@ export class MenuController {
   @Get()
   @ApiPaginatedResponse(MenuItemResponseDto)
   @ApiOperation({ operationId: 'listMenuItems', summary: 'List menu items' })
-  list(@Query({ schema: menuItemListSchema }) input: MenuItemListInput) {
-    return this.catalogService.listMenuItems(input);
+  list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query({ schema: menuItemListSchema }) input: MenuItemListInput,
+  ) {
+    return this.catalogService.listMenuItems(actor, input);
   }
 
   @Get(':id')
@@ -148,8 +154,11 @@ export class MenuController {
     operationId: 'getMenuItem',
     summary: 'Get a menu item with options',
   })
-  get(@Param({ schema: menuItemIdParamsSchema }) params: { id: string }) {
-    return this.catalogService.getMenuItem(params.id);
+  get(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param({ schema: menuItemIdParamsSchema }) params: { id: string },
+  ) {
+    return this.catalogService.getMenuItem(actor.tenantId, params.id);
   }
 
   @Post()

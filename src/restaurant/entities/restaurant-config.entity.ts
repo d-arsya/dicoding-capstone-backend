@@ -7,17 +7,30 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-@Entity({ name: 'restaurant_config' })
-@Index('uq_restaurant_config_singleton', ['singletonKey'], { unique: true })
+export enum TenantStatus {
+  PENDING = 'pending',
+  ACTIVE = 'active',
+  INACTIVE = 'inactive',
+}
+
+@Entity({ name: 'tenants' })
+@Index('uq_tenants_slug', ['slug'], { unique: true })
+@Index('uq_tenants_hostname', ['hostname'], { unique: true })
 export class RestaurantConfigEntity {
   @PrimaryColumn('uuid')
   id!: string;
 
-  @Column({ name: 'singleton_key', type: 'smallint', default: 1 })
-  singletonKey!: number;
-
   @Column({ type: 'varchar', length: 120 })
   name!: string;
+
+  @Column({ type: 'varchar', length: 80 })
+  slug!: string;
+
+  @Column({ type: 'varchar', length: 253 })
+  hostname!: string;
+
+  @Column({ type: 'enum', enum: TenantStatus, enumName: 'tenant_status' })
+  status!: TenantStatus;
 
   @Column({ type: 'varchar', length: 120 })
   city!: string;

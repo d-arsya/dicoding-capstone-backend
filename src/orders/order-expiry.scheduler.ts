@@ -11,7 +11,10 @@ export class OrderExpiryScheduler {
   @Interval(60_000)
   async expireDueOrders(): Promise<void> {
     try {
-      await this.ordersService.expireDueOrdersOutsideTransaction(null);
+      await this.ordersService.expireDueOrdersOutsideTransaction(
+        undefined,
+        null,
+      );
     } catch (error) {
       this.logger.error(
         { errorCode: error instanceof Error ? error.name : 'UNKNOWN' },

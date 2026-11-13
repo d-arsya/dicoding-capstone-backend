@@ -48,8 +48,11 @@ export class TablesController {
     operationId: 'listTables',
     summary: 'List restaurant tables',
   })
-  list(@Query({ schema: tableListSchema }) input: TableListInput) {
-    return this.tablesService.list(input);
+  list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query({ schema: tableListSchema }) input: TableListInput,
+  ) {
+    return this.tablesService.list(actor, input);
   }
 
   @Post()

@@ -5,6 +5,17 @@ const corsOriginSchema = z.url().refine((value) => {
   return ['http:', 'https:'].includes(url.protocol) && url.origin === value;
 }, 'CORS origin must be an http(s) origin without a path');
 
+const hostnameListSchema = z
+  .string()
+  .min(1)
+  .transform((value) =>
+    value
+      .split(',')
+      .map((hostname) => hostname.trim().toLowerCase())
+      .filter(Boolean),
+  )
+  .pipe(z.array(z.string().min(1)).min(1));
+
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'production']).default('development'),
@@ -26,6 +37,29 @@ export const envSchema = z
     JWT_ACCESS_SECRET: z.string().trim().min(32),
     JWT_REFRESH_SECRET: z.string().trim().min(32),
     CSRF_SECRET: z.string().trim().min(32),
+    INGRESS_SHARED_SECRET: z.string().trim().min(32),
+    PUBLIC_HOSTNAMES: hostnameListSchema.default([
+      'www.tumbass.my.id',
+      'www.tumbass.localhost',
+    ]),
+    PLATFORM_HOSTNAMES: hostnameListSchema.default([
+      'admin.tumbass.my.id',
+      'admin.tumbass.localhost',
+    ]),
+    LOCAL_DEV_TENANT_HOSTNAME: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .default('banyubening.tumbass.localhost'),
+    PLATFORM_ADMIN_EMAIL: z.email(),
+    PLATFORM_ADMIN_PASSWORD_HASH: z.string().trim().min(20),
+    PLATFORM_SESSION_SECRET: z.string().trim().min(32),
+    PLATFORM_SESSION_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(300)
+      .max(86_400)
+      .default(1800),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(1800),
     JWT_REFRESH_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
     COOKIE_SECURE: z
@@ -79,11 +113,12 @@ export const envSchema = z
       });
     }
 
-    if (env.NODE_ENV === 'production' && env.COOKIE_SAME_SITE !== 'none') {
+    if (env.NODE_ENV === 'production' && env.COOKIE_SAME_SITE === 'none') {
       context.addIssue({
         code: 'custom',
         path: ['COOKIE_SAME_SITE'],
-        message: 'COOKIE_SAME_SITE must be none in production',
+        message:
+          'COOKIE_SAME_SITE must be lax or strict for the same-origin frontend proxy',
       });
     }
   });

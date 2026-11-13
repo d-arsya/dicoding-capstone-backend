@@ -5,6 +5,7 @@ import {
   Post,
   Req,
   Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -19,8 +20,14 @@ import {
   setAuthCookies,
   REFRESH_COOKIE,
 } from './auth-cookies.js';
+import { AllowPasswordChange } from './auth.decorators.js';
 import { CsrfService } from './csrf.service.js';
-import { loginSchema, type LoginInput } from './auth.schemas.js';
+import {
+  changePasswordSchema,
+  loginSchema,
+  type ChangePasswordInput,
+  type LoginInput,
+} from './auth.schemas.js';
 import type { AuthenticatedRequest } from './request.types.js';
 import {
   AuthActionResponseDto,
@@ -63,10 +70,12 @@ export class AuthController {
     },
   })
   async login(
+    @Req() request: AuthenticatedRequest,
     @Body({ schema: loginSchema }) input: LoginInput,
     @Res({ passthrough: true }) response: Response,
   ) {
     const result = await this.authService.login(
+      this.tenantId(request),
       input,
       requestContext.getStore()?.requestId ?? null,
     );
@@ -91,6 +100,7 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     const result = await this.authService.refresh(
+      this.tenantId(request as AuthenticatedRequest),
       request.cookies?.[REFRESH_COOKIE],
       requestContext.getStore()?.requestId ?? null,
     );
@@ -108,6 +118,7 @@ export class AuthController {
 
   @Post('logout')
   @UseGuards(AuthGuard, SessionGuard)
+  @AllowPasswordChange()
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Revoke the current session' })
   @ApiEnvelopeResponse(AuthActionResponseDto, { status: 201 })
@@ -116,6 +127,7 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     await this.authService.logout(
+      request.user?.tenantId ?? this.tenantId(request),
       request.user?.sessionId,
       requestContext.getStore()?.requestId ?? null,
     );
@@ -125,6 +137,7 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(AuthGuard, SessionGuard)
+  @AllowPasswordChange()
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Get the current user' })
   @ApiEnvelopeResponse(AuthDataDto)
@@ -132,9 +145,39 @@ export class AuthController {
     return { user: this.toPublicUser(request.user) };
   }
 
+  @Post('change-password')
+  @UseGuards(AuthGuard, SessionGuard)
+  @AllowPasswordChange()
+  @ApiCookieAuth('access_token')
+  async changePassword(
+    @Req() request: AuthenticatedRequest,
+    @Body({ schema: changePasswordSchema }) input: ChangePasswordInput,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    if (!request.user) throw new Error('Authenticated user is missing');
+    await this.authService.changePassword(
+      request.user,
+      input,
+      requestContext.getStore()?.requestId ?? null,
+    );
+    clearAuthCookies(response, this.config);
+    return { changed: true, reauthenticationRequired: true };
+  }
+
   private toPublicUser(user: AuthenticatedRequest['user']) {
     if (!user) throw new Error('Authenticated user is missing');
     const { sessionId: _sessionId, ...publicUser } = user;
     return publicUser;
+  }
+
+  private tenantId(request: AuthenticatedRequest): string {
+    const context = request.surfaceContext;
+    if (context?.surface !== 'tenant' || !context.tenant) {
+      throw new UnauthorizedException({
+        code: 'TENANT_HOST_REQUIRED',
+        message: 'Login staf hanya tersedia pada hostname tenant',
+      });
+    }
+    return context.tenant.id;
   }
 }

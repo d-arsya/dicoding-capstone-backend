@@ -6,11 +6,12 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 import { UserRole, UserStatus } from '../auth.types.js';
 
 @Entity({ name: 'users' })
 @Index('uq_users_email', ['email'], { unique: true })
-export class UserEntity {
+export class UserEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 
@@ -31,6 +32,9 @@ export class UserEntity {
 
   @Column({ name: 'pin_hash', type: 'varchar', length: 100 })
   pinHash!: string;
+
+  @Column({ name: 'must_change_password', type: 'boolean', default: false })
+  mustChangePassword!: boolean;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

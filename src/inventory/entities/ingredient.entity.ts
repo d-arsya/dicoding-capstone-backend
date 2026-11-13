@@ -6,6 +6,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { safeIntegerTransformer } from '../../common/safe-integer.transformer.js';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 export enum IngredientBaseUnit {
   GRAM = 'gram',
@@ -14,7 +15,7 @@ export enum IngredientBaseUnit {
 }
 
 @Entity({ name: 'ingredients' })
-export class IngredientEntity {
+export class IngredientEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

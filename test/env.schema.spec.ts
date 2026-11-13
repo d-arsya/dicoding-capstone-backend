@@ -9,6 +9,11 @@ const validEnv = {
   JWT_ACCESS_SECRET: 'access-secret-012345678901234567890123',
   JWT_REFRESH_SECRET: 'refresh-secret-012345678901234567890123',
   CSRF_SECRET: 'csrf-secret-012345678901234567890123',
+  INGRESS_SHARED_SECRET: 'ingress-secret-012345678901234567890',
+  PLATFORM_ADMIN_EMAIL: 'platform@example.test',
+  PLATFORM_ADMIN_PASSWORD_HASH:
+    '$2b$12$dKvAgsCjjOzSZz2.TIP/SuwtxoWWgjKpBYLlTKXNYO1qP2Ta6EHhy',
+  PLATFORM_SESSION_SECRET: 'platform-secret-012345678901234567890',
   COOKIE_SECURE: 'false',
   COOKIE_SAME_SITE: 'lax',
 };
@@ -19,7 +24,7 @@ describe('environment auth validation', () => {
     expect(() => envSchema.parse(missingSecret)).toThrow();
   });
 
-  it('requires secure cross-site cookies in production', () => {
+  it('requires secure cookies in production', () => {
     expect(() =>
       envSchema.parse({
         ...validEnv,
@@ -34,7 +39,7 @@ describe('environment auth validation', () => {
         ...validEnv,
         NODE_ENV: 'production',
         COOKIE_SECURE: 'true',
-        COOKIE_SAME_SITE: 'none',
+        COOKIE_SAME_SITE: 'lax',
       }).COOKIE_SECURE,
     ).toBe(true);
   });

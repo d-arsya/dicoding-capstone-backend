@@ -11,15 +11,18 @@ export enum UserStatus {
 
 export interface AuthenticatedUser {
   id: string;
+  tenantId: string;
   email: string;
   displayName: string;
   role: UserRole;
   status: UserStatus;
   sessionId: string;
+  mustChangePassword: boolean;
 }
 
 export interface AccessTokenPayload {
   sub: string;
+  tid: string;
   sid: string;
   role: UserRole;
   jti: string;
@@ -30,6 +33,7 @@ export interface AccessTokenPayload {
 
 export interface RefreshTokenPayload {
   sub: string;
+  tid: string;
   sid: string;
   role: UserRole;
   jti: string;

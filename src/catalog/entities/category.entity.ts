@@ -5,9 +5,10 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 @Entity({ name: 'categories' })
-export class CategoryEntity {
+export class CategoryEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

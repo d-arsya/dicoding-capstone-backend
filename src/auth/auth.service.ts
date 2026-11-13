@@ -20,7 +20,7 @@ import {
 import { AuthSessionEntity } from './entities/auth-session.entity.js';
 import { AuditLogEntity } from './entities/audit-log.entity.js';
 import { UserEntity } from './entities/user.entity.js';
-import type { LoginInput } from './auth.schemas.js';
+import type { ChangePasswordInput, LoginInput } from './auth.schemas.js';
 
 export interface TokenBundle {
   accessToken: string;
@@ -56,11 +56,12 @@ export class AuthService {
   }
 
   async login(
+    tenantId: string,
     input: LoginInput,
     requestId: string | null,
   ): Promise<TokenBundle> {
     const candidate = await this.users.findOne({
-      where: { email: input.email },
+      where: { tenantId, email: input.email },
     });
 
     if (!candidate || candidate.status !== UserStatus.ACTIVE) {
@@ -88,7 +89,7 @@ export class AuthService {
 
     await this.dataSource.transaction(async (manager) => {
       const lockedUser = await manager.getRepository(UserEntity).findOne({
-        where: { id: candidate.id },
+        where: { tenantId, id: candidate.id },
         lock: { mode: 'pessimistic_write' },
       });
       if (!lockedUser || lockedUser.status !== UserStatus.ACTIVE) {
@@ -98,9 +99,15 @@ export class AuthService {
         });
       }
 
-      await this.revokeUserSessions(manager, candidate.id, 'login_replaced');
+      await this.revokeUserSessions(
+        manager,
+        tenantId,
+        candidate.id,
+        'login_replaced',
+      );
       const session = manager.getRepository(AuthSessionEntity).create({
         id: sessionId,
+        tenantId,
         userId: candidate.id,
         refreshTokenHash: this.hashToken(refreshToken),
         expiresAt,
@@ -110,6 +117,7 @@ export class AuthService {
       });
       await manager.getRepository(AuthSessionEntity).save(session);
       await this.writeAudit(manager, {
+        tenantId,
         actorUserId: candidate.id,
         action: 'auth.login',
         targetType: 'user',
@@ -127,6 +135,7 @@ export class AuthService {
   }
 
   async refresh(
+    tenantId: string,
     refreshToken: string | undefined,
     requestId: string | null,
   ): Promise<TokenBundle> {
@@ -143,17 +152,17 @@ export class AuthService {
       throw this.invalidRefreshError();
     }
 
-    if (payload.typ !== 'refresh') {
+    if (payload.typ !== 'refresh' || payload.tid !== tenantId) {
       throw this.invalidRefreshError();
     }
 
     return this.dataSource.transaction(async (manager) => {
       const session = await manager.getRepository(AuthSessionEntity).findOne({
-        where: { id: payload.sid },
+        where: { tenantId, id: payload.sid },
         lock: { mode: 'pessimistic_write' },
       });
       const user = await manager.getRepository(UserEntity).findOne({
-        where: { id: payload.sub },
+        where: { tenantId, id: payload.sub },
         lock: { mode: 'pessimistic_read' },
       });
 
@@ -170,6 +179,7 @@ export class AuthService {
         session.revokedReason = 'refresh_token_reuse';
         await manager.getRepository(AuthSessionEntity).save(session);
         await this.writeAudit(manager, {
+          tenantId,
           actorUserId: user.id,
           action: 'auth.refresh_reuse_detected',
           targetType: 'session',
@@ -202,6 +212,7 @@ export class AuthService {
       session.lastUsedAt = new Date();
       await manager.getRepository(AuthSessionEntity).save(session);
       await this.writeAudit(manager, {
+        tenantId,
         actorUserId: user.id,
         action: 'auth.refresh',
         targetType: 'session',
@@ -229,9 +240,16 @@ export class AuthService {
     }
 
     const session = await this.sessions.findOne({
-      where: { id: payload.sid, userId: payload.sub, revokedAt: IsNull() },
+      where: {
+        tenantId: payload.tid,
+        id: payload.sid,
+        userId: payload.sub,
+        revokedAt: IsNull(),
+      },
     });
-    const user = await this.users.findOne({ where: { id: payload.sub } });
+    const user = await this.users.findOne({
+      where: { tenantId: payload.tid, id: payload.sub },
+    });
     if (
       !session ||
       !user ||
@@ -263,6 +281,7 @@ export class AuthService {
   }
 
   async logout(
+    tenantId: string,
     sessionId: string | undefined,
     requestId: string | null,
   ): Promise<void> {
@@ -271,11 +290,12 @@ export class AuthService {
       const result = await manager
         .getRepository(AuthSessionEntity)
         .update(
-          { id: sessionId, revokedAt: IsNull() },
+          { tenantId, id: sessionId, revokedAt: IsNull() },
           { revokedAt: new Date(), revokedReason: 'logout' },
         );
       if (result.affected) {
         await this.writeAudit(manager, {
+          tenantId,
           action: 'auth.logout',
           targetType: 'session',
           targetId: sessionId,
@@ -289,21 +309,65 @@ export class AuthService {
     return bcrypt.hash(password, BCRYPT_COST);
   }
 
+  async changePassword(
+    user: AuthenticatedUser,
+    input: ChangePasswordInput,
+    requestId: string | null,
+  ): Promise<void> {
+    const candidate = await this.users.findOne({
+      where: { tenantId: user.tenantId, id: user.id },
+    });
+    if (
+      !candidate ||
+      !(await bcrypt.compare(input.currentPassword, candidate.passwordHash))
+    ) {
+      throw new UnauthorizedException({
+        code: 'CURRENT_PASSWORD_INVALID',
+        message: 'Kata sandi saat ini tidak valid',
+      });
+    }
+    const passwordHash = await this.createPasswordHash(input.newPassword);
+    await this.dataSource.transaction(async (manager) => {
+      await manager
+        .getRepository(UserEntity)
+        .update(
+          { tenantId: user.tenantId, id: user.id },
+          { passwordHash, mustChangePassword: false },
+        );
+      await this.revokeUserSessions(
+        manager,
+        user.tenantId,
+        user.id,
+        'password_changed',
+      );
+      await this.writeAudit(manager, {
+        tenantId: user.tenantId,
+        actorUserId: user.id,
+        action: 'auth.password_changed',
+        targetType: 'user',
+        targetId: user.id,
+        requestId,
+      });
+    });
+  }
+
   async createPinHash(pin: string): Promise<string> {
     return bcrypt.hash(pin, BCRYPT_COST);
   }
 
   async revokeAllSessions(
     manager: EntityManager,
+    tenantId: string,
     userId: string,
     reason: string,
   ): Promise<void> {
-    await this.revokeUserSessions(manager, userId, reason);
+    await this.revokeUserSessions(manager, tenantId, userId, reason);
   }
 
   async writeAudit(
     manager: EntityManager,
     input: {
+      tenantId?: string;
       actorUserId?: string;
       action: string;
       targetType?: string;
@@ -312,8 +376,19 @@ export class AuthService {
       metadata?: Record<string, unknown>;
     },
   ): Promise<void> {
+    let tenantId = input.tenantId;
+    if (!tenantId && input.actorUserId) {
+      tenantId = (
+        await manager.getRepository(UserEntity).findOne({
+          where: { id: input.actorUserId },
+          select: { tenantId: true },
+        })
+      )?.tenantId;
+    }
+    if (!tenantId) throw new Error('Tenant is required for an audit log');
     const audit = manager.getRepository(AuditLogEntity).create({
       id: randomUUID(),
+      tenantId,
       actorUserId: input.actorUserId ?? null,
       action: input.action,
       targetType: input.targetType ?? null,
@@ -331,6 +406,7 @@ export class AuthService {
     return this.jwt.signAsync(
       {
         sub: user.id,
+        tid: user.tenantId,
         sid: sessionId,
         role: user.role,
         jti: randomUUID(),
@@ -347,6 +423,7 @@ export class AuthService {
     return this.jwt.signAsync(
       {
         sub: user.id,
+        tid: user.tenantId,
         sid: sessionId,
         role: user.role,
         jti: randomUUID(),
@@ -358,6 +435,7 @@ export class AuthService {
 
   private async revokeUserSessions(
     manager: EntityManager,
+    tenantId: string,
     userId: string,
     reason: string,
   ): Promise<void> {
@@ -366,7 +444,10 @@ export class AuthService {
       .createQueryBuilder()
       .update(AuthSessionEntity)
       .set({ revokedAt: new Date(), revokedReason: reason })
-      .where('user_id = :userId AND revoked_at IS NULL', { userId })
+      .where(
+        'tenant_id = :tenantId AND user_id = :userId AND revoked_at IS NULL',
+        { tenantId, userId },
+      )
       .execute();
   }
 
@@ -387,11 +468,13 @@ export class AuthService {
   ): AuthenticatedUser {
     return {
       id: user.id,
+      tenantId: user.tenantId,
       email: user.email,
       displayName: user.displayName,
       role: user.role,
       status: user.status,
       sessionId,
+      mustChangePassword: user.mustChangePassword,
     };
   }
 }

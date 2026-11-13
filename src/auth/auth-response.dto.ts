@@ -5,6 +5,9 @@ export class AuthUserDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
+  @ApiProperty({ format: 'uuid' })
+  tenantId!: string;
+
   @ApiProperty({ example: 'owner@banyubening.com' })
   email!: string;
 
@@ -16,6 +19,9 @@ export class AuthUserDto {
 
   @ApiProperty({ enum: UserStatus, example: UserStatus.ACTIVE })
   status!: UserStatus;
+
+  @ApiProperty({ example: false })
+  mustChangePassword!: boolean;
 }
 
 export class AuthSessionDto {

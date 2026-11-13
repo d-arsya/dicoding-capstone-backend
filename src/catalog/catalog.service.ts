@@ -18,6 +18,7 @@ import { CategoryEntity } from './entities/category.entity.js';
 import { MenuItemEntity } from './entities/menu-item.entity.js';
 import { MenuOptionChoiceEntity } from './entities/menu-option-choice.entity.js';
 import { MenuOptionGroupEntity } from './entities/menu-option-group.entity.js';
+import { RestaurantTableEntity } from '../tables/entities/restaurant-table.entity.js';
 import type {
   CategoryCreateInput,
   CategoryListInput,
@@ -46,9 +47,11 @@ export class CatalogService {
     private readonly inventoryService: InventoryService,
   ) {}
 
-  async listCategories(input: CategoryListInput) {
+  async listCategories(actor: AuthenticatedUser, input: CategoryListInput) {
     const repository = this.dataSource.getRepository(CategoryEntity);
-    const query = repository.createQueryBuilder('category');
+    const query = repository
+      .createQueryBuilder('category')
+      .where('category.tenant_id = :tenantId', { tenantId: actor.tenantId });
     if (input.search) {
       query.andWhere('category.name ILIKE :search', {
         search: `%${input.search}%`,
@@ -66,6 +69,7 @@ export class CatalogService {
       .take(input.limit)
       .getManyAndCount();
     const counts = await this.itemCounts(
+      actor.tenantId,
       categories.map((category) => category.id),
     );
     return new PaginatedResult(
@@ -86,6 +90,7 @@ export class CatalogService {
       return await this.dataSource.transaction(async (manager) => {
         const category = manager.getRepository(CategoryEntity).create({
           id: randomUUID(),
+          tenantId: actor.tenantId,
           ...input,
           description: input.description ?? null,
         });
@@ -116,12 +121,13 @@ export class CatalogService {
     input: CategoryUpdateInput,
     requestId: string | null,
   ) {
-    await this.getCategory(id);
+    await this.getCategory(actor.tenantId, id);
     try {
       const updated = await this.dataSource.transaction(async (manager) => {
-        const locked = await manager
-          .getRepository(CategoryEntity)
-          .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+        const locked = await manager.getRepository(CategoryEntity).findOne({
+          where: { tenantId: actor.tenantId, id },
+          lock: { mode: 'pessimistic_write' },
+        });
         if (!locked) throw this.categoryNotFound();
         Object.assign(locked, input);
         await manager.getRepository(CategoryEntity).save(locked);
@@ -141,10 +147,11 @@ export class CatalogService {
     }
   }
 
-  async listMenuItems(input: MenuItemListInput) {
+  async listMenuItems(actor: AuthenticatedUser, input: MenuItemListInput) {
     const query = this.dataSource
       .getRepository(MenuItemEntity)
-      .createQueryBuilder('item');
+      .createQueryBuilder('item')
+      .where('item.tenant_id = :tenantId', { tenantId: actor.tenantId });
     if (input.search)
       query.andWhere('item.name ILIKE :search', {
         search: `%${input.search}%`,
@@ -169,6 +176,7 @@ export class CatalogService {
       .take(input.limit)
       .getManyAndCount();
     const availability = await this.inventoryService.getAvailabilityMap(
+      actor.tenantId,
       items.map((item) => item.id),
     );
     return new PaginatedResult(
@@ -181,9 +189,12 @@ export class CatalogService {
     );
   }
 
-  async getMenuItem(id: string) {
-    const item = await this.getMenuItemEntity(id);
-    const availability = await this.inventoryService.getAvailabilityMap([id]);
+  async getMenuItem(tenantId: string, id: string) {
+    const item = await this.getMenuItemEntity(tenantId, id);
+    const availability = await this.inventoryService.getAvailabilityMap(
+      tenantId,
+      [id],
+    );
     return this.toMenuItem(item, true, undefined, undefined, availability);
   }
 
@@ -192,10 +203,11 @@ export class CatalogService {
     input: MenuItemCreateInput,
     requestId: string | null,
   ) {
-    await this.requireCategory(input.categoryId);
+    await this.requireCategory(actor.tenantId, input.categoryId);
     const item = await this.dataSource.transaction(async (manager) => {
       const created = manager.getRepository(MenuItemEntity).create({
         id: randomUUID(),
+        tenantId: actor.tenantId,
         ...input,
         description: input.description ?? null,
         imageStorageKey: null,
@@ -211,7 +223,7 @@ export class CatalogService {
       );
       return created;
     });
-    return this.getMenuItem(item.id);
+    return this.getMenuItem(actor.tenantId, item.id);
   }
 
   async updateMenuItem(
@@ -220,11 +232,13 @@ export class CatalogService {
     input: MenuItemUpdateInput,
     requestId: string | null,
   ) {
-    if (input.categoryId) await this.requireCategory(input.categoryId);
+    if (input.categoryId)
+      await this.requireCategory(actor.tenantId, input.categoryId);
     const updated = await this.dataSource.transaction(async (manager) => {
-      const item = await manager
-        .getRepository(MenuItemEntity)
-        .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      const item = await manager.getRepository(MenuItemEntity).findOne({
+        where: { tenantId: actor.tenantId, id },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (!item) throw this.menuNotFound();
       Object.assign(item, input);
       await manager.getRepository(MenuItemEntity).save(item);
@@ -233,7 +247,7 @@ export class CatalogService {
       });
       return item;
     });
-    return this.getMenuItem(updated.id);
+    return this.getMenuItem(actor.tenantId, updated.id);
   }
 
   async createOptionGroup(
@@ -242,16 +256,19 @@ export class CatalogService {
     input: MenuOptionGroupCreateInput,
     requestId: string | null,
   ) {
-    await this.getMenuItemEntity(menuItemId);
+    await this.getMenuItemEntity(actor.tenantId, menuItemId);
     if (input.isActive)
       throw this.optionInvalid(
         'Create the group inactive until its choices are configured',
       );
     try {
       const group = await this.dataSource.transaction(async (manager) => {
-        const created = manager
-          .getRepository(MenuOptionGroupEntity)
-          .create({ id: randomUUID(), menuItemId, ...input });
+        const created = manager.getRepository(MenuOptionGroupEntity).create({
+          id: randomUUID(),
+          tenantId: actor.tenantId,
+          menuItemId,
+          ...input,
+        });
         await manager.getRepository(MenuOptionGroupEntity).save(created);
         await this.audit(
           manager,
@@ -283,7 +300,7 @@ export class CatalogService {
     const updated = await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(MenuOptionGroupEntity);
       const group = await repository.findOne({
-        where: { id },
+        where: { tenantId: actor.tenantId, id },
         lock: { mode: 'pessimistic_write' },
       });
       if (!group) throw this.optionGroupNotFound();
@@ -303,7 +320,7 @@ export class CatalogService {
     const choices = await this.dataSource
       .getRepository(MenuOptionChoiceEntity)
       .find({
-        where: { groupId: id },
+        where: { tenantId: actor.tenantId, groupId: id },
         order: { sortOrder: 'ASC', name: 'ASC', id: 'ASC' },
       });
     return this.toGroup(updated, choices);
@@ -320,13 +337,16 @@ export class CatalogService {
         const group = await manager
           .getRepository(MenuOptionGroupEntity)
           .findOne({
-            where: { id: groupId },
+            where: { tenantId: actor.tenantId, id: groupId },
             lock: { mode: 'pessimistic_write' },
           });
         if (!group) throw this.optionGroupNotFound();
-        const created = manager
-          .getRepository(MenuOptionChoiceEntity)
-          .create({ id: randomUUID(), groupId, ...input });
+        const created = manager.getRepository(MenuOptionChoiceEntity).create({
+          id: randomUUID(),
+          tenantId: actor.tenantId,
+          groupId,
+          ...input,
+        });
         await manager.getRepository(MenuOptionChoiceEntity).save(created);
         await this.assertGroupValid(manager, group);
         await this.audit(
@@ -359,7 +379,7 @@ export class CatalogService {
     const choice = await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(MenuOptionChoiceEntity);
       const locked = await repository.findOne({
-        where: { id },
+        where: { tenantId: actor.tenantId, id },
         lock: { mode: 'pessimistic_write' },
       });
       if (!locked) throw this.optionChoiceNotFound();
@@ -367,7 +387,7 @@ export class CatalogService {
       await repository.save(locked);
       const group = await manager
         .getRepository(MenuOptionGroupEntity)
-        .findOneBy({ id: locked.groupId });
+        .findOneBy({ tenantId: actor.tenantId, id: locked.groupId });
       if (group) await this.assertGroupValid(manager, group);
       await this.audit(
         manager,
@@ -388,8 +408,8 @@ export class CatalogService {
     input: ImageUploadInput,
     requestId: string | null,
   ) {
-    await this.getMenuItemEntity(menuItemId);
-    const storageKey = `menu-images/${menuItemId}/${randomUUID()}.webp`;
+    await this.getMenuItemEntity(actor.tenantId, menuItemId);
+    const storageKey = `tenants/${actor.tenantId}/menu-images/${menuItemId}/${randomUUID()}.webp`;
     try {
       const uploadUrl = await this.storage.createUploadUrl({
         key: storageKey,
@@ -398,7 +418,7 @@ export class CatalogService {
       });
       await this.dataSource
         .getRepository(MenuItemEntity)
-        .findOneByOrFail({ id: menuItemId });
+        .findOneByOrFail({ tenantId: actor.tenantId, id: menuItemId });
       await this.dataSource.transaction(async (manager) => {
         await this.audit(
           manager,
@@ -429,13 +449,13 @@ export class CatalogService {
     input: ImageConfirmInput,
     requestId: string | null,
   ) {
-    const prefix = `menu-images/${menuItemId}/`;
+    const prefix = `tenants/${actor.tenantId}/menu-images/${menuItemId}/`;
     if (
       !input.storageKey.startsWith(prefix) ||
       !input.storageKey.endsWith('.webp')
     )
       throw this.invalidImage();
-    await this.getMenuItemEntity(menuItemId);
+    await this.getMenuItemEntity(actor.tenantId, menuItemId);
     try {
       await this.storage.verifyWebpObject(input.storageKey, MAX_IMAGE_BYTES);
     } catch (error) {
@@ -463,7 +483,7 @@ export class CatalogService {
     }
     const previousKey = await this.dataSource.transaction(async (manager) => {
       const locked = await manager.getRepository(MenuItemEntity).findOne({
-        where: { id: menuItemId },
+        where: { tenantId: actor.tenantId, id: menuItemId },
         lock: { mode: 'pessimistic_write' },
       });
       if (!locked) throw this.menuNotFound();
@@ -482,7 +502,7 @@ export class CatalogService {
     });
     if (previousKey && previousKey !== input.storageKey)
       void this.storage.deleteObject(previousKey).catch(() => undefined);
-    return this.getMenuItem(menuItemId);
+    return this.getMenuItem(actor.tenantId, menuItemId);
   }
 
   async removeImage(
@@ -492,7 +512,7 @@ export class CatalogService {
   ) {
     const previousKey = await this.dataSource.transaction(async (manager) => {
       const locked = await manager.getRepository(MenuItemEntity).findOne({
-        where: { id: menuItemId },
+        where: { tenantId: actor.tenantId, id: menuItemId },
         lock: { mode: 'pessimistic_write' },
       });
       if (!locked) throw this.menuNotFound();
@@ -515,9 +535,18 @@ export class CatalogService {
     return { removed: true };
   }
 
-  async getPublicCatalog() {
-    const config = await this.restaurantService.getConfigEntity();
-    const taxRate = await this.restaurantService.getCurrentTaxRate();
+  async getPublicCatalog(tableToken: string) {
+    const table = await this.dataSource
+      .getRepository(RestaurantTableEntity)
+      .findOne({ where: { qrToken: tableToken, isActive: true } });
+    if (!table)
+      throw new NotFoundException({
+        code: 'TABLE_NOT_FOUND',
+        message: 'Table not found',
+      });
+    const tenantId = table.tenantId;
+    const config = await this.restaurantService.getConfigEntity(tenantId);
+    const taxRate = await this.restaurantService.getCurrentTaxRate(tenantId);
     if (!taxRate)
       throw new ServiceUnavailableException({
         code: 'RESTAURANT_NOT_READY',
@@ -527,13 +556,14 @@ export class CatalogService {
     const categories = await this.dataSource
       .getRepository(CategoryEntity)
       .find({
-        where: { isActive: true },
+        where: { tenantId, isActive: true },
         order: { sortOrder: 'ASC', name: 'ASC', id: 'ASC' },
       });
     const items = categories.length
       ? await this.dataSource.getRepository(MenuItemEntity).find({
           where: {
             categoryId: In(categories.map((category) => category.id)),
+            tenantId,
             isActive: true,
           },
           order: { sortOrder: 'ASC', name: 'ASC', id: 'ASC' },
@@ -543,6 +573,7 @@ export class CatalogService {
       ? await this.dataSource.getRepository(MenuOptionGroupEntity).find({
           where: {
             menuItemId: In(items.map((item) => item.id)),
+            tenantId,
             isActive: true,
           },
           order: { sortOrder: 'ASC', name: 'ASC', id: 'ASC' },
@@ -552,6 +583,7 @@ export class CatalogService {
       ? await this.dataSource.getRepository(MenuOptionChoiceEntity).find({
           where: {
             groupId: In(groups.map((group) => group.id)),
+            tenantId,
             isActive: true,
           },
           order: { sortOrder: 'ASC', name: 'ASC', id: 'ASC' },
@@ -561,6 +593,7 @@ export class CatalogService {
     const choicesByGroup = this.groupBy(choices, (choice) => choice.groupId);
     const itemsByCategory = this.groupBy(items, (item) => item.categoryId);
     const availability = await this.inventoryService.getAvailabilityMap(
+      tenantId,
       items.map((item) => item.id),
     );
     return {
@@ -620,7 +653,7 @@ export class CatalogService {
       const resolvedGroups =
         groups ??
         (await this.dataSource.getRepository(MenuOptionGroupEntity).find({
-          where: { menuItemId: item.id },
+          where: { tenantId: item.tenantId, menuItemId: item.id },
           order: { sortOrder: 'ASC', name: 'ASC', id: 'ASC' },
         }));
       const resolvedChoicesByGroup =
@@ -628,7 +661,10 @@ export class CatalogService {
         (resolvedGroups.length
           ? this.groupBy(
               await this.dataSource.getRepository(MenuOptionChoiceEntity).find({
-                where: { groupId: In(resolvedGroups.map((group) => group.id)) },
+                where: {
+                  tenantId: item.tenantId,
+                  groupId: In(resolvedGroups.map((group) => group.id)),
+                },
                 order: { sortOrder: 'ASC', name: 'ASC', id: 'ASC' },
               }),
               (choice) => choice.groupId,
@@ -723,25 +759,25 @@ export class CatalogService {
     };
   }
 
-  private async getCategory(id: string) {
+  private async getCategory(tenantId: string, id: string) {
     const category = await this.dataSource
       .getRepository(CategoryEntity)
-      .findOneBy({ id });
+      .findOneBy({ tenantId, id });
     if (!category) throw this.categoryNotFound();
     return category;
   }
-  private async requireCategory(id: string) {
-    return this.getCategory(id);
+  private async requireCategory(tenantId: string, id: string) {
+    return this.getCategory(tenantId, id);
   }
-  private async getMenuItemEntity(id: string) {
+  private async getMenuItemEntity(tenantId: string, id: string) {
     const item = await this.dataSource
       .getRepository(MenuItemEntity)
-      .findOneBy({ id });
+      .findOneBy({ tenantId, id });
     if (!item) throw this.menuNotFound();
     return item;
   }
 
-  private async itemCounts(ids: string[]) {
+  private async itemCounts(tenantId: string, ids: string[]) {
     if (!ids.length) return new Map<string, number>();
     const rows = await this.dataSource
       .getRepository(MenuItemEntity)
@@ -749,6 +785,7 @@ export class CatalogService {
       .select('item.category_id', 'categoryId')
       .addSelect('COUNT(*)', 'count')
       .where('item.category_id IN (:...ids)', { ids })
+      .andWhere('item.tenant_id = :tenantId', { tenantId })
       .groupBy('item.category_id')
       .getRawMany<{ categoryId: string; count: string }>();
     return new Map(rows.map((row) => [row.categoryId, Number(row.count)]));
@@ -759,9 +796,13 @@ export class CatalogService {
     group: MenuOptionGroupEntity,
   ) {
     if (!group.isActive) return;
-    const count = await manager
-      .getRepository(MenuOptionChoiceEntity)
-      .count({ where: { groupId: group.id, isActive: true } });
+    const count = await manager.getRepository(MenuOptionChoiceEntity).count({
+      where: {
+        tenantId: group.tenantId,
+        groupId: group.id,
+        isActive: true,
+      },
+    });
     if (count < group.minSelections || count < group.maxSelections)
       throw this.optionInvalid(
         'Active option group does not have enough active choices',
@@ -787,6 +828,7 @@ export class CatalogService {
     metadata: Record<string, unknown>,
   ) {
     await this.authService.writeAudit(manager, {
+      tenantId: actor.tenantId,
       actorUserId: actor.id,
       action,
       targetType: 'master_data',

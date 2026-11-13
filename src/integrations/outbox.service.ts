@@ -22,7 +22,12 @@ export class OutboxService {
 
   async enqueueOrderEvent(
     manager: EntityManager,
-    input: { orderId: string; eventType: string; updatedAt: Date },
+    input: {
+      tenantId: string;
+      orderId: string;
+      eventType: string;
+      updatedAt: Date;
+    },
   ): Promise<void> {
     const payload = {
       eventId: randomUUID(),
@@ -34,7 +39,8 @@ export class OutboxService {
     await repository.save([
       repository.create({
         id: randomUUID(),
-        destinationChannel: '$staff:orders',
+        tenantId: input.tenantId,
+        destinationChannel: `$tenant:${input.tenantId}:staff:orders`,
         eventType: input.eventType,
         aggregateType: 'order',
         aggregateId: input.orderId,
@@ -48,7 +54,8 @@ export class OutboxService {
       }),
       repository.create({
         id: randomUUID(),
-        destinationChannel: `$order:${input.orderId}`,
+        tenantId: input.tenantId,
+        destinationChannel: `$tenant:${input.tenantId}:order:${input.orderId}`,
         eventType: input.eventType,
         aggregateType: 'order',
         aggregateId: input.orderId,
@@ -116,14 +123,15 @@ export class OutboxService {
         channel: row.destinationChannel,
         data: row.payload,
       });
-      await this.dataSource
-        .getRepository(IntegrationOutboxEntity)
-        .update(row.id, {
+      await this.dataSource.getRepository(IntegrationOutboxEntity).update(
+        { tenantId: row.tenantId, id: row.id },
+        {
           status: IntegrationOutboxStatus.DELIVERED,
           lockedUntil: null,
           deliveredAt: new Date(),
           lastErrorCode: null,
-        });
+        },
+      );
     } catch (error) {
       const terminal = row.attempts >= MAX_ATTEMPTS;
       const delay = Math.min(
@@ -134,16 +142,17 @@ export class OutboxService {
         error instanceof Error
           ? error.message.slice(0, 120)
           : 'OUTBOX_DELIVERY_FAILED';
-      await this.dataSource
-        .getRepository(IntegrationOutboxEntity)
-        .update(row.id, {
+      await this.dataSource.getRepository(IntegrationOutboxEntity).update(
+        { tenantId: row.tenantId, id: row.id },
+        {
           status: terminal
             ? IntegrationOutboxStatus.DEAD_LETTER
             : IntegrationOutboxStatus.PENDING,
           lockedUntil: null,
           nextAttemptAt: new Date(Date.now() + delay),
           lastErrorCode: errorCode,
-        });
+        },
+      );
       this.logger.warn(
         { eventId: row.id, attempts: row.attempts, errorCode },
         'Realtime outbox delivery failed',

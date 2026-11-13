@@ -56,8 +56,8 @@ export class RestaurantController {
     operationId: 'getRestaurantConfig',
     summary: 'Get restaurant configuration',
   })
-  getConfig() {
-    return this.restaurantService.getConfig();
+  getConfig(@CurrentUser() actor: AuthenticatedUser) {
+    return this.restaurantService.getConfig(actor.tenantId);
   }
 
   @Patch()
@@ -168,9 +168,11 @@ export class RestaurantController {
     summary: 'List tax rate history',
   })
   listTaxRates(
+    @CurrentUser() actor: AuthenticatedUser,
     @Query({ schema: paginationSchema }) pagination: PaginationInput,
   ) {
     return this.restaurantService.listTaxRates(
+      actor.tenantId,
       pagination.page,
       pagination.limit,
     );

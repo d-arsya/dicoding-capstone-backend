@@ -10,16 +10,19 @@ import { UserEntity } from '../src/auth/entities/user.entity.js';
 const passwordHash =
   '$2b$12$dKvAgsCjjOzSZz2.TIP/SuwtxoWWgjKpBYLlTKXNYO1qP2Ta6EHhy';
 const pinHash = '$2b$12$iPvNein9RemeHoc4Bf2n3uCln2WpdV3o/bF28Nu4A0ajWYDpb2Sau';
+const tenantId = '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db001';
 
 function createHarness() {
   const user: UserEntity = {
     id: '2a7f9e0d-3e64-4b7e-8cb2-1c21a00d1001',
+    tenantId,
     email: 'owner@banyubening.com',
     displayName: 'Owner',
     role: UserRole.OWNER,
     status: UserStatus.ACTIVE,
     passwordHash,
     pinHash,
+    mustChangePassword: false,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -103,6 +106,7 @@ describe('AuthService', () => {
   it('creates a session and verifies the access token', async () => {
     const { service, sessions } = createHarness();
     const result = await service.login(
+      tenantId,
       { email: 'owner@banyubening.com', password: 'password' },
       'request-1',
     );
@@ -120,14 +124,15 @@ describe('AuthService', () => {
   it('rotates refresh tokens and revokes a reused token', async () => {
     const { service, sessions } = createHarness();
     const initial = await service.login(
+      tenantId,
       { email: 'owner@banyubening.com', password: 'password' },
       null,
     );
-    const rotated = await service.refresh(initial.refreshToken, null);
+    const rotated = await service.refresh(tenantId, initial.refreshToken, null);
 
     expect(rotated.refreshToken).not.toBe(initial.refreshToken);
     await expect(
-      service.refresh(initial.refreshToken, null),
+      service.refresh(tenantId, initial.refreshToken, null),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'REFRESH_TOKEN_REUSED' }),
     });
@@ -139,10 +144,12 @@ describe('AuthService', () => {
   it('replaces the previous active session on login', async () => {
     const { service, sessions } = createHarness();
     const first = await service.login(
+      tenantId,
       { email: 'owner@banyubening.com', password: 'password' },
       null,
     );
     await service.login(
+      tenantId,
       { email: 'owner@banyubening.com', password: 'password' },
       null,
     );

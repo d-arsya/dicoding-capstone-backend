@@ -4,7 +4,7 @@ Dokumen ini menjelaskan vertical slice pemesanan pelanggan yang tersedia pada mi
 
 ## Alur
 
-1. Pelanggan membuka URL public customer pada apex seperti `apps.com` dari token QR meja. Backend memetakan token tersebut ke meja dan tenant, lalu mengembalikan catalog tenant yang sama; client tidak memilih `tenant_id` dan tidak memerlukan tenant subdomain.
+1. Pelanggan membuka URL public customer `www.tumbass.my.id` dari token QR meja. Backend memetakan token tersebut ke meja dan tenant, lalu mengembalikan catalog tenant yang sama; client tidak memilih `tenant_id` dan tidak memerlukan tenant subdomain.
 2. Pelanggan mengirim `POST /public/tables/:tableToken/orders` dengan `Idempotency-Key` UUID v4.
 3. Backend mengunci meja serta master menu/opsi dalam tenant yang sama, memvalidasi availability dan kebutuhan BOM jika menu inventory-tracked, menghitung subtotal dan pajak basis points dengan `BigInt`, lalu menyimpan snapshot tenant dan nilai historis.
 4. Cash dimulai sebagai `pending_payment`; QRIS dimulai sebagai `pending_proof` dan hanya tersedia jika QRIS static telah dikonfigurasi.

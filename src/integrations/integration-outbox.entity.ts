@@ -5,6 +5,7 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { TenantOwnedEntity } from '../tenancy/tenant-owned.entity.js';
 
 export enum IntegrationOutboxStatus {
   PENDING = 'pending',
@@ -14,7 +15,7 @@ export enum IntegrationOutboxStatus {
 }
 
 @Entity({ name: 'integration_outbox' })
-export class IntegrationOutboxEntity {
+export class IntegrationOutboxEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

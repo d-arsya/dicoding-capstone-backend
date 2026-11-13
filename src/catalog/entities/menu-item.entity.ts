@@ -6,9 +6,10 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { safeIntegerTransformer } from '../../common/safe-integer.transformer.js';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 @Entity({ name: 'menu_items' })
-export class MenuItemEntity {
+export class MenuItemEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

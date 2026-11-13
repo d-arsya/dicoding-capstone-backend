@@ -1,5 +1,7 @@
 # Backend Code & Architecture Standard
 
+> Catatan tenancy v0.6.0: implementasi aktif memakai satu `hostname` pada tabel `tenants` dan ingress HMAC untuk `www/admin/{tenant}.tumbass.my.id`. Bagian lama yang menyebut `tenant_domains`, `apps.com`, atau forwarded host tanpa tanda tangan adalah rancangan historis dan dikalahkan oleh [`backend-saas-tenancy.md`](backend-saas-tenancy.md).
+
 Status: draft teknis yang siap menjadi baseline implementasi backend  
 Repository: `backend/`  
 Bahasa dokumen: Bahasa Indonesia; nama kode, field, enum, dan endpoint memakai Bahasa Inggris.

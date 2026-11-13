@@ -1,9 +1,14 @@
 import { Column, Entity, PrimaryColumn, Unique } from 'typeorm';
 import { safeIntegerTransformer } from '../../common/safe-integer.transformer.js';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 @Entity({ name: 'menu_recipe_components' })
-@Unique('UQ_menu_recipe_components_ingredient', ['menuItemId', 'ingredientId'])
-export class MenuRecipeComponentEntity {
+@Unique('UQ_menu_recipe_components_ingredient', [
+  'tenantId',
+  'menuItemId',
+  'ingredientId',
+])
+export class MenuRecipeComponentEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

@@ -5,6 +5,7 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 export enum PurchaseStatus {
   DRAFT = 'draft',
@@ -13,7 +14,7 @@ export enum PurchaseStatus {
 }
 
 @Entity({ name: 'purchases' })
-export class PurchaseEntity {
+export class PurchaseEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

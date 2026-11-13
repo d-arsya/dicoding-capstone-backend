@@ -5,10 +5,13 @@ import {
   Index,
   PrimaryColumn,
 } from 'typeorm';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 @Entity({ name: 'tax_rates' })
-@Index('uq_tax_rates_effective_from', ['effectiveFrom'], { unique: true })
-export class TaxRateEntity {
+@Index('uq_tax_rates_effective_from', ['tenantId', 'effectiveFrom'], {
+  unique: true,
+})
+export class TaxRateEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

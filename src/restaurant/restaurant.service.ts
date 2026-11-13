@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   PayloadTooLargeException,
@@ -11,7 +12,10 @@ import { DataSource } from 'typeorm';
 import { AuthService } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { PaginatedResult } from '../common/api-response.js';
-import { RestaurantConfigEntity } from './entities/restaurant-config.entity.js';
+import {
+  RestaurantConfigEntity,
+  TenantStatus,
+} from './entities/restaurant-config.entity.js';
 import { TaxRateEntity } from './entities/tax-rate.entity.js';
 import { S3StorageClient } from '../integrations/s3/s3-storage.client.js';
 import type {
@@ -22,8 +26,6 @@ import type {
 } from './restaurant.schemas.js';
 import { QrisService } from './qris.service.js';
 
-const CONFIG_ID = '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db001';
-
 @Injectable()
 export class RestaurantService {
   constructor(
@@ -33,9 +35,9 @@ export class RestaurantService {
     private readonly qrisService: QrisService,
   ) {}
 
-  async getConfig() {
-    const config = await this.getConfigEntity();
-    return this.toConfig(config, await this.getCurrentTaxRate());
+  async getConfig(tenantId: string) {
+    const config = await this.getConfigEntity(tenantId);
+    return this.toConfig(config, await this.getCurrentTaxRate(tenantId));
   }
 
   async updateConfig(
@@ -46,13 +48,14 @@ export class RestaurantService {
     const updated = await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(RestaurantConfigEntity);
       const config = await repository.findOne({
-        where: { id: CONFIG_ID },
+        where: { id: actor.tenantId },
         lock: { mode: 'pessimistic_write' },
       });
       if (!config) throw this.notReady();
       Object.assign(config, input);
       await repository.save(config);
       await this.authService.writeAudit(manager, {
+        tenantId: actor.tenantId,
         actorUserId: actor.id,
         action: 'restaurant_config.updated',
         targetType: 'restaurant_config',
@@ -62,7 +65,7 @@ export class RestaurantService {
       });
       return config;
     });
-    return this.toConfig(updated, await this.getCurrentTaxRate());
+    return this.toConfig(updated, await this.getCurrentTaxRate(actor.tenantId));
   }
 
   async createQrisImageUpload(
@@ -70,12 +73,12 @@ export class RestaurantService {
     input: QrisImageUploadInput,
     requestId: string | null,
   ) {
-    await this.getConfigEntity();
+    await this.getConfigEntity(actor.tenantId);
     const extension =
       input.contentType === 'image/jpeg'
         ? 'jpg'
         : input.contentType.slice('image/'.length);
-    const storageKey = `restaurant/qris/${randomUUID()}.${extension}`;
+    const storageKey = `tenants/${actor.tenantId}/restaurant/qris/${randomUUID()}.${extension}`;
     try {
       const uploadUrl = await this.storage.createUploadUrl({
         key: storageKey,
@@ -84,10 +87,11 @@ export class RestaurantService {
       });
       await this.dataSource.transaction(async (manager) => {
         await this.authService.writeAudit(manager, {
+          tenantId: actor.tenantId,
           actorUserId: actor.id,
           action: 'restaurant_config.qris_upload_issued',
           targetType: 'restaurant_config',
-          targetId: CONFIG_ID,
+          targetId: actor.tenantId,
           requestId,
           metadata: {
             contentType: input.contentType,
@@ -116,7 +120,10 @@ export class RestaurantService {
     requestId: string | null,
   ) {
     if (
-      !/^restaurant\/qris\/[a-f0-9-]+\.(png|jpg|webp)$/i.test(input.storageKey)
+      !new RegExp(
+        `^tenants/${actor.tenantId}/restaurant/qris/[a-f0-9-]+\\.(png|jpg|webp)$`,
+        'i',
+      ).test(input.storageKey)
     ) {
       throw this.qrisImageInvalid();
     }
@@ -147,7 +154,7 @@ export class RestaurantService {
     const previousKey = await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(RestaurantConfigEntity);
       const config = await repository.findOne({
-        where: { id: CONFIG_ID },
+        where: { id: actor.tenantId },
         lock: { mode: 'pessimistic_write' },
       });
       if (!config) throw this.notReady();
@@ -156,10 +163,11 @@ export class RestaurantService {
       config.qrisPayload = payload;
       await repository.save(config);
       await this.authService.writeAudit(manager, {
+        tenantId: actor.tenantId,
         actorUserId: actor.id,
         action: 'restaurant_config.qris_confirmed',
         targetType: 'restaurant_config',
-        targetId: CONFIG_ID,
+        targetId: actor.tenantId,
         requestId,
         metadata: {},
       });
@@ -168,14 +176,14 @@ export class RestaurantService {
     if (previousKey && previousKey !== input.storageKey) {
       void this.storage.deleteObject(previousKey).catch(() => undefined);
     }
-    return this.getConfig();
+    return this.getConfig(actor.tenantId);
   }
 
   async removeQrisImage(actor: AuthenticatedUser, requestId: string | null) {
     const previousKey = await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(RestaurantConfigEntity);
       const config = await repository.findOne({
-        where: { id: CONFIG_ID },
+        where: { id: actor.tenantId },
         lock: { mode: 'pessimistic_write' },
       });
       if (!config) throw this.notReady();
@@ -184,10 +192,11 @@ export class RestaurantService {
       config.qrisPayload = null;
       await repository.save(config);
       await this.authService.writeAudit(manager, {
+        tenantId: actor.tenantId,
         actorUserId: actor.id,
         action: 'restaurant_config.qris_removed',
         targetType: 'restaurant_config',
-        targetId: CONFIG_ID,
+        targetId: actor.tenantId,
         requestId,
         metadata: {},
       });
@@ -217,9 +226,10 @@ export class RestaurantService {
     }
   }
 
-  async listTaxRates(page: number, limit: number) {
+  async listTaxRates(tenantId: string, page: number, limit: number) {
     const repository = this.dataSource.getRepository(TaxRateEntity);
     const [rates, total] = await repository.findAndCount({
+      where: { tenantId },
       order: { effectiveFrom: 'DESC', id: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
@@ -250,6 +260,7 @@ export class RestaurantService {
       const rate = await this.dataSource.transaction(async (manager) => {
         const created = manager.getRepository(TaxRateEntity).create({
           id: randomUUID(),
+          tenantId: actor.tenantId,
           rateBps: input.rateBps,
           effectiveFrom,
           cancelledAt: null,
@@ -258,6 +269,7 @@ export class RestaurantService {
         });
         await manager.getRepository(TaxRateEntity).save(created);
         await this.authService.writeAudit(manager, {
+          tenantId: actor.tenantId,
           actorUserId: actor.id,
           action: 'tax_rate.created',
           targetType: 'tax_rate',
@@ -290,7 +302,7 @@ export class RestaurantService {
     const result = await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(TaxRateEntity);
       const rate = await repository.findOne({
-        where: { id },
+        where: { tenantId: actor.tenantId, id },
         lock: { mode: 'pessimistic_write' },
       });
       if (!rate) {
@@ -310,6 +322,7 @@ export class RestaurantService {
       rate.cancelledBy = actor.id;
       await repository.save(rate);
       await this.authService.writeAudit(manager, {
+        tenantId: actor.tenantId,
         actorUserId: actor.id,
         action: 'tax_rate.cancelled',
         targetType: 'tax_rate',
@@ -322,22 +335,32 @@ export class RestaurantService {
     return this.toTaxRate(result);
   }
 
-  async getCurrentTaxRate(at = new Date()): Promise<TaxRateEntity | null> {
+  async getCurrentTaxRate(
+    tenantId: string,
+    at = new Date(),
+  ): Promise<TaxRateEntity | null> {
     return this.dataSource
       .getRepository(TaxRateEntity)
       .createQueryBuilder('rate')
-      .where('rate.effective_from <= :at', { at })
+      .where('rate.tenant_id = :tenantId', { tenantId })
+      .andWhere('rate.effective_from <= :at', { at })
       .andWhere('rate.cancelled_at IS NULL')
       .orderBy('rate.effective_from', 'DESC')
       .addOrderBy('rate.id', 'DESC')
       .getOne();
   }
 
-  async getConfigEntity(): Promise<RestaurantConfigEntity> {
+  async getConfigEntity(tenantId: string): Promise<RestaurantConfigEntity> {
     const config = await this.dataSource
       .getRepository(RestaurantConfigEntity)
-      .findOneBy({ id: CONFIG_ID });
+      .findOneBy({ id: tenantId });
     if (!config) throw this.notReady();
+    if (config.status !== TenantStatus.ACTIVE) {
+      throw new ForbiddenException({
+        code: 'TENANT_INACTIVE',
+        message: 'Tenant tidak aktif',
+      });
+    }
     return config;
   }
 

@@ -23,6 +23,16 @@ export const resetPasswordSchema = z.object({
   password: z.string().min(8).max(128),
 });
 
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(8).max(128),
+    newPassword: z.string().min(8).max(128),
+  })
+  .refine((value) => value.currentPassword !== value.newPassword, {
+    path: ['newPassword'],
+    message: 'New password must be different',
+  });
+
 export const resetPinSchema = z.object({
   pin: z.string().regex(/^\d{4}$/, 'PIN must contain exactly 4 digits'),
 });
@@ -40,5 +50,6 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export type StaffCreateInput = z.infer<typeof staffCreateSchema>;
 export type StaffUpdateInput = z.infer<typeof staffUpdateSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type ResetPinInput = z.infer<typeof resetPinSchema>;
 export type PaginationInput = z.infer<typeof paginationSchema>;

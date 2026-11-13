@@ -41,12 +41,15 @@ describe('public master data controllers (HTTP)', () => {
 
   it('returns public catalog with no-store cache control', async () => {
     const response = await request(application.getHttpServer()).get(
-      '/public/catalog',
+      '/public/tables/token-token-token-token/catalog',
     );
     expect(response.status).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.body.success).toBe(true);
     expect(response.body.data.categories).toEqual([]);
+    expect(catalogService.getPublicCatalog).toHaveBeenCalledWith(
+      'token-token-token-token',
+    );
   });
 
   it('resolves a public table token without authentication', async () => {

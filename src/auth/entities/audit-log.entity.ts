@@ -1,7 +1,8 @@
 import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 @Entity({ name: 'audit_logs' })
-export class AuditLogEntity {
+export class AuditLogEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

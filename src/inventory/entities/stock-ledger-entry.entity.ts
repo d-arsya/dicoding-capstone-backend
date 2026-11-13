@@ -1,8 +1,9 @@
 import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm';
 import { safeIntegerTransformer } from '../../common/safe-integer.transformer.js';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 @Entity({ name: 'stock_ledger_entries' })
-export class StockLedgerEntryEntity {
+export class StockLedgerEntryEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

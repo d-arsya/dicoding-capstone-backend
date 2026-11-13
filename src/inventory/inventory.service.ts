@@ -61,12 +61,13 @@ export class InventoryService {
     private readonly restaurantService: RestaurantService,
   ) {}
 
-  async listIngredients(input: IngredientListInput) {
-    const config = await this.restaurantService.getConfigEntity();
+  async listIngredients(tenantId: string, input: IngredientListInput) {
+    const config = await this.restaurantService.getConfigEntity(tenantId);
     const today = formatLocalDate(new Date(), config.timezone);
     const query = this.dataSource
       .getRepository(IngredientEntity)
-      .createQueryBuilder('ingredient');
+      .createQueryBuilder('ingredient')
+      .where('ingredient.tenant_id = :tenantId', { tenantId });
     if (input.search)
       query.andWhere('ingredient.name ILIKE :search', {
         search: `%${input.search}%`,
@@ -87,6 +88,7 @@ export class InventoryService {
           .take(input.limit)
           .getManyAndCount();
     const summaries = await this.stockSummaries(
+      tenantId,
       ingredients.map((ingredient) => ingredient.id),
       today,
     );
@@ -109,13 +111,14 @@ export class InventoryService {
     });
   }
 
-  async getIngredient(id: string) {
+  async getIngredient(tenantId: string, id: string) {
     const ingredient = await this.dataSource
       .getRepository(IngredientEntity)
-      .findOneBy({ id });
+      .findOneBy({ tenantId, id });
     if (!ingredient) throw this.ingredientNotFound();
-    const config = await this.restaurantService.getConfigEntity();
+    const config = await this.restaurantService.getConfigEntity(tenantId);
     const summaries = await this.stockSummaries(
+      tenantId,
       [id],
       formatLocalDate(new Date(), config.timezone),
     );
@@ -134,6 +137,7 @@ export class InventoryService {
       const ingredient = await this.dataSource.transaction(async (manager) => {
         const created = manager.getRepository(IngredientEntity).create({
           id: randomUUID(),
+          tenantId: actor.tenantId,
           name: input.name,
           baseUnit: input.baseUnit as IngredientBaseUnit,
           requiresExpiry: input.requiresExpiry,
@@ -151,7 +155,7 @@ export class InventoryService {
         );
         return created;
       });
-      return this.getIngredient(ingredient.id);
+      return this.getIngredient(actor.tenantId, ingredient.id);
     } catch (error) {
       this.throwUnique(
         error,
@@ -172,17 +176,17 @@ export class InventoryService {
       await this.dataSource.transaction(async (manager) => {
         const repository = manager.getRepository(IngredientEntity);
         const ingredient = await repository.findOne({
-          where: { id },
+          where: { tenantId: actor.tenantId, id },
           lock: { mode: 'pessimistic_write' },
         });
         if (!ingredient) throw this.ingredientNotFound();
         if (input.isActive === false) {
           const baseCount = await manager
             .getRepository(MenuRecipeComponentEntity)
-            .count({ where: { ingredientId: id } });
+            .count({ where: { tenantId: actor.tenantId, ingredientId: id } });
           const adjustmentCount = await manager
             .getRepository(MenuRecipeOptionAdjustmentEntity)
-            .count({ where: { ingredientId: id } });
+            .count({ where: { tenantId: actor.tenantId, ingredientId: id } });
           if (baseCount + adjustmentCount > 0) throw this.ingredientInUse();
         }
         if (input.requiresExpiry === true && !ingredient.requiresExpiry) {
@@ -190,6 +194,9 @@ export class InventoryService {
             .getRepository(StockBatchEntity)
             .createQueryBuilder('batch')
             .where('batch.ingredient_id = :id', { id })
+            .andWhere('batch.tenant_id = :tenantId', {
+              tenantId: actor.tenantId,
+            })
             .andWhere('batch.remaining_quantity > 0')
             .andWhere('batch.expires_on IS NULL')
             .getCount();
@@ -201,7 +208,7 @@ export class InventoryService {
           fields: Object.keys(input),
         });
       });
-      return this.getIngredient(id);
+      return this.getIngredient(actor.tenantId, id);
     } catch (error) {
       this.throwUnique(
         error,
@@ -212,10 +219,11 @@ export class InventoryService {
     }
   }
 
-  async listPurchases(input: PurchaseListInput) {
+  async listPurchases(tenantId: string, input: PurchaseListInput) {
     const query = this.dataSource
       .getRepository(PurchaseEntity)
-      .createQueryBuilder('purchase');
+      .createQueryBuilder('purchase')
+      .where('purchase.tenant_id = :tenantId', { tenantId });
     if (input.status)
       query.andWhere('purchase.status = :status', { status: input.status });
     if (input.purchasedFrom)
@@ -233,19 +241,22 @@ export class InventoryService {
       .skip((input.page - 1) * input.limit)
       .take(input.limit)
       .getManyAndCount();
-    return new PaginatedResult(await this.withPurchaseItems(purchases), {
-      page: input.page,
-      limit: input.limit,
-      total,
-    });
+    return new PaginatedResult(
+      await this.withPurchaseItems(tenantId, purchases),
+      {
+        page: input.page,
+        limit: input.limit,
+        total,
+      },
+    );
   }
 
-  async getPurchase(id: string) {
+  async getPurchase(tenantId: string, id: string) {
     const purchase = await this.dataSource
       .getRepository(PurchaseEntity)
-      .findOneBy({ id });
+      .findOneBy({ tenantId, id });
     if (!purchase) throw this.purchaseNotFound();
-    return this.toPurchase(purchase, await this.purchaseItems(id));
+    return this.toPurchase(purchase, await this.purchaseItems(tenantId, id));
   }
 
   async createPurchase(
@@ -253,11 +264,12 @@ export class InventoryService {
     input: PurchaseCreateInput,
     requestId: string | null,
   ) {
-    await this.validatePurchaseDates(input.purchasedOn);
+    await this.validatePurchaseDates(actor.tenantId, input.purchasedOn);
     const purchase = await this.dataSource.transaction(async (manager) => {
-      await this.validatePurchaseItems(manager, input.items);
+      await this.validatePurchaseItems(manager, actor.tenantId, input.items);
       const created = manager.getRepository(PurchaseEntity).create({
         id: randomUUID(),
+        tenantId: actor.tenantId,
         status: PurchaseStatus.DRAFT,
         purchasedOn: input.purchasedOn,
         supplierName: input.supplierName ?? null,
@@ -273,7 +285,12 @@ export class InventoryService {
         receiveRequestHash: null,
       });
       await manager.getRepository(PurchaseEntity).save(created);
-      await this.savePurchaseItems(manager, created.id, input.items);
+      await this.savePurchaseItems(
+        manager,
+        actor.tenantId,
+        created.id,
+        input.items,
+      );
       await this.audit(
         manager,
         actor,
@@ -284,7 +301,7 @@ export class InventoryService {
       );
       return created;
     });
-    return this.getPurchase(purchase.id);
+    return this.getPurchase(actor.tenantId, purchase.id);
   }
 
   async updatePurchase(
@@ -296,15 +313,16 @@ export class InventoryService {
     const purchase = await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(PurchaseEntity);
       const locked = await repository.findOne({
-        where: { id },
+        where: { tenantId: actor.tenantId, id },
         lock: { mode: 'pessimistic_write' },
       });
       if (!locked) throw this.purchaseNotFound();
       if (locked.status !== PurchaseStatus.DRAFT)
         throw this.purchaseNotEditable();
       if (input.purchasedOn)
-        await this.validatePurchaseDates(input.purchasedOn);
-      if (input.items) await this.validatePurchaseItems(manager, input.items);
+        await this.validatePurchaseDates(actor.tenantId, input.purchasedOn);
+      if (input.items)
+        await this.validatePurchaseItems(manager, actor.tenantId, input.items);
       Object.assign(locked, {
         purchasedOn: input.purchasedOn ?? locked.purchasedOn,
         supplierName:
@@ -321,15 +339,15 @@ export class InventoryService {
       if (input.items) {
         await manager
           .getRepository(PurchaseItemEntity)
-          .delete({ purchaseId: id });
-        await this.savePurchaseItems(manager, id, input.items);
+          .delete({ tenantId: actor.tenantId, purchaseId: id });
+        await this.savePurchaseItems(manager, actor.tenantId, id, input.items);
       }
       await this.audit(manager, actor, 'purchase.updated', id, requestId, {
         fields: Object.keys(input),
       });
       return locked;
     });
-    return this.getPurchase(purchase.id);
+    return this.getPurchase(actor.tenantId, purchase.id);
   }
 
   async receivePurchase(
@@ -344,9 +362,10 @@ export class InventoryService {
       .update(JSON.stringify(input))
       .digest('hex');
     return this.dataSource.transaction(async (manager) => {
-      const purchase = await manager
-        .getRepository(PurchaseEntity)
-        .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      const purchase = await manager.getRepository(PurchaseEntity).findOne({
+        where: { tenantId: actor.tenantId, id },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (!purchase) throw this.purchaseNotFound();
       if (purchase.status === PurchaseStatus.RECEIVED) {
         if (
@@ -356,7 +375,7 @@ export class InventoryService {
           return {
             data: this.toPurchase(
               purchase,
-              await this.purchaseItems(id, manager),
+              await this.purchaseItems(actor.tenantId, id, manager),
             ),
             replay: true,
           };
@@ -370,13 +389,23 @@ export class InventoryService {
       )
         throw this.idempotencyKeyReused();
       const receivedAt = new Date(input.receivedAt);
-      await this.validateReceiveDate(purchase.purchasedOn, receivedAt);
-      const items = await this.purchaseItems(id, manager);
+      await this.validateReceiveDate(
+        actor.tenantId,
+        purchase.purchasedOn,
+        receivedAt,
+      );
+      const items = await this.purchaseItems(actor.tenantId, id, manager);
       if (!items.length) throw this.purchaseInvalid();
-      await this.validateReceiveItems(manager, items, receivedAt);
+      await this.validateReceiveItems(
+        manager,
+        actor.tenantId,
+        items,
+        receivedAt,
+      );
       for (const item of items) {
         const batch = manager.getRepository(StockBatchEntity).create({
           id: randomUUID(),
+          tenantId: actor.tenantId,
           ingredientId: item.ingredientId,
           purchaseItemId: item.id,
           originalQuantity: item.quantity,
@@ -389,6 +418,7 @@ export class InventoryService {
         await manager.getRepository(StockBatchEntity).save(batch);
         await manager.getRepository(StockLedgerEntryEntity).save({
           id: randomUUID(),
+          tenantId: actor.tenantId,
           ingredientId: item.ingredientId,
           batchId: batch.id,
           movementType: RECEIVE_MOVEMENT,
@@ -423,7 +453,7 @@ export class InventoryService {
     const purchase = await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(PurchaseEntity);
       const locked = await repository.findOne({
-        where: { id },
+        where: { tenantId: actor.tenantId, id },
         lock: { mode: 'pessimistic_write' },
       });
       if (!locked) throw this.purchaseNotFound();
@@ -437,15 +467,16 @@ export class InventoryService {
       await this.audit(manager, actor, 'purchase.cancelled', id, requestId, {});
       return locked;
     });
-    return this.getPurchase(purchase.id);
+    return this.getPurchase(actor.tenantId, purchase.id);
   }
 
-  async listBatches(input: StockBatchListInput) {
-    const config = await this.restaurantService.getConfigEntity();
+  async listBatches(tenantId: string, input: StockBatchListInput) {
+    const config = await this.restaurantService.getConfigEntity(tenantId);
     const today = formatLocalDate(new Date(), config.timezone);
     const query = this.dataSource
       .getRepository(StockBatchEntity)
-      .createQueryBuilder('batch');
+      .createQueryBuilder('batch')
+      .where('batch.tenant_id = :tenantId', { tenantId });
     if (input.ingredientId)
       query.andWhere('batch.ingredient_id = :ingredientId', {
         ingredientId: input.ingredientId,
@@ -482,10 +513,11 @@ export class InventoryService {
     );
   }
 
-  async listLedger(input: StockLedgerListInput) {
+  async listLedger(tenantId: string, input: StockLedgerListInput) {
     const query = this.dataSource
       .getRepository(StockLedgerEntryEntity)
-      .createQueryBuilder('entry');
+      .createQueryBuilder('entry')
+      .where('entry.tenant_id = :tenantId', { tenantId });
     if (input.ingredientId)
       query.andWhere('entry.ingredient_id = :ingredientId', {
         ingredientId: input.ingredientId,
@@ -514,9 +546,9 @@ export class InventoryService {
     );
   }
 
-  async getRecipe(menuItemId: string) {
-    await this.requireMenu(menuItemId);
-    return this.recipeResponse(this.dataSource.manager, menuItemId);
+  async getRecipe(tenantId: string, menuItemId: string) {
+    await this.requireMenu(tenantId, menuItemId);
+    return this.recipeResponse(this.dataSource.manager, tenantId, menuItemId);
   }
 
   async updateRecipe(
@@ -526,18 +558,24 @@ export class InventoryService {
     requestId: string | null,
   ) {
     const result = await this.dataSource.transaction(async (manager) => {
-      await this.requireMenu(menuItemId, manager);
+      await this.requireMenu(actor.tenantId, menuItemId, manager);
       const recipeRepository = manager.getRepository(MenuRecipeEntity);
       const existing = await recipeRepository.findOne({
-        where: { menuItemId },
+        where: { tenantId: actor.tenantId, menuItemId },
         lock: { mode: 'pessimistic_write' },
       });
       const currentRevision = existing?.revision ?? 0;
       if (currentRevision !== input.expectedRevision)
         throw this.recipeRevisionConflict();
-      await this.validateRecipeInput(manager, menuItemId, input);
+      await this.validateRecipeInput(
+        manager,
+        actor.tenantId,
+        menuItemId,
+        input,
+      );
       const choices = await manager.getRepository(MenuOptionChoiceEntity).find({
         where: {
+          tenantId: actor.tenantId,
           id: In(
             input.optionAdjustments.map(
               (adjustment) => adjustment.optionChoiceId,
@@ -548,6 +586,7 @@ export class InventoryService {
       const menuGroups = choices.length
         ? await manager.getRepository(MenuOptionGroupEntity).find({
             where: {
+              tenantId: actor.tenantId,
               id: In([...new Set(choices.map((choice) => choice.groupId))]),
             },
           })
@@ -561,10 +600,13 @@ export class InventoryService {
         );
       const allGroups = await manager
         .getRepository(MenuOptionGroupEntity)
-        .find({ where: { menuItemId } });
+        .find({ where: { tenantId: actor.tenantId, menuItemId } });
       const allChoices = allGroups.length
         ? await manager.getRepository(MenuOptionChoiceEntity).find({
-            where: { groupId: In(allGroups.map((group) => group.id)) },
+            where: {
+              tenantId: actor.tenantId,
+              groupId: In(allGroups.map((group) => group.id)),
+            },
           })
         : [];
       const allChoiceIds = allChoices.map((choice) => choice.id);
@@ -572,12 +614,13 @@ export class InventoryService {
         if (existing) {
           await manager
             .getRepository(MenuRecipeComponentEntity)
-            .delete({ menuItemId });
+            .delete({ tenantId: actor.tenantId, menuItemId });
           if (allChoiceIds.length)
             await manager
               .getRepository(MenuRecipeOptionAdjustmentEntity)
               .delete({
                 optionChoiceId: In(allChoiceIds),
+                tenantId: actor.tenantId,
               });
           await recipeRepository.remove(existing);
         }
@@ -589,11 +632,12 @@ export class InventoryService {
           requestId,
           {},
         );
-        return this.recipeResponse(manager, menuItemId);
+        return this.recipeResponse(manager, actor.tenantId, menuItemId);
       }
       const recipe =
         existing ??
         recipeRepository.create({
+          tenantId: actor.tenantId,
           menuItemId,
           revision: 1,
           updatedBy: actor.id,
@@ -603,14 +647,16 @@ export class InventoryService {
       await recipeRepository.save(recipe);
       await manager
         .getRepository(MenuRecipeComponentEntity)
-        .delete({ menuItemId });
+        .delete({ tenantId: actor.tenantId, menuItemId });
       if (allChoiceIds.length)
-        await manager
-          .getRepository(MenuRecipeOptionAdjustmentEntity)
-          .delete({ optionChoiceId: In(allChoiceIds) });
+        await manager.getRepository(MenuRecipeOptionAdjustmentEntity).delete({
+          tenantId: actor.tenantId,
+          optionChoiceId: In(allChoiceIds),
+        });
       await manager.getRepository(MenuRecipeComponentEntity).save(
         input.components.map((component) => ({
           id: randomUUID(),
+          tenantId: actor.tenantId,
           menuItemId,
           ingredientId: component.ingredientId,
           quantity: component.quantity,
@@ -619,6 +665,7 @@ export class InventoryService {
       const adjustments = input.optionAdjustments.flatMap((adjustment) =>
         adjustment.components.map((component) => ({
           id: randomUUID(),
+          tenantId: actor.tenantId,
           optionChoiceId: adjustment.optionChoiceId,
           ingredientId: component.ingredientId,
           quantityDelta: component.quantityDelta,
@@ -640,28 +687,29 @@ export class InventoryService {
           adjustmentCount: adjustments.length,
         },
       );
-      return this.recipeResponse(manager, menuItemId);
+      return this.recipeResponse(manager, actor.tenantId, menuItemId);
     });
     return result;
   }
 
   async resolveMenuRequirements(
     manager: EntityManager,
+    tenantId: string,
     menuItemId: string,
     optionChoiceIds: string[],
     quantity: number,
   ): Promise<MenuRequirementResult> {
     const recipe = await manager
       .getRepository(MenuRecipeEntity)
-      .findOne({ where: { menuItemId } });
+      .findOne({ where: { tenantId, menuItemId } });
     if (!recipe) return { tracked: false, revision: null, requirements: [] };
     const components = await manager
       .getRepository(MenuRecipeComponentEntity)
-      .find({ where: { menuItemId } });
+      .find({ where: { tenantId, menuItemId } });
     const adjustments = optionChoiceIds.length
       ? await manager
           .getRepository(MenuRecipeOptionAdjustmentEntity)
-          .find({ where: { optionChoiceId: In(optionChoiceIds) } })
+          .find({ where: { tenantId, optionChoiceId: In(optionChoiceIds) } })
       : [];
     const ingredientIds = [
       ...new Set([
@@ -671,7 +719,7 @@ export class InventoryService {
     ];
     const ingredients = await manager
       .getRepository(IngredientEntity)
-      .find({ where: { id: In(ingredientIds) } });
+      .find({ where: { tenantId, id: In(ingredientIds) } });
     const ingredientMap = new Map(
       ingredients.map((ingredient) => [ingredient.id, ingredient]),
     );
@@ -704,7 +752,7 @@ export class InventoryService {
     return { tracked: true, revision: recipe.revision, requirements };
   }
 
-  async getAvailabilityMap(menuIds: string[]) {
+  async getAvailabilityMap(tenantId: string, menuIds: string[]) {
     const result = new Map<
       string,
       {
@@ -714,11 +762,11 @@ export class InventoryService {
       }
     >();
     if (!menuIds.length) return result;
-    const config = await this.restaurantService.getConfigEntity();
+    const config = await this.restaurantService.getConfigEntity(tenantId);
     const today = formatLocalDate(new Date(), config.timezone);
     const recipes = await this.dataSource
       .getRepository(MenuRecipeEntity)
-      .find({ where: { menuItemId: In(menuIds) } });
+      .find({ where: { tenantId, menuItemId: In(menuIds) } });
     const recipeByMenu = new Map(
       recipes.map((recipe) => [recipe.menuItemId, recipe]),
     );
@@ -726,6 +774,7 @@ export class InventoryService {
       ? await this.dataSource.getRepository(MenuRecipeComponentEntity).find({
           where: {
             menuItemId: In(recipes.map((recipe) => recipe.menuItemId)),
+            tenantId,
           },
         })
       : [];
@@ -733,7 +782,7 @@ export class InventoryService {
       ...new Set(components.map((component) => component.ingredientId)),
     ];
     const stock = ingredientIds.length
-      ? await this.validStockMap(ingredientIds, today)
+      ? await this.validStockMap(tenantId, ingredientIds, today)
       : new Map<string, bigint>();
     const grouped = new Map<string, typeof components>();
     for (const component of components)
@@ -743,7 +792,7 @@ export class InventoryService {
       ]);
     const menus = await this.dataSource
       .getRepository(MenuItemEntity)
-      .find({ where: { id: In(menuIds) } });
+      .find({ where: { tenantId, id: In(menuIds) } });
     for (const menu of menus) {
       const recipe = recipeByMenu.get(menu.id);
       if (!recipe)
@@ -770,6 +819,7 @@ export class InventoryService {
 
   async assertCartStock(
     manager: EntityManager,
+    tenantId: string,
     requirements: InventoryRequirement[],
   ) {
     const byIngredient = new Map<string, bigint>();
@@ -780,8 +830,9 @@ export class InventoryService {
           BigInt(requirement.totalQuantity),
       );
     if (!byIngredient.size) return;
-    const config = await this.restaurantService.getConfigEntity();
+    const config = await this.restaurantService.getConfigEntity(tenantId);
     const stock = await this.validStockMap(
+      tenantId,
       [...byIngredient.keys()],
       formatLocalDate(new Date(), config.timezone),
       manager,
@@ -796,6 +847,7 @@ export class InventoryService {
 
   async saveOrderRequirementSnapshots(
     manager: EntityManager,
+    tenantId: string,
     orderItemId: string,
     result: MenuRequirementResult,
   ) {
@@ -803,6 +855,7 @@ export class InventoryService {
     await manager.getRepository(OrderItemIngredientSnapshotEntity).save(
       result.requirements.map((requirement) => ({
         id: randomUUID(),
+        tenantId,
         orderItemId,
         ingredientId: requirement.ingredientId,
         ingredientNameSnapshot: requirement.ingredientName,
@@ -814,10 +867,14 @@ export class InventoryService {
     );
   }
 
-  private async recipeResponse(manager: EntityManager, menuItemId: string) {
+  private async recipeResponse(
+    manager: EntityManager,
+    tenantId: string,
+    menuItemId: string,
+  ) {
     const recipe = await manager
       .getRepository(MenuRecipeEntity)
-      .findOne({ where: { menuItemId } });
+      .findOne({ where: { tenantId, menuItemId } });
     if (!recipe)
       return {
         menuItemId,
@@ -828,7 +885,7 @@ export class InventoryService {
       };
     const components = await manager
       .getRepository(MenuRecipeComponentEntity)
-      .find({ where: { menuItemId } });
+      .find({ where: { tenantId, menuItemId } });
     const adjustments = await manager
       .getRepository(MenuRecipeOptionAdjustmentEntity)
       .createQueryBuilder('adjustment')
@@ -843,6 +900,9 @@ export class InventoryService {
         'option_group.id = choice.group_id',
       )
       .where('option_group.menu_item_id = :menuItemId', { menuItemId })
+      .andWhere('adjustment.tenant_id = :tenantId', { tenantId })
+      .andWhere('choice.tenant_id = :tenantId', { tenantId })
+      .andWhere('option_group.tenant_id = :tenantId', { tenantId })
       .getMany();
     const ingredientIds = [
       ...new Set([
@@ -853,7 +913,7 @@ export class InventoryService {
     const ingredients = ingredientIds.length
       ? await manager
           .getRepository(IngredientEntity)
-          .find({ where: { id: In(ingredientIds) } })
+          .find({ where: { tenantId, id: In(ingredientIds) } })
       : [];
     const ingredientMap = new Map(
       ingredients.map((ingredient) => [ingredient.id, ingredient]),
@@ -886,6 +946,7 @@ export class InventoryService {
 
   private async validateRecipeInput(
     manager: EntityManager,
+    tenantId: string,
     menuItemId: string,
     input: MenuRecipeInput,
   ) {
@@ -899,7 +960,7 @@ export class InventoryService {
     ];
     const ingredients = await manager
       .getRepository(IngredientEntity)
-      .find({ where: { id: In(ingredientIds) } });
+      .find({ where: { tenantId, id: In(ingredientIds) } });
     if (
       ingredients.length !== ingredientIds.length ||
       ingredients.some((ingredient) => !ingredient.isActive)
@@ -922,6 +983,7 @@ export class InventoryService {
     const choices = input.optionAdjustments.length
       ? await manager.getRepository(MenuOptionChoiceEntity).find({
           where: {
+            tenantId,
             id: In(
               input.optionAdjustments.map(
                 (adjustment) => adjustment.optionChoiceId,
@@ -946,6 +1008,7 @@ export class InventoryService {
     const groups = choices.length
       ? await manager.getRepository(MenuOptionGroupEntity).find({
           where: {
+            tenantId,
             id: In([...new Set(choices.map((choice) => choice.groupId))]),
           },
         })
@@ -1007,12 +1070,13 @@ export class InventoryService {
 
   private async validatePurchaseItems(
     manager: EntityManager,
+    tenantId: string,
     items: PurchaseCreateInput['items'],
   ) {
     const ingredientIds = [...new Set(items.map((item) => item.ingredientId))];
     const ingredients = await manager
       .getRepository(IngredientEntity)
-      .find({ where: { id: In(ingredientIds) } });
+      .find({ where: { tenantId, id: In(ingredientIds) } });
     if (
       ingredients.length !== ingredientIds.length ||
       ingredients.some((ingredient) => !ingredient.isActive)
@@ -1022,13 +1086,17 @@ export class InventoryService {
 
   private async validateReceiveItems(
     manager: EntityManager,
+    tenantId: string,
     items: PurchaseItemEntity[],
     receivedAt: Date,
   ) {
-    const config = await this.restaurantService.getConfigEntity();
+    const config = await this.restaurantService.getConfigEntity(tenantId);
     const receivedDate = formatLocalDate(receivedAt, config.timezone);
     const ingredients = await manager.getRepository(IngredientEntity).find({
-      where: { id: In([...new Set(items.map((item) => item.ingredientId))]) },
+      where: {
+        tenantId,
+        id: In([...new Set(items.map((item) => item.ingredientId))]),
+      },
     });
     const byId = new Map(
       ingredients.map((ingredient) => [ingredient.id, ingredient]),
@@ -1045,11 +1113,15 @@ export class InventoryService {
 
   private async savePurchaseItems(
     manager: EntityManager,
+    tenantId: string,
     purchaseId: string,
     items: PurchaseCreateInput['items'],
   ) {
     const ingredients = await manager.getRepository(IngredientEntity).find({
-      where: { id: In([...new Set(items.map((item) => item.ingredientId))]) },
+      where: {
+        tenantId,
+        id: In([...new Set(items.map((item) => item.ingredientId))]),
+      },
     });
     const byId = new Map(
       ingredients.map((ingredient) => [ingredient.id, ingredient]),
@@ -1059,6 +1131,7 @@ export class InventoryService {
         const ingredient = byId.get(item.ingredientId)!;
         return manager.getRepository(PurchaseItemEntity).create({
           id: randomUUID(),
+          tenantId,
           purchaseId,
           ingredientId: item.ingredientId,
           ingredientNameSnapshot: ingredient.name,
@@ -1071,17 +1144,27 @@ export class InventoryService {
     );
   }
 
-  private async purchaseItems(id: string, manager = this.dataSource.manager) {
+  private async purchaseItems(
+    tenantId: string,
+    id: string,
+    manager = this.dataSource.manager,
+  ) {
     return manager.getRepository(PurchaseItemEntity).find({
-      where: { purchaseId: id },
+      where: { tenantId, purchaseId: id },
       order: { createdAt: 'ASC', id: 'ASC' },
     });
   }
 
-  private async withPurchaseItems(purchases: PurchaseEntity[]) {
+  private async withPurchaseItems(
+    tenantId: string,
+    purchases: PurchaseEntity[],
+  ) {
     if (!purchases.length) return [];
     const items = await this.dataSource.getRepository(PurchaseItemEntity).find({
-      where: { purchaseId: In(purchases.map((purchase) => purchase.id)) },
+      where: {
+        tenantId,
+        purchaseId: In(purchases.map((purchase) => purchase.id)),
+      },
       order: { createdAt: 'ASC', id: 'ASC' },
     });
     const byPurchase = new Map<string, PurchaseItemEntity[]>();
@@ -1168,7 +1251,7 @@ export class InventoryService {
     };
   }
 
-  private async stockSummaries(ids: string[], today: string) {
+  private async stockSummaries(tenantId: string, ids: string[], today: string) {
     const summaries = new Map<
       string,
       {
@@ -1181,7 +1264,7 @@ export class InventoryService {
     if (!ids.length) return summaries;
     const ingredients = await this.dataSource
       .getRepository(IngredientEntity)
-      .find({ where: { id: In(ids) } });
+      .find({ where: { tenantId, id: In(ids) } });
     const rows = await this.dataSource
       .getRepository(StockBatchEntity)
       .createQueryBuilder('batch')
@@ -1195,6 +1278,7 @@ export class InventoryService {
         'expiredQuantity',
       )
       .where('batch.ingredient_id IN (:...ids)', { ids })
+      .andWhere('batch.tenant_id = :tenantId', { tenantId })
       .setParameter('today', today)
       .groupBy('batch.ingredient_id')
       .getRawMany<{
@@ -1236,6 +1320,7 @@ export class InventoryService {
   }
 
   private async validStockMap(
+    tenantId: string,
     ids: string[],
     today: string,
     manager = this.dataSource.manager,
@@ -1246,6 +1331,7 @@ export class InventoryService {
       .select('batch.ingredient_id', 'ingredientId')
       .addSelect('COALESCE(SUM(batch.remaining_quantity), 0)', 'quantity')
       .where('batch.ingredient_id IN (:...ids)', { ids })
+      .andWhere('batch.tenant_id = :tenantId', { tenantId })
       .andWhere('batch.remaining_quantity > 0')
       .andWhere('(batch.expires_on IS NULL OR batch.expires_on >= :today)', {
         today,
@@ -1255,8 +1341,14 @@ export class InventoryService {
     return new Map(rows.map((row) => [row.ingredientId, BigInt(row.quantity)]));
   }
 
-  private async requireMenu(id: string, manager = this.dataSource.manager) {
-    const menu = await manager.getRepository(MenuItemEntity).findOneBy({ id });
+  private async requireMenu(
+    tenantId: string,
+    id: string,
+    manager = this.dataSource.manager,
+  ) {
+    const menu = await manager
+      .getRepository(MenuItemEntity)
+      .findOneBy({ tenantId, id });
     if (!menu)
       throw new NotFoundException({
         code: 'MENU_ITEM_NOT_FOUND',
@@ -1265,8 +1357,8 @@ export class InventoryService {
     return menu;
   }
 
-  private async validatePurchaseDates(purchasedOn: string) {
-    const config = await this.restaurantService.getConfigEntity();
+  private async validatePurchaseDates(tenantId: string, purchasedOn: string) {
+    const config = await this.restaurantService.getConfigEntity(tenantId);
     if (purchasedOn > formatLocalDate(new Date(), config.timezone))
       throw new BadRequestException({
         code: 'PURCHASE_DATE_INVALID',
@@ -1274,8 +1366,12 @@ export class InventoryService {
       });
   }
 
-  private async validateReceiveDate(purchasedOn: string, receivedAt: Date) {
-    const config = await this.restaurantService.getConfigEntity();
+  private async validateReceiveDate(
+    tenantId: string,
+    purchasedOn: string,
+    receivedAt: Date,
+  ) {
+    const config = await this.restaurantService.getConfigEntity(tenantId);
     const today = formatLocalDate(new Date(), config.timezone);
     const receivedDate = formatLocalDate(receivedAt, config.timezone);
     if (receivedDate > today || receivedDate < purchasedOn)
@@ -1308,6 +1404,7 @@ export class InventoryService {
     metadata: Record<string, unknown>,
   ) {
     await this.authService.writeAudit(manager, {
+      tenantId: actor.tenantId,
       actorUserId: actor.id,
       action,
       targetType: 'inventory',

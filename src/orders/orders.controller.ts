@@ -21,8 +21,8 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AuthGuard, RolesGuard, SessionGuard } from '../auth/auth.guards.js';
-import { Roles, SkipCsrf } from '../auth/auth.decorators.js';
-import { UserRole } from '../auth/auth.types.js';
+import { CurrentUser, Roles, SkipCsrf } from '../auth/auth.decorators.js';
+import { UserRole, type AuthenticatedUser } from '../auth/auth.types.js';
 import {
   ApiEnvelopeResponse,
   ApiPaginatedResponse,
@@ -117,8 +117,12 @@ export class CashierOrderController {
     operationId: 'listCashierOrders',
     summary: 'List pending orders for the cashier queue',
   })
-  list(@Query({ schema: orderListSchema }) input: OrderListInput) {
+  list(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query({ schema: orderListSchema }) input: OrderListInput,
+  ) {
     return this.ordersService.listForCashier(
+      actor,
       input,
       requestContext.getStore()?.requestId ?? null,
     );
@@ -131,9 +135,11 @@ export class CashierOrderController {
     summary: 'Get an order detail for the cashier',
   })
   get(
+    @CurrentUser() actor: AuthenticatedUser,
     @Param({ schema: orderIdParamsSchema }) params: { id: string },
   ): Promise<unknown> {
     return this.ordersService.getForCashier(
+      actor,
       params.id,
       requestContext.getStore()?.requestId ?? null,
     );

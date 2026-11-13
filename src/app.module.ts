@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
@@ -16,6 +16,9 @@ import { TablesModule } from './tables/tables.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { CsrfGuard } from './auth/csrf.guard.js';
+import { TenancyModule } from './tenancy/tenancy.module.js';
+import { TrustedIngressMiddleware } from './tenancy/trusted-ingress.middleware.js';
+import { PlatformModule } from './platform/platform.module.js';
 
 @Module({
   imports: [
@@ -79,6 +82,8 @@ import { CsrfGuard } from './auth/csrf.guard.js';
     }),
     ScheduleModule.forRoot(),
     DatabaseModule,
+    TenancyModule,
+    PlatformModule,
     IntegrationModule,
     AuthModule,
     StaffModule,
@@ -94,4 +99,8 @@ import { CsrfGuard } from './auth/csrf.guard.js';
     { provide: APP_GUARD, useClass: CsrfGuard },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(TrustedIngressMiddleware).forRoutes('*');
+  }
+}

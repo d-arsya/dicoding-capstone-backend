@@ -6,6 +6,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { safeIntegerTransformer } from '../../common/safe-integer.transformer.js';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 export enum OrderStatus {
   PENDING_PAYMENT = 'pending_payment',
@@ -31,7 +32,7 @@ export enum OrderPaymentStatus {
 }
 
 @Entity({ name: 'orders' })
-export class OrderEntity {
+export class OrderEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 

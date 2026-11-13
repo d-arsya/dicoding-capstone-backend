@@ -1,5 +1,7 @@
 # Backend Master Data Contract — tenant-aware target
 
+> Catatan tenancy v0.6.0: konfigurasi restoran dan tenant sekarang satu row pada `tenants`, dengan satu hostname aktif. Referensi `tenant_domains` di dokumen ini adalah rancangan lama; custom domain mengganti hostname setelah verifikasi operator.
+
 Dokumen ini mempertahankan perilaku bisnis milestone `v0.2.0` sekaligus menetapkan target migrasi SaaS. Implementasi `v0.2.0` masih single-tenant; target berikutnya memiliki tabel `tenants` dan `tenant_id` non-null pada seluruh master data tenant-owned. Tidak ada hard delete master data.
 
 Pada baseline satu tenant mewakili satu bisnis/restoran. Platform Admin global dapat membuat, mengubah metadata, mengaktifkan, dan menonaktifkan tenant melalui boundary yang diaudit. Multi-outlet, billing, tenant switching lintas membership, serta impersonation belum termasuk kontrak ini. Slug tenant global-unique membentuk `{slug}.apps.com`, sedangkan `tenant_domains` memetakan subdomain/custom domain aktif ke tenant. Pengelolaan DNS, certificate, dan pemasangan domain pada hosting tetap manual di luar aplikasi.

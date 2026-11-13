@@ -24,10 +24,11 @@ export class TablesService {
     private readonly restaurantService: RestaurantService,
   ) {}
 
-  async list(input: TableListInput) {
+  async list(actor: AuthenticatedUser, input: TableListInput) {
     const query = this.dataSource
       .getRepository(RestaurantTableEntity)
-      .createQueryBuilder('table');
+      .createQueryBuilder('table')
+      .where('table.tenant_id = :tenantId', { tenantId: actor.tenantId });
     if (input.search)
       query.andWhere('(table.code ILIKE :search OR table.name ILIKE :search)', {
         search: `%${input.search}%`,
@@ -43,7 +44,7 @@ export class TablesService {
       .skip((input.page - 1) * input.limit)
       .take(input.limit)
       .getManyAndCount();
-    const config = await this.restaurantService.getConfigEntity();
+    const config = await this.restaurantService.getConfigEntity(actor.tenantId);
     return new PaginatedResult(
       tables.map((table) => this.toTable(table, config.qrBaseUrl)),
       { page: input.page, limit: input.limit, total },
@@ -55,14 +56,18 @@ export class TablesService {
     input: TableCreateInput,
     requestId: string | null,
   ) {
-    await this.restaurantService.getConfigEntity();
+    await this.restaurantService.getConfigEntity(actor.tenantId);
     try {
       const table = await this.dataSource.transaction(async (manager) => {
-        const created = manager
-          .getRepository(RestaurantTableEntity)
-          .create({ id: randomUUID(), ...input, qrToken: this.newToken() });
+        const created = manager.getRepository(RestaurantTableEntity).create({
+          id: randomUUID(),
+          tenantId: actor.tenantId,
+          ...input,
+          qrToken: this.newToken(),
+        });
         await manager.getRepository(RestaurantTableEntity).save(created);
         await this.authService.writeAudit(manager, {
+          tenantId: actor.tenantId,
           actorUserId: actor.id,
           action: 'restaurant_table.created',
           targetType: 'restaurant_table',
@@ -72,7 +77,9 @@ export class TablesService {
         });
         return created;
       });
-      const config = await this.restaurantService.getConfigEntity();
+      const config = await this.restaurantService.getConfigEntity(
+        actor.tenantId,
+      );
       return this.toTable(table, config.qrBaseUrl);
     } catch (error) {
       this.throwUnique(error);
@@ -90,13 +97,14 @@ export class TablesService {
       const table = await this.dataSource.transaction(async (manager) => {
         const repository = manager.getRepository(RestaurantTableEntity);
         const locked = await repository.findOne({
-          where: { id },
+          where: { tenantId: actor.tenantId, id },
           lock: { mode: 'pessimistic_write' },
         });
         if (!locked) throw this.notFound();
         Object.assign(locked, input);
         await repository.save(locked);
         await this.authService.writeAudit(manager, {
+          tenantId: actor.tenantId,
           actorUserId: actor.id,
           action: 'restaurant_table.updated',
           targetType: 'restaurant_table',
@@ -106,7 +114,9 @@ export class TablesService {
         });
         return locked;
       });
-      const config = await this.restaurantService.getConfigEntity();
+      const config = await this.restaurantService.getConfigEntity(
+        actor.tenantId,
+      );
       return this.toTable(table, config.qrBaseUrl);
     } catch (error) {
       this.throwUnique(error);
@@ -122,13 +132,14 @@ export class TablesService {
     const table = await this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(RestaurantTableEntity);
       const locked = await repository.findOne({
-        where: { id },
+        where: { tenantId: actor.tenantId, id },
         lock: { mode: 'pessimistic_write' },
       });
       if (!locked) throw this.notFound();
       locked.qrToken = this.newToken();
       await repository.save(locked);
       await this.authService.writeAudit(manager, {
+        tenantId: actor.tenantId,
         actorUserId: actor.id,
         action: 'restaurant_table.qr_rotated',
         targetType: 'restaurant_table',
@@ -138,7 +149,7 @@ export class TablesService {
       });
       return locked;
     });
-    const config = await this.restaurantService.getConfigEntity();
+    const config = await this.restaurantService.getConfigEntity(actor.tenantId);
     return this.toTable(table, config.qrBaseUrl);
   }
 
@@ -147,7 +158,7 @@ export class TablesService {
       .getRepository(RestaurantTableEntity)
       .findOne({ where: { qrToken: token, isActive: true } });
     if (!table) throw this.notFound();
-    const config = await this.restaurantService.getConfigEntity();
+    const config = await this.restaurantService.getConfigEntity(table.tenantId);
     return {
       code: table.code,
       name: table.name,

@@ -38,6 +38,16 @@ describe('AuthController (HTTP)', () => {
     }).compile();
     application = module.createNestApplication();
     application.use(cookieParser());
+    application.use((request: any, _response: any, next: () => void) => {
+      request.surfaceContext = {
+        surface: 'tenant',
+        hostname: 'banyubening.tumbass.localhost',
+        tenant: {
+          id: '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db001',
+        },
+      };
+      next();
+    });
     application.useGlobalInterceptors(new ApiResponseInterceptor());
     await application.init();
   });
@@ -50,11 +60,13 @@ describe('AuthController (HTTP)', () => {
   it('generates csrf token and uses unprefixed auth cookies', async () => {
     const user = {
       id: '2a7f9e0d-3e64-4b7e-8cb2-1c21a00d1001',
+      tenantId: '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db001',
       email: 'owner@banyubening.com',
       displayName: 'Owner',
       role: UserRole.OWNER,
       status: UserStatus.ACTIVE,
       sessionId: 'session-id',
+      mustChangePassword: false,
     };
     authService.login.mockResolvedValue({
       accessToken: 'access-token',

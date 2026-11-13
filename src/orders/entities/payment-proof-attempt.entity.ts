@@ -5,6 +5,7 @@ import {
   PrimaryColumn,
   Unique,
 } from 'typeorm';
+import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 
 export enum PaymentProofStatus {
   PENDING_VERIFICATION = 'pending_verification',
@@ -22,11 +23,12 @@ export enum PaymentProofRejectionCode {
 
 @Entity({ name: 'payment_proof_attempts' })
 @Unique('UQ_payment_proof_attempts_payment_number', [
+  'tenantId',
   'paymentId',
   'attemptNumber',
 ])
-@Unique('UQ_payment_proof_attempts_storage_key', ['storageKey'])
-export class PaymentProofAttemptEntity {
+@Unique('UQ_payment_proof_attempts_storage_key', ['tenantId', 'storageKey'])
+export class PaymentProofAttemptEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
   id!: string;
 
