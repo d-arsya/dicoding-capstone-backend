@@ -1,5 +1,6 @@
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -16,6 +17,8 @@ import {
   type IntegrationHealthResult,
 } from '../../common/integration/integration-health.types.js';
 import type { AppEnv } from '../../config/env.schema.js';
+
+const OBJECT_VISIBILITY_RETRY_DELAYS_MS = [200, 600, 1_200];
 
 export interface PresignedObjectInput {
   key: string;
@@ -119,9 +122,10 @@ export class S3StorageClient
     const bucket = this.config.get('S3_BUCKET');
     if (!client || !bucket) throw new Error('S3_DISABLED');
 
-    const head = await client.send(
-      new HeadObjectCommand({ Bucket: bucket, Key: key }),
-      { abortSignal: AbortSignal.timeout(5_000) },
+    const head = await this.readVisibleObject(() =>
+      client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }), {
+        abortSignal: AbortSignal.timeout(5_000),
+      }),
     );
     const contentLength = head.ContentLength ?? 0;
     if (contentLength <= 0 || contentLength > input.maxBytes) {
@@ -134,9 +138,10 @@ export class S3StorageClient
       throw new Error('S3_CONTENT_TYPE_INVALID');
     }
 
-    const object = await client.send(
-      new GetObjectCommand({ Bucket: bucket, Key: key }),
-      { abortSignal: AbortSignal.timeout(5_000) },
+    const object = await this.readVisibleObject(() =>
+      client.send(new GetObjectCommand({ Bucket: bucket, Key: key }), {
+        abortSignal: AbortSignal.timeout(5_000),
+      }),
     );
     const body = object.Body;
     if (!body || typeof body.transformToByteArray !== 'function') {
@@ -164,6 +169,37 @@ export class S3StorageClient
     const bucket = this.config.get('S3_BUCKET');
     if (!client || !bucket) return;
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  }
+
+  private async readVisibleObject<T>(operation: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await operation();
+      } catch (error) {
+        if (
+          !this.isObjectNotVisible(error) ||
+          attempt === OBJECT_VISIBILITY_RETRY_DELAYS_MS.length
+        ) {
+          throw error;
+        }
+        await delay(OBJECT_VISIBILITY_RETRY_DELAYS_MS[attempt]);
+      }
+    }
+  }
+
+  private isObjectNotVisible(error: unknown): boolean {
+    if (!error || typeof error !== 'object') return false;
+    const candidate = error as {
+      name?: string;
+      $metadata?: { httpStatusCode?: number };
+    };
+    return (
+      // Some S3-compatible stores return 403 while a new key is not visible yet.
+      candidate.$metadata?.httpStatusCode === 403 ||
+      candidate.$metadata?.httpStatusCode === 404 ||
+      candidate.name === 'NotFound' ||
+      candidate.name === 'NoSuchKey'
+    );
   }
 
   private getClient(publicEndpoint = false): S3Client | null {

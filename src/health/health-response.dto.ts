@@ -43,7 +43,7 @@ export class HealthDataDto {
   @ApiProperty({ example: '0.2.0' })
   version!: string;
 
-  @ApiProperty({ nullable: true, example: 'abc123' })
+  @ApiProperty({ type: String, nullable: true, example: 'abc123' })
   commitSha!: string | null;
 
   @ApiProperty({ type: IntegrationHealthMapDto })

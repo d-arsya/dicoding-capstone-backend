@@ -6,7 +6,8 @@ export class TaxRateResponseDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ example: 1100 }) rateBps!: number;
   @ApiProperty({ example: '2026-11-10T00:00:00.000Z' }) effectiveFrom!: string;
-  @ApiProperty({ nullable: true }) cancelledAt!: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  cancelledAt!: string | null;
 }
 
 export class RestaurantConfigResponseDto {

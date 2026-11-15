@@ -25,7 +25,11 @@ import { UserRole, type AuthenticatedUser } from '../auth/auth.types.js';
 import { ApiEnvelopeResponse } from '../common/api-response.swagger.js';
 import { requestContext } from '../observability/request-context.js';
 import {
+  OrderTransitionResponseDto,
+  PaymentProofAccessResponseDto,
+  PaymentProofRejectionResponseDto,
   PaymentProofResponseDto,
+  PaymentSettlementResponseDto,
   ProofUploadResponseDto,
   RealtimeCredentialsResponseDto,
 } from './payment-response.dto.js';
@@ -134,7 +138,7 @@ export class CashierPaymentController {
 
   @Post(':id/confirm-cash')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiEnvelopeResponse(Object)
+  @ApiEnvelopeResponse(PaymentSettlementResponseDto)
   @ApiOperation({
     operationId: 'confirmCashPayment',
     summary: 'Confirm a cash payment',
@@ -168,7 +172,7 @@ export class CashierPaymentController {
       },
     },
   })
-  @ApiEnvelopeResponse(Object)
+  @ApiEnvelopeResponse(PaymentSettlementResponseDto)
   @ApiOperation({
     operationId: 'acceptPaymentProof',
     summary: 'Accept a QRIS payment proof',
@@ -215,7 +219,7 @@ export class CashierPaymentController {
       },
     },
   })
-  @ApiEnvelopeResponse(Object)
+  @ApiEnvelopeResponse(PaymentProofRejectionResponseDto)
   @ApiOperation({
     operationId: 'rejectPaymentProof',
     summary: 'Reject a QRIS payment proof',
@@ -242,7 +246,7 @@ export class CashierPaymentController {
   }
 
   @Post(':id/payment-proofs/:attemptId/access')
-  @ApiEnvelopeResponse(Object)
+  @ApiEnvelopeResponse(PaymentProofAccessResponseDto)
   @ApiOperation({
     operationId: 'accessPaymentProof',
     summary: 'Create a private payment proof download URL',
@@ -271,7 +275,7 @@ export class CashierPaymentController {
       },
     },
   })
-  @ApiEnvelopeResponse(Object)
+  @ApiEnvelopeResponse(OrderTransitionResponseDto)
   @ApiOperation({
     operationId: 'transitionOrderStatus',
     summary: 'Advance order fulfillment status',

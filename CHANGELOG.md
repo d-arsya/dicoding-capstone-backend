@@ -4,7 +4,20 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 
 ## [Unreleased]
 
-Belum ada perubahan setelah `v0.6.0`.
+Belum ada perubahan setelah `v0.6.1`.
+
+## [0.6.1] - 2026-11-15
+
+### Fixed
+
+- Response OpenAPI payment settlement, proof rejection/access, fulfillment transition, proof attempt, dan inventory shortage kini memakai DTO eksplisit, bukan schema object generik.
+- Metadata field nullable pada kontrak katalog, restoran, order, inventory, health, dan Platform Admin kini menghasilkan tipe frontend yang tepat.
+- Verifikasi object gambar melakukan retry terbatas ketika object yang baru diunggah belum langsung terlihat oleh S3-compatible storage.
+
+### Compatibility
+
+- Tidak ada perubahan endpoint, request body, aturan bisnis, entity, atau migration dari `v0.6.0`; verifikasi object gambar kini lebih tahan terhadap jeda visibilitas storage.
+- Patch ini menjadi baseline minimum untuk frontend `v0.3.0` agar generated API types dapat dipakai tanpa type override manual.
 
 ## [0.6.0] - 2026-11-13
 
@@ -164,6 +177,7 @@ Belum ada perubahan setelah `v0.6.0`.
 - Belum ada entity atau modul bisnis untuk authentication, katalog, meja, order, payment, inventory, reporting, maupun review.
 - Integration adapters baru menyediakan foundation dan health diagnostics; belum dipicu oleh business event.
 
+[0.6.1]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.6.1
 [0.6.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.6.0
 [0.5.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.5.0
 [0.4.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.4.0

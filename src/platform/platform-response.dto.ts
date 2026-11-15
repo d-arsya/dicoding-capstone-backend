@@ -84,7 +84,7 @@ export class PlatformTenantActivityResponseDto {
   @ApiProperty()
   action!: string;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ type: String, nullable: true })
   requestId!: string | null;
 
   @ApiProperty({ type: 'object', additionalProperties: true })

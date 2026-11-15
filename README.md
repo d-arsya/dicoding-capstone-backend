@@ -4,7 +4,7 @@ Backend NestJS untuk SaaS operasional restoran, dengan Banyu Bening Resto sebaga
 
 ## Release aktif
 
-Versi backend aktif adalah [`v0.6.0`](https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.6.0), yaitu fondasi SaaS multi-tenant, Platform Admin, tenant authentication, serta staff management. Versi frontend berjalan independen; frontend `v0.2.0` adalah consumer yang ditujukan untuk backend `v0.6.0`.
+Versi backend aktif adalah `v0.6.1`, yaitu patch kontrak OpenAPI stabil di atas fondasi SaaS multi-tenant `v0.6.0`. Versi frontend berjalan independen; frontend `v0.3.0` memakai `v0.6.1` sebagai baseline minimum untuk master data tenant.
 
 Riwayat perubahan tersedia di [Changelog](CHANGELOG.md), sedangkan urutan milestone berikutnya tersedia di [Backend Release Roadmap](docs/backend-release-roadmap.md).
 

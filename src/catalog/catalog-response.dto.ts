@@ -24,7 +24,7 @@ export class MenuOptionGroupResponseDto {
 export class CategoryResponseDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
-  @ApiProperty({ nullable: true }) description!: string | null;
+  @ApiProperty({ type: String, nullable: true }) description!: string | null;
   @ApiProperty() sortOrder!: number;
   @ApiProperty() isActive!: boolean;
   @ApiProperty({ required: false }) itemCount?: number;
@@ -39,7 +39,7 @@ export class MenuItemResponseDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) categoryId!: string;
   @ApiProperty() name!: string;
-  @ApiProperty({ nullable: true }) description!: string | null;
+  @ApiProperty({ type: String, nullable: true }) description!: string | null;
   @ApiProperty({ example: 48000 }) price!: number;
   @ApiProperty({ type: MenuImageResponseDto, nullable: true })
   image!: MenuImageResponseDto | null;
@@ -47,7 +47,8 @@ export class MenuItemResponseDto {
   @ApiProperty() isActive!: boolean;
   @ApiProperty() isAvailable!: boolean;
   @ApiProperty() inventoryTracked!: boolean;
-  @ApiProperty({ nullable: true }) inventoryAvailable!: boolean | null;
+  @ApiProperty({ type: Boolean, nullable: true })
+  inventoryAvailable!: boolean | null;
   @ApiProperty() effectiveAvailable!: boolean;
   @ApiProperty({ type: [MenuOptionGroupResponseDto] })
   optionGroups!: MenuOptionGroupResponseDto[];

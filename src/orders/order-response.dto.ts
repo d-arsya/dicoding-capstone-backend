@@ -1,6 +1,7 @@
 import { ApiHideProperty, ApiProperty } from '@nestjs/swagger';
 import { ApiMetaDto } from '../common/api-response.dto.js';
 import { QrisInstructionResponseDto } from '../restaurant/qris-response.dto.js';
+import { PaymentProofResponseDto } from './payment-response.dto.js';
 
 export class OrderOptionResponseDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
@@ -17,7 +18,7 @@ export class OrderItemResponseDto {
   @ApiProperty({ example: 5000 }) optionPriceDelta!: number;
   @ApiProperty() quantity!: number;
   @ApiProperty({ example: 106000 }) lineTotal!: number;
-  @ApiProperty({ nullable: true }) note!: string | null;
+  @ApiProperty({ type: String, nullable: true }) note!: string | null;
   @ApiProperty({ type: [OrderOptionResponseDto] })
   options!: OrderOptionResponseDto[];
 }
@@ -61,13 +62,13 @@ export class OrderResponseDto {
   @ApiProperty({ type: [OrderItemResponseDto] }) items!: OrderItemResponseDto[];
   @ApiProperty({ type: QrisInstructionResponseDto, nullable: true })
   qris!: QrisInstructionResponseDto | null;
-  @ApiProperty({ type: 'array', items: { type: 'object' } })
-  proofAttempts!: Array<Record<string, unknown>>;
+  @ApiProperty({ type: [PaymentProofResponseDto] })
+  proofAttempts!: PaymentProofResponseDto[];
   @ApiProperty()
   canResubmitPaymentProof!: boolean;
-  @ApiProperty({ nullable: true, example: 12000 })
+  @ApiProperty({ type: Number, nullable: true, example: 12000 })
   actualHpp!: number | null;
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ type: Boolean, nullable: true })
   hppComplete!: boolean | null;
 }
 
@@ -76,8 +77,9 @@ export class OrderQueueResponseDto {
   @ApiProperty() invoiceNumber!: string;
   @ApiProperty() tableCode!: string;
   @ApiProperty() tableName!: string;
-  @ApiProperty({ nullable: true }) customerName!: string | null;
-  @ApiProperty({ nullable: true }) customerPhoneMasked!: string | null;
+  @ApiProperty({ type: String, nullable: true }) customerName!: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  customerPhoneMasked!: string | null;
   @ApiProperty() itemCount!: number;
   @ApiProperty({ example: 235320 }) grandTotal!: number;
   @ApiProperty({
@@ -141,7 +143,7 @@ export class OrderHistoryResponseDto {
   actorKind!: string;
   @ApiProperty({ format: 'uuid', nullable: true })
   actorUserId!: string | null;
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ type: String, nullable: true })
   reason!: string | null;
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
@@ -150,7 +152,7 @@ export class OrderHistoryResponseDto {
 export class StaffOrderDetailResponseDto extends OrderResponseDto {
   @ApiHideProperty()
   declare trackingToken: never;
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ type: String, nullable: true })
   customerName!: string | null;
   @ApiProperty()
   customerPhone!: string;
@@ -158,6 +160,18 @@ export class StaffOrderDetailResponseDto extends OrderResponseDto {
   history!: OrderHistoryResponseDto[];
   @ApiProperty({ type: [OrderHistoryResponseDto] })
   paymentHistory!: OrderHistoryResponseDto[];
-  @ApiProperty({ type: 'array', items: { type: 'object' } })
-  shortages!: Array<Record<string, unknown>>;
+  @ApiProperty({ type: () => [InventoryShortageResponseDto] })
+  shortages!: InventoryShortageResponseDto[];
+}
+
+export class InventoryShortageResponseDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) orderItemId!: string;
+  @ApiProperty({ format: 'uuid' }) ingredientId!: string;
+  @ApiProperty() ingredientName!: string;
+  @ApiProperty() requiredQuantity!: number;
+  @ApiProperty() allocatedQuantity!: number;
+  @ApiProperty() missingQuantity!: number;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  resolvedAt!: string | null;
 }

@@ -32,20 +32,24 @@ export class PurchaseItemResponseDto {
   @ApiProperty() baseUnit!: string;
   @ApiProperty() quantity!: number;
   @ApiProperty() totalCost!: number;
-  @ApiProperty({ nullable: true }) expiresOn!: string | null;
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  expiresOn!: string | null;
 }
 
 export class PurchaseResponseDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ enum: ['draft', 'received', 'cancelled'] }) status!: string;
   @ApiProperty() purchasedOn!: string;
-  @ApiProperty({ nullable: true }) supplierName!: string | null;
-  @ApiProperty({ nullable: true }) referenceNumber!: string | null;
-  @ApiProperty({ nullable: true }) note!: string | null;
+  @ApiProperty({ type: String, nullable: true }) supplierName!: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  referenceNumber!: string | null;
+  @ApiProperty({ type: String, nullable: true }) note!: string | null;
   @ApiProperty({ format: 'uuid' }) createdBy!: string;
   @ApiProperty({ format: 'uuid', nullable: true }) receivedBy!: string | null;
-  @ApiProperty({ nullable: true }) receivedAt!: string | null;
-  @ApiProperty({ nullable: true }) recordedReceivedAt!: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  receivedAt!: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  recordedReceivedAt!: string | null;
   @ApiProperty({ type: [PurchaseItemResponseDto] })
   items!: PurchaseItemResponseDto[];
   @ApiProperty() totalCost!: number;
@@ -63,7 +67,8 @@ export class StockBatchResponseDto {
   @ApiProperty() remainingQuantity!: number;
   @ApiProperty() originalCost!: number;
   @ApiProperty() remainingCost!: number;
-  @ApiProperty({ nullable: true }) expiresOn!: string | null;
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  expiresOn!: string | null;
   @ApiProperty() receivedAt!: string;
   @ApiProperty({ enum: ['available', 'expired', 'depleted'] }) status!: string;
 }
@@ -84,7 +89,7 @@ export class StockLedgerResponseDto {
   @ApiProperty() sourceType!: string;
   @ApiProperty({ format: 'uuid' }) sourceId!: string;
   @ApiProperty({ format: 'uuid', nullable: true }) actorUserId!: string | null;
-  @ApiProperty({ nullable: true }) requestId!: string | null;
+  @ApiProperty({ type: String, nullable: true }) requestId!: string | null;
   @ApiProperty() effectiveAt!: string;
   @ApiProperty() recordedAt!: string;
 }
