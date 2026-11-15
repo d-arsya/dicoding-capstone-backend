@@ -14,6 +14,7 @@ import {
 } from 'typeorm';
 import { AuthService } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
+import { PaginatedResult } from '../common/api-response.js';
 import { CategoryEntity } from '../catalog/entities/category.entity.js';
 import { MenuItemEntity } from '../catalog/entities/menu-item.entity.js';
 import { MenuOptionChoiceEntity } from '../catalog/entities/menu-option-choice.entity.js';
@@ -455,8 +456,8 @@ export class OrdersService {
       actor.tenantId,
       orders.map((order) => order.id),
     );
-    return {
-      data: orders.map((order) => ({
+    return new PaginatedResult(
+      orders.map((order) => ({
         id: order.id,
         invoiceNumber: order.invoiceNumber,
         tableCode: order.tableCodeSnapshot,
@@ -471,8 +472,8 @@ export class OrdersService {
         expiresAt: order.expiresAt.toISOString(),
         createdAt: order.createdAt.toISOString(),
       })),
-      meta: { page: input.page, limit: input.limit, total },
-    };
+      { page: input.page, limit: input.limit, total },
+    );
   }
 
   async getForCashier(

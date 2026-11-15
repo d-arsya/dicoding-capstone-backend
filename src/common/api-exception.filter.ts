@@ -6,24 +6,23 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import type { ApiResponse } from './api-response.js';
 import { requestContext } from '../observability/request-context.js';
+import { safeRequestDetails } from '../observability/request-logging.middleware.js';
 
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(ApiExceptionFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost): void {
-    const response = host.switchToHttp().getResponse<Response>();
+    const http = host.switchToHttp();
+    const request = http.getRequest<Request>();
+    const response = http.getResponse<Response>();
     const requestId =
       requestContext.getStore()?.requestId ??
       response.getHeader('X-Request-Id')?.toString() ??
       null;
-    if (!(exception instanceof HttpException)) {
-      this.logger.error({ requestId }, 'Unhandled exception');
-    }
-
     const status =
       exception instanceof HttpException
         ? exception.getStatus()
@@ -61,6 +60,25 @@ export class ApiExceptionFilter implements ExceptionFilter {
       meta: null,
       error,
     };
+
+    response.locals.errorCode = error.code;
+    if (!(exception instanceof HttpException)) {
+      this.logger.error(
+        {
+          requestId,
+          request: safeRequestDetails(request),
+          response: {
+            statusCode: status,
+            errorCode: error.code,
+            errorMessage: error.message,
+            fieldNames: Object.keys(error.fields),
+            detailNames: Object.keys(error.details),
+          },
+          err: exception,
+        },
+        'Unhandled exception',
+      );
+    }
 
     response.status(status).json(body);
   }
