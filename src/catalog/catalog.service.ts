@@ -553,6 +553,88 @@ export class CatalogService {
         message: 'Restaurant tax configuration is not ready',
       });
     const qris = await this.restaurantService.getQrisInstruction(config, 900);
+    const {
+      categories,
+      itemsByCategory,
+      groupsByItem,
+      choicesByGroup,
+      availability,
+    } = await this.loadPublicMenu(tenantId);
+    return {
+      generatedAt: new Date().toISOString(),
+      restaurantId: config.id,
+      restaurantName: config.name,
+      city: config.city,
+      timezone: config.timezone,
+      qrBaseUrl: config.qrBaseUrl,
+      priceIncludesTax: false as const,
+      paymentMethods: [
+        { method: 'cash' as const, enabled: true },
+        { method: 'qris' as const, enabled: Boolean(qris) },
+      ],
+      qris,
+      taxRate: {
+        rateBps: taxRate.rateBps,
+        effectiveFrom: taxRate.effectiveFrom.toISOString(),
+      },
+      categories: await Promise.all(
+        categories.map(async (category) => ({
+          ...this.toCategory(category),
+          items: await Promise.all(
+            (itemsByCategory.get(category.id) ?? []).map((item) =>
+              this.toMenuItem(
+                item,
+                true,
+                groupsByItem.get(item.id) ?? [],
+                choicesByGroup,
+                availability,
+                true,
+              ),
+            ),
+          ),
+        })),
+      ),
+    };
+  }
+
+  /**
+   * Katalog ringkas untuk konteks chatbot: hanya menu aktif, tanpa gambar
+   * (presigned URL tidak dibutuhkan model) dan tanpa field internal inventory.
+   */
+  async getChatbotMenu(tenantId: string) {
+    const {
+      categories,
+      itemsByCategory,
+      groupsByItem,
+      choicesByGroup,
+      availability,
+    } = await this.loadPublicMenu(tenantId);
+    return categories.map((category) => ({
+      id: category.id,
+      name: category.name,
+      items: (itemsByCategory.get(category.id) ?? []).map((item) => ({
+        id: item.id,
+        name: item.name,
+        description: item.description,
+        price: item.price,
+        effectiveAvailable:
+          availability.get(item.id)?.effectiveAvailable ?? item.isAvailable,
+        optionGroups: (groupsByItem.get(item.id) ?? []).map((group) => ({
+          id: group.id,
+          name: group.name,
+          minSelections: group.minSelections,
+          maxSelections: group.maxSelections,
+          choices: (choicesByGroup.get(group.id) ?? []).map((choice) => ({
+            id: choice.id,
+            name: choice.name,
+            priceDelta: choice.priceDelta,
+          })),
+        })),
+      })),
+    }));
+  }
+
+  private async loadPublicMenu(tenantId: string) {
     const categories = await this.dataSource
       .getRepository(CategoryEntity)
       .find({
@@ -597,39 +679,11 @@ export class CatalogService {
       items.map((item) => item.id),
     );
     return {
-      generatedAt: new Date().toISOString(),
-      restaurantId: config.id,
-      restaurantName: config.name,
-      city: config.city,
-      timezone: config.timezone,
-      qrBaseUrl: config.qrBaseUrl,
-      priceIncludesTax: false as const,
-      paymentMethods: [
-        { method: 'cash' as const, enabled: true },
-        { method: 'qris' as const, enabled: Boolean(qris) },
-      ],
-      qris,
-      taxRate: {
-        rateBps: taxRate.rateBps,
-        effectiveFrom: taxRate.effectiveFrom.toISOString(),
-      },
-      categories: await Promise.all(
-        categories.map(async (category) => ({
-          ...this.toCategory(category),
-          items: await Promise.all(
-            (itemsByCategory.get(category.id) ?? []).map((item) =>
-              this.toMenuItem(
-                item,
-                true,
-                groupsByItem.get(item.id) ?? [],
-                choicesByGroup,
-                availability,
-                true,
-              ),
-            ),
-          ),
-        })),
-      ),
+      categories,
+      itemsByCategory,
+      groupsByItem,
+      choicesByGroup,
+      availability,
     };
   }
 

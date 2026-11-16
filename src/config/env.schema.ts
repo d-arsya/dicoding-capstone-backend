@@ -24,6 +24,18 @@ const databaseUrlSchema = z
     'DATABASE_URL must use the postgres or postgresql protocol',
   );
 
+// PEM dari environment sering ditulis satu baris dengan `\n` literal.
+const pemSchema = (label: 'PRIVATE KEY' | 'PUBLIC KEY') =>
+  z
+    .string()
+    .transform((value) => value.replace(/\\n/g, '\n').trim())
+    .refine(
+      (value) =>
+        value.startsWith(`-----BEGIN ${label}-----`) &&
+        value.endsWith(`-----END ${label}-----`),
+      `Must be a PEM encoded ${label.toLowerCase()}`,
+    );
+
 export const databaseEnvSchema = z.object({
   DATABASE_URL: databaseUrlSchema,
 });
@@ -94,6 +106,16 @@ export const envSchema = z
     WAHA_API_KEY: z.string().trim().min(1).optional(),
     WAHA_SESSION_ID: z.string().trim().min(1).optional(),
     DUMP_EMAIL: z.email().optional(),
+    CHAT_SESSION_PRIVATE_KEY: pemSchema('PRIVATE KEY').optional(),
+    CHAT_SESSION_PUBLIC_KEY: pemSchema('PUBLIC KEY').optional(),
+    CHAT_SESSION_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(300)
+      .max(14_400)
+      .default(7200),
+    CHATBOT_SERVICE_TOKEN: z.string().trim().min(32).optional(),
+    CHATBOT_URL: z.url().optional(),
   })
   .superRefine((env, context) => {
     const centrifugo = [
@@ -108,6 +130,21 @@ export const envSchema = z
         path: ['CENTRIFUGO_URL'],
         message:
           'CENTRIFUGO_URL, CENTRIFUGO_API_KEY, CENTRIFUGO_PUBLIC_URL, and CENTRIFUGO_TOKEN_SECRET must be configured together',
+      });
+    }
+
+    const chatbot = [
+      env.CHAT_SESSION_PRIVATE_KEY,
+      env.CHAT_SESSION_PUBLIC_KEY,
+      env.CHATBOT_SERVICE_TOKEN,
+      env.CHATBOT_URL,
+    ];
+    if (chatbot.some(Boolean) && !chatbot.every(Boolean)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['CHATBOT_URL'],
+        message:
+          'CHAT_SESSION_PRIVATE_KEY, CHAT_SESSION_PUBLIC_KEY, CHATBOT_SERVICE_TOKEN, and CHATBOT_URL must be configured together',
       });
     }
 

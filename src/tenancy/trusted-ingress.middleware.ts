@@ -105,6 +105,8 @@ export class TrustedIngressMiddleware implements NestMiddleware {
     return (
       path === '/api/v1/health' ||
       path === '/openapi.json' ||
+      // Dipanggil server-to-server; dijaga ChatbotServiceGuard, bukan tanda tangan ingress.
+      path.startsWith('/api/v1/internal/chatbot/') ||
       path.startsWith('/openapi/') ||
       path.startsWith('/docs')
     );

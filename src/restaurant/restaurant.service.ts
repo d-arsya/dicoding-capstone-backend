@@ -382,6 +382,8 @@ export class RestaurantService {
       timezone: config.timezone,
       qrBaseUrl: config.qrBaseUrl,
       orderExpiryMinutes: config.orderExpiryMinutes,
+      chatbotEnabled: config.chatbotEnabled,
+      chatbotKnowledge: config.chatbotKnowledge,
       qris: await this.getQrisInstruction(config),
       activeTaxRate: rate ? this.toTaxRate(rate) : null,
       createdAt: config.createdAt.toISOString(),

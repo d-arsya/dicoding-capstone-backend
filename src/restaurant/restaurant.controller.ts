@@ -75,6 +75,8 @@ export class RestaurantController {
         timezone: { type: 'string', example: 'Asia/Jakarta' },
         qrBaseUrl: { type: 'string', format: 'uri' },
         orderExpiryMinutes: { type: 'integer', minimum: 5, maximum: 120 },
+        chatbotEnabled: { type: 'boolean' },
+        chatbotKnowledge: { type: 'string', maxLength: 4000 },
       },
       minProperties: 1,
     },

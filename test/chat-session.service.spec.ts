@@ -1,0 +1,430 @@
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import {
+  ForbiddenException,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+  type ExecutionContext,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  ChatSessionService,
+  qrTokenVersion,
+} from '../src/chatbot/chat-session.service.js';
+import { ChatbotServiceGuard } from '../src/chatbot/chatbot-service.guard.js';
+import { TenantStatus } from '../src/restaurant/entities/restaurant-config.entity.js';
+import { RestaurantTableEntity } from '../src/tables/entities/restaurant-table.entity.js';
+
+const TENANT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const TENANT_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const TABLE_A = 'a1a1a1a1-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const TABLE_B = 'b1b1b1b1-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const QR_A = 'qr-token-a'.padEnd(48, 'a');
+const QR_B = 'qr-token-b'.padEnd(48, 'b');
+const SERVICE_TOKEN = 'chatbot-service-token-0123456789abcdef';
+
+function keyPair() {
+  return generateKeyPairSync('ec', {
+    namedCurve: 'prime256v1',
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+}
+
+const keys = keyPair();
+const otherKeys = keyPair();
+
+const tables = [
+  {
+    id: TABLE_A,
+    tenantId: TENANT_A,
+    qrToken: QR_A,
+    code: 'M01',
+    name: 'Meja 01',
+    isActive: true,
+  },
+  {
+    id: TABLE_B,
+    tenantId: TENANT_B,
+    qrToken: QR_B,
+    code: 'M01',
+    name: 'Meja 01',
+    isActive: true,
+  },
+];
+
+function tenant(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    name: `Tenant ${id.slice(0, 1)}`,
+    status: TenantStatus.ACTIVE,
+    chatbotEnabled: true,
+    ...overrides,
+  };
+}
+
+function matches(row: Record<string, unknown>, where: Record<string, unknown>) {
+  return Object.entries(where).every(([key, value]) => row[key] === value);
+}
+
+function createService(
+  options: {
+    tenants?: Record<string, ReturnType<typeof tenant>>;
+    configured?: boolean;
+    tableRows?: typeof tables;
+  } = {},
+) {
+  const tenants = options.tenants ?? {
+    [TENANT_A]: tenant(TENANT_A),
+    [TENANT_B]: tenant(TENANT_B),
+  };
+  const tableRows = options.tableRows ?? tables;
+  const tableFindOne = vi.fn(({ where }: { where: Record<string, unknown> }) =>
+    Promise.resolve(tableRows.find((row) => matches(row, where)) ?? null),
+  );
+  const dataSource = {
+    getRepository: (entity: unknown) =>
+      entity === RestaurantTableEntity
+        ? { findOne: tableFindOne }
+        : {
+            findOneBy: ({ id }: { id: string }) =>
+              Promise.resolve(tenants[id] ?? null),
+          },
+  };
+  const configured = options.configured ?? true;
+  const values: Record<string, unknown> = {
+    CHAT_SESSION_PRIVATE_KEY: configured ? keys.privateKey : undefined,
+    CHAT_SESSION_PUBLIC_KEY: configured ? keys.publicKey : undefined,
+    CHAT_SESSION_TTL_SECONDS: 7200,
+    CHATBOT_SERVICE_TOKEN: configured ? SERVICE_TOKEN : undefined,
+    CHATBOT_URL: configured ? 'https://chat.tumbass.my.id' : undefined,
+  };
+  const config = { get: (key: string) => values[key] };
+  const restaurantService = {
+    getConfigEntity: vi.fn((id: string) => {
+      const found = tenants[id];
+      if (!found || found.status !== TenantStatus.ACTIVE)
+        return Promise.reject(
+          new ForbiddenException({ code: 'TENANT_INACTIVE' }),
+        );
+      return Promise.resolve(found);
+    }),
+  };
+  const jwt = new JwtService({});
+  const service = new ChatSessionService(
+    dataSource as never,
+    jwt,
+    config as never,
+    restaurantService as never,
+  );
+  return { service, jwt, config, tableFindOne };
+}
+
+function errorCode(error: unknown) {
+  return (error as { getResponse: () => { code: string } }).getResponse().code;
+}
+
+async function expectCode(
+  promise: Promise<unknown>,
+  type: unknown,
+  code: string,
+) {
+  const error = await promise.catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(type);
+  expect(errorCode(error)).toBe(code);
+}
+
+describe('ChatSessionService', () => {
+  it('issues an ES256 token scoped to the table tenant', async () => {
+    const { service, jwt } = createService();
+
+    const session = await service.issue(QR_A, {});
+
+    expect(session.chatbotUrl).toBe('https://chat.tumbass.my.id');
+    const header = JSON.parse(
+      Buffer.from(session.token.split('.')[0]!, 'base64url').toString(),
+    ) as { alg: string };
+    expect(header.alg).toBe('ES256');
+    expect(jwt.decode(session.token)).toMatchObject({
+      sub: session.sessionId,
+      tid: TENANT_A,
+      tbl: TABLE_A,
+      qtv: qrTokenVersion(QR_A),
+      iss: 'tumbass-api',
+      aud: 'tumbass-chatbot',
+    });
+    expect(Date.parse(session.expiresAt)).toBeGreaterThan(Date.now());
+  });
+
+  it('rejects unknown tables, disabled chatbots, and missing configuration', async () => {
+    await expectCode(
+      createService().service.issue('unknown'.padEnd(48, 'x'), {}),
+      NotFoundException,
+      'TABLE_NOT_FOUND',
+    );
+    await expectCode(
+      createService({
+        tenants: { [TENANT_A]: tenant(TENANT_A, { chatbotEnabled: false }) },
+      }).service.issue(QR_A, {}),
+      ForbiddenException,
+      'CHATBOT_DISABLED',
+    );
+    await expectCode(
+      createService({ configured: false }).service.issue(QR_A, {}),
+      ServiceUnavailableException,
+      'CHATBOT_NOT_CONFIGURED',
+    );
+  });
+
+  it('keeps the session id when renewing with a recently expired token', async () => {
+    const { service, jwt } = createService();
+    const sessionId = randomUUID();
+    const expired = await jwt.signAsync(
+      {
+        sub: sessionId,
+        tid: TENANT_A,
+        tbl: TABLE_A,
+        qtv: qrTokenVersion(QR_A),
+      },
+      {
+        algorithm: 'ES256',
+        privateKey: keys.privateKey,
+        issuer: 'tumbass-api',
+        audience: 'tumbass-chatbot',
+        expiresIn: -60,
+      },
+    );
+
+    const renewed = await service.issue(QR_A, { previousToken: expired });
+
+    expect(renewed.sessionId).toBe(sessionId);
+  });
+
+  it('starts a new session when the previous token belongs elsewhere', async () => {
+    const { service } = createService();
+    const fromTableB = await service.issue(QR_B, {});
+    const forged = await new JwtService({}).signAsync(
+      {
+        sub: randomUUID(),
+        tid: TENANT_A,
+        tbl: TABLE_A,
+        qtv: qrTokenVersion(QR_A),
+      },
+      {
+        algorithm: 'ES256',
+        privateKey: otherKeys.privateKey,
+        issuer: 'tumbass-api',
+        audience: 'tumbass-chatbot',
+        expiresIn: 600,
+      },
+    );
+
+    const crossTable = await service.issue(QR_A, {
+      previousToken: fromTableB.token,
+    });
+    const crossKey = await service.issue(QR_A, { previousToken: forged });
+
+    expect(crossTable.sessionId).not.toBe(fromTableB.sessionId);
+    expect(crossKey.sessionId).not.toBe(
+      new JwtService({}).decode<{ sub: string }>(forged).sub,
+    );
+  });
+
+  it('rejects tokens signed with another key, HS256, or alg none', async () => {
+    const { service } = createService();
+    const claims = {
+      sub: randomUUID(),
+      tid: TENANT_A,
+      tbl: TABLE_A,
+      qtv: qrTokenVersion(QR_A),
+    };
+    const signOptions = {
+      issuer: 'tumbass-api',
+      audience: 'tumbass-chatbot',
+      expiresIn: 600,
+    };
+    const otherKey = await new JwtService({}).signAsync(claims, {
+      ...signOptions,
+      algorithm: 'ES256',
+      privateKey: otherKeys.privateKey,
+    });
+    const hmac = await new JwtService({}).signAsync(claims, {
+      ...signOptions,
+      algorithm: 'HS256',
+      secret: 'attacker-chosen-hmac-secret-0123456789',
+    });
+    const unsigned = `${Buffer.from('{"alg":"none","typ":"JWT"}').toString('base64url')}.${Buffer.from(
+      JSON.stringify({
+        ...claims,
+        iss: 'tumbass-api',
+        aud: 'tumbass-chatbot',
+        iat: Math.floor(Date.now() / 1000),
+        exp: Math.floor(Date.now() / 1000) + 600,
+      }),
+    ).toString('base64url')}.`;
+
+    for (const token of [otherKey, hmac, unsigned]) {
+      await expectCode(
+        service.verify(token),
+        UnauthorizedException,
+        'CHAT_SESSION_INVALID',
+      );
+    }
+  });
+
+  it('reports expired tokens distinctly so the client can renew', async () => {
+    const { service, jwt } = createService();
+    const expired = await jwt.signAsync(
+      {
+        sub: randomUUID(),
+        tid: TENANT_A,
+        tbl: TABLE_A,
+        qtv: qrTokenVersion(QR_A),
+      },
+      {
+        algorithm: 'ES256',
+        privateKey: keys.privateKey,
+        issuer: 'tumbass-api',
+        audience: 'tumbass-chatbot',
+        expiresIn: -120,
+      },
+    );
+
+    await expectCode(
+      service.verify(expired),
+      UnauthorizedException,
+      'CHAT_SESSION_EXPIRED',
+    );
+  });
+
+  it('resolves tenant and table only from the signed claims', async () => {
+    const { service, tableFindOne } = createService();
+    const { token, sessionId } = await service.issue(QR_A, {});
+
+    const session = await service.resolve(token);
+
+    expect(session.sessionId).toBe(sessionId);
+    expect(session.tenant.id).toBe(TENANT_A);
+    expect(session.table.id).toBe(TABLE_A);
+    expect(tableFindOne).toHaveBeenLastCalledWith({
+      where: { id: TABLE_A, tenantId: TENANT_A, isActive: true },
+    });
+  });
+
+  it('revokes a token after QR rotation, table deactivation, or tenant changes', async () => {
+    const { service } = createService();
+    const { token } = await service.issue(QR_A, {});
+
+    const rotated = createService({
+      tableRows: [{ ...tables[0]!, qrToken: 'rotated'.padEnd(48, 'r') }],
+    });
+    const deactivated = createService({
+      tableRows: [{ ...tables[0]!, isActive: false }],
+    });
+    const disabled = createService({
+      tenants: { [TENANT_A]: tenant(TENANT_A, { chatbotEnabled: false }) },
+    });
+    const inactive = createService({
+      tenants: {
+        [TENANT_A]: tenant(TENANT_A, { status: TenantStatus.INACTIVE }),
+      },
+    });
+
+    for (const candidate of [rotated, deactivated, disabled, inactive]) {
+      await expectCode(
+        candidate.service.resolve(token),
+        UnauthorizedException,
+        'CHAT_SESSION_REVOKED',
+      );
+    }
+  });
+
+  it('cannot read another tenant table by tampering with the table claim', async () => {
+    const { service, jwt } = createService();
+    // Token sah tenant A, tetapi menunjuk meja tenant B: lookup tetap memakai tid A.
+    const mixed = await jwt.signAsync(
+      {
+        sub: randomUUID(),
+        tid: TENANT_A,
+        tbl: TABLE_B,
+        qtv: qrTokenVersion(QR_B),
+      },
+      {
+        algorithm: 'ES256',
+        privateKey: keys.privateKey,
+        issuer: 'tumbass-api',
+        audience: 'tumbass-chatbot',
+        expiresIn: 600,
+      },
+    );
+
+    await expectCode(
+      service.resolve(mixed),
+      UnauthorizedException,
+      'CHAT_SESSION_REVOKED',
+    );
+  });
+});
+
+describe('ChatbotServiceGuard', () => {
+  function context(headers: Record<string, string>) {
+    const request: Record<string, unknown> = { headers };
+    return {
+      request,
+      context: {
+        switchToHttp: () => ({ getRequest: () => request }),
+      } as unknown as ExecutionContext,
+    };
+  }
+
+  it('requires the service token before looking at the chat token', async () => {
+    const { service, config } = createService();
+    const resolve = vi.spyOn(service, 'resolve');
+    const guard = new ChatbotServiceGuard(config as never, service);
+    const { token } = await service.issue(QR_A, {});
+
+    const cases: Array<Record<string, string>> = [
+      { authorization: `Bearer ${token}` },
+      { authorization: `Bearer ${token}`, 'x-service-token': 'wrong-token' },
+    ];
+    for (const headers of cases) {
+      await expectCode(
+        guard.canActivate(context(headers).context),
+        UnauthorizedException,
+        'CHATBOT_SERVICE_UNAUTHORIZED',
+      );
+    }
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('rejects requests when the service token is not configured', async () => {
+    const { service, config } = createService({ configured: false });
+    const guard = new ChatbotServiceGuard(config as never, service);
+
+    await expectCode(
+      guard.canActivate(context({ 'x-service-token': SERVICE_TOKEN }).context),
+      UnauthorizedException,
+      'CHATBOT_SERVICE_UNAUTHORIZED',
+    );
+  });
+
+  it('requires a bearer chat token and attaches the resolved session', async () => {
+    const { service, config } = createService();
+    const guard = new ChatbotServiceGuard(config as never, service);
+    const { token } = await service.issue(QR_A, {});
+
+    await expectCode(
+      guard.canActivate(context({ 'x-service-token': SERVICE_TOKEN }).context),
+      UnauthorizedException,
+      'CHAT_SESSION_INVALID',
+    );
+
+    const valid = context({
+      'x-service-token': SERVICE_TOKEN,
+      authorization: `Bearer ${token}`,
+    });
+    await expect(guard.canActivate(valid.context)).resolves.toBe(true);
+    expect(valid.request).toHaveProperty('chatSession.tenant.id', TENANT_A);
+  });
+});
