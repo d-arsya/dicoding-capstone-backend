@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { DataSource } from 'typeorm';
-import { createDatabaseOptions } from '../src/database/database-options.js';
+import {
+  createMigrationTestDataSource,
+  paymentMigrations,
+} from './fixtures/migration-test-data-source.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!databaseUrl)('payment and POS migration', () => {
   it('creates settlement, proof, consumption, shortage, and outbox tables', async () => {
-    const dataSource = new DataSource(createDatabaseOptions(databaseUrl!));
-    await dataSource.initialize();
+    const dataSource = await createMigrationTestDataSource(
+      databaseUrl!,
+      paymentMigrations,
+    );
     try {
       await dataSource.runMigrations();
       const rows = (await dataSource.query(

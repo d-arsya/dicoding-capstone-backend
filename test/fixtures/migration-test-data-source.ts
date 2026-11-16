@@ -1,0 +1,41 @@
+import { DataSource, type DataSourceOptions } from 'typeorm';
+import { CreateAuthTables20261110120000 } from '../../src/database/migrations/20261110120000-CreateAuthTables.js';
+import { CreateRestaurantMasterData20261110150000 } from '../../src/database/migrations/20261110150000-CreateRestaurantMasterData.js';
+import { CreateCustomerOrdering20261111120000 } from '../../src/database/migrations/20261111120000-CreateCustomerOrdering.js';
+import { CreateInventoryAndBom20261111140000 } from '../../src/database/migrations/20261111140000-CreateInventoryAndBom.js';
+import { CreatePaymentAndPos20261112100000 } from '../../src/database/migrations/20261112100000-CreatePaymentAndPos.js';
+
+export const authMigrations = [CreateAuthTables20261110120000];
+export const masterDataMigrations = [
+  ...authMigrations,
+  CreateRestaurantMasterData20261110150000,
+];
+export const customerOrderingMigrations = [
+  ...masterDataMigrations,
+  CreateCustomerOrdering20261111120000,
+];
+export const inventoryMigrations = [
+  ...customerOrderingMigrations,
+  CreateInventoryAndBom20261111140000,
+];
+export const paymentMigrations = [
+  ...inventoryMigrations,
+  CreatePaymentAndPos20261112100000,
+];
+
+export async function createMigrationTestDataSource(
+  url: string,
+  migrations: NonNullable<DataSourceOptions['migrations']>,
+) {
+  const dataSource = new DataSource({
+    type: 'postgres',
+    url,
+    migrations,
+    synchronize: false,
+    migrationsRun: false,
+  });
+  await dataSource.initialize();
+  await dataSource.query('DROP SCHEMA public CASCADE');
+  await dataSource.query('CREATE SCHEMA public');
+  return dataSource;
+}
