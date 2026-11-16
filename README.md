@@ -113,6 +113,14 @@ Untuk mengosongkan database development sepenuhnya lalu menjalankan seluruh migr
 pnpm db:migrate:fresh:local
 ```
 
+Untuk membuat data demo deterministik berbasis factory:
+
+```bash
+pnpm db:seed:local
+```
+
+Seeder hanya berjalan ketika `NODE_ENV=development` dan database memakai host loopback. Seeder mempertahankan konfigurasi tenant dan user yang sudah ada, membuat user demo yang belum ada, lalu menyegarkan data tenant Banyu Bening lainnya dalam satu transaksi. Login demo memakai `owner@banyubening.com`, `admin@banyubening.com`, atau `cashier@banyubening.com` dengan password `password`. Data order dan inventory bersifat sintetis dan tidak boleh dipakai sebagai data operasional. Proses ini menghapus session tenant sehingga pengguna perlu login ulang.
+
 Image Docker hanya memuat dependensi produksi dan tidak memasang `pnpm` di runner. Jika migrasi manual dijalankan dari dalam container, panggil `node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js` dengan environment server yang sesuai.
 
 ## Kualitas kode

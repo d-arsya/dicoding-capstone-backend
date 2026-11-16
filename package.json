@@ -23,7 +23,9 @@
     "db:migrate": "node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js",
     "db:migrate:fresh": "node dist/database/migrate-fresh.js",
     "db:migrate:local": "pnpm build && node --env-file=.env.local ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js",
-    "db:migrate:fresh:local": "pnpm build && node --env-file=.env.local dist/database/migrate-fresh.js"
+    "db:migrate:fresh:local": "pnpm build && node --env-file=.env.local dist/database/migrate-fresh.js",
+    "db:seed": "node dist/database/seed.js",
+    "db:seed:local": "pnpm build && node --env-file=.env.local dist/database/seed.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1165.0",

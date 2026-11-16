@@ -4,7 +4,10 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 
 ## [Unreleased]
 
-Belum ada perubahan setelah `v0.6.2`.
+### Added
+
+- Seeder development deterministik berbasis factory untuk data demo katalog, inventory/BOM, order, pembayaran, dan histori tenant Banyu Bening.
+- Guard seeder membatasi reset hanya pada `NODE_ENV=development` dan database loopback; konfigurasi restoran serta user existing tetap dipertahankan.
 
 ## [0.6.2] - 2026-11-16
 
