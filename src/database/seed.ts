@@ -38,24 +38,42 @@ async function insertRows(
 await dataSource.initialize();
 try {
   await dataSource.transaction(async (manager) => {
-    const tenant = (
-      await manager.query('SELECT id FROM tenants WHERE slug = $1', [
-        'banyubening',
-      ])
-    )[0] as { id: string } | undefined;
+    const tenantCandidates = (await manager.query(
+      `SELECT id FROM tenants
+       WHERE slug IN ('banyu-bening', 'banyubening')
+          OR hostname IN ('banyubening.tumbass.localhost:5173', 'banyubening.tumbass.localhost', 'banyubening.tumbass.my.id')`,
+    )) as Array<{ id: string }>;
+    if (tenantCandidates.length > 1)
+      throw new Error(
+        'Seeder menemukan lebih dari satu tenant Banyu Bening; rapikan data development terlebih dahulu',
+      );
+    const tenant = tenantCandidates[0];
     if (!tenant) {
       await manager.query(
-        `INSERT INTO tenants (id, name, slug, hostname, status, city, timezone, qr_base_url, order_expiry_minutes, qris_storage_key, qris_payload) VALUES ($1, 'Banyu Bening Resto', 'banyubening', 'banyubening.tumbass.localhost', 'active', 'Salatiga', 'Asia/Jakarta', 'https://banyubening.vercel.app/menu', 15, NULL, NULL)`,
+        `INSERT INTO tenants (id, name, slug, hostname, status, city, timezone, qr_base_url, order_expiry_minutes, qris_storage_key, qris_payload) VALUES ($1, 'Banyu Bening Resto', 'banyu-bening', 'banyubening.tumbass.localhost:5173', 'active', 'Salatiga', 'Asia/Jakarta', 'http://www.tumbass.localhost:5173/menu', 15, NULL, NULL)`,
         [tenantId],
       );
     }
     const actualTenantId = tenant?.id ?? tenantId;
+    const usersBeforeSeed = (await manager.query(
+      'SELECT email, role FROM users WHERE tenant_id = $1',
+      [actualTenantId],
+    )) as Array<{ email: string; role: string }>;
     const users = createDemoUsers(actualTenantId, seed);
-    for (const user of users)
+    for (const user of users) {
+      if (
+        usersBeforeSeed.some(
+          (existingUser) =>
+            existingUser.email === user.email ||
+            (user.role === 'owner' && existingUser.role === 'owner'),
+        )
+      )
+        continue;
       await manager.query(
         `INSERT INTO users (id, tenant_id, email, display_name, role, status, password_hash, pin_hash, must_change_password) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (email) DO NOTHING`,
         Object.values(user),
       );
+    }
     const existing = (await manager.query(
       'SELECT id, role FROM users WHERE tenant_id = $1',
       [actualTenantId],
