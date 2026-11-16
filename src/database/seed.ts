@@ -100,6 +100,7 @@ try {
       'payment_proof_attempts',
       'payment_status_history',
       'payments',
+      'cashier_shifts',
       'order_item_ingredient_snapshots',
       'order_item_options',
       'order_status_history',

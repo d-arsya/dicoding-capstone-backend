@@ -6,6 +6,8 @@ import { CreateInventoryAndBom20261111140000 } from '../../src/database/migratio
 import { CreatePaymentAndPos20261112100000 } from '../../src/database/migrations/20261112100000-CreatePaymentAndPos.js';
 import { CreateSaasTenantFoundation20261113120000 } from '../../src/database/migrations/20261113120000-CreateSaasTenantFoundation.js';
 import { AddPlatformTenantManagementIndexes20261113150000 } from '../../src/database/migrations/20261113150000-AddPlatformTenantManagementIndexes.js';
+import { CreateCashierOperations20261116130000 } from '../../src/database/migrations/20261116130000-CreateCashierOperations.js';
+import { AllowShiftIdempotencyRecords20261116150000 } from '../../src/database/migrations/20261116150000-AllowShiftIdempotencyRecords.js';
 
 export const authMigrations = [CreateAuthTables20261110120000];
 export const masterDataMigrations = [
@@ -28,6 +30,11 @@ export const saasMigrations = [
   ...paymentMigrations,
   CreateSaasTenantFoundation20261113120000,
   AddPlatformTenantManagementIndexes20261113150000,
+];
+export const cashierOperationsMigrations = [
+  ...saasMigrations,
+  CreateCashierOperations20261116130000,
+  AllowShiftIdempotencyRecords20261116150000,
 ];
 
 export async function createMigrationTestDataSource(

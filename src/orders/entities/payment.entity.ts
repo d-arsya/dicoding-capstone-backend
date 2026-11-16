@@ -17,6 +17,9 @@ export class PaymentEntity extends TenantOwnedEntity {
   @Column({ name: 'order_id', type: 'uuid', unique: true })
   orderId!: string;
 
+  @Column({ name: 'shift_id', type: 'uuid', nullable: true })
+  shiftId!: string | null;
+
   @Column({
     type: 'enum',
     enum: OrderPaymentMethod,

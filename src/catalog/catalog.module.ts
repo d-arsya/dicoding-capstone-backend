@@ -15,7 +15,10 @@ import {
   MenuOptionChoiceController,
   MenuOptionGroupController,
 } from './catalog.controller.js';
-import { PublicCatalogController } from './public-catalog.controller.js';
+import {
+  CashierCatalogController,
+  PublicCatalogController,
+} from './public-catalog.controller.js';
 
 @Module({
   imports: [
@@ -36,6 +39,7 @@ import { PublicCatalogController } from './public-catalog.controller.js';
     MenuOptionGroupController,
     MenuOptionChoiceController,
     PublicCatalogController,
+    CashierCatalogController,
   ],
   providers: [CatalogService],
   exports: [CatalogService],

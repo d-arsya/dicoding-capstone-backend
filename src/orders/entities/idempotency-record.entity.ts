@@ -20,7 +20,7 @@ export class IdempotencyRecordEntity extends TenantOwnedEntity {
   id!: string;
 
   @Column({ name: 'scope_type', type: 'varchar', length: 16 })
-  scopeType!: 'table' | 'order' | 'user';
+  scopeType!: 'table' | 'order' | 'user' | 'shift';
 
   @Column({ name: 'scope_id', type: 'uuid' })
   scopeId!: string;
@@ -34,8 +34,8 @@ export class IdempotencyRecordEntity extends TenantOwnedEntity {
   @Column({ name: 'request_hash', type: 'char', length: 64 })
   requestHash!: string;
 
-  @Column({ name: 'resource_id', type: 'uuid' })
-  resourceId!: string;
+  @Column({ name: 'resource_id', type: 'uuid', nullable: true })
+  resourceId!: string | null;
 
   @Column({ name: 'response_status', type: 'smallint' })
   responseStatus!: number;

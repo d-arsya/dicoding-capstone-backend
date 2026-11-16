@@ -160,6 +160,42 @@ export class CashierPaymentController {
     );
   }
 
+  @Post(':id/confirm-qris')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['externalVerificationConfirmed'],
+      properties: {
+        externalVerificationConfirmed: { type: 'boolean', enum: [true] },
+        externalReference: { type: 'string', maxLength: 120 },
+      },
+    },
+  })
+  @ApiEnvelopeResponse(PaymentSettlementResponseDto)
+  @ApiOperation({
+    operationId: 'confirmManualQrisPayment',
+    summary: 'Confirm an in-person QRIS payment for a cashier-created order',
+  })
+  async confirmQris(
+    @Param({ schema: paymentOrderIdSchema }) params: { id: string },
+    @Body({ schema: proofAcceptSchema }) input: ProofAcceptInput,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return unwrapReplay(
+      await this.paymentService.confirmManualQris(
+        params.id,
+        input,
+        user,
+        idempotencyKey,
+        requestContext.getStore()?.requestId ?? null,
+      ),
+      response,
+    );
+  }
+
   @Post(':id/payment-proofs/:attemptId/accept')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiBody({

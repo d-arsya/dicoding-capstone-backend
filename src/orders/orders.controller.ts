@@ -42,8 +42,21 @@ import {
   OrderQueueResponseDto,
   StaffOrderDetailResponseDto,
 } from './order-response.dto.js';
-import { CreateOrderRequestDto } from './order-request.dto.js';
+import {
+  AdditionalOrderRequestDto,
+  CreateOrderRequestDto,
+} from './order-request.dto.js';
 import { OrdersService } from './orders.service.js';
+import {
+  additionalOrderSchema,
+  voidOrderSchema,
+  type AdditionalOrderInput,
+  type VoidOrderInput,
+} from './cashier-operations.schemas.js';
+import {
+  ReceiptResponseDto,
+  VoidOrderResponseDto,
+} from './cashier-operations-response.dto.js';
 
 @ApiTags('Public Orders')
 @Controller('public/tables')
@@ -120,7 +133,7 @@ export class CashierOrderController {
   list(
     @CurrentUser() actor: AuthenticatedUser,
     @Query({ schema: orderListSchema }) input: OrderListInput,
-  ) {
+  ): Promise<unknown> {
     return this.ordersService.listForCashier(
       actor,
       input,
@@ -144,4 +157,92 @@ export class CashierOrderController {
       requestContext.getStore()?.requestId ?? null,
     );
   }
+
+  @Post(':id/additional-orders')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiBody({ type: AdditionalOrderRequestDto })
+  @ApiEnvelopeResponse(StaffOrderDetailResponseDto, { status: 201 })
+  @ApiOperation({
+    operationId: 'createAdditionalCashierOrder',
+    summary: 'Create a new invoice from an active table order',
+  })
+  async additional(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param({ schema: orderIdParamsSchema }) params: { id: string },
+    @Body({ schema: additionalOrderSchema }) input: AdditionalOrderInput,
+    @Headers('idempotency-key') key: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<unknown> {
+    return unwrapReplay(
+      await this.ordersService.createAdditionalOrder(
+        actor,
+        params.id,
+        input,
+        key,
+        requestContext.getStore()?.requestId ?? null,
+      ),
+      response,
+    );
+  }
+
+  @Post(':id/void')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiHeader({ name: 'X-Action-Pin', required: true })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['reason'],
+      properties: { reason: { type: 'string', minLength: 1, maxLength: 200 } },
+    },
+  })
+  @ApiEnvelopeResponse(VoidOrderResponseDto)
+  @ApiOperation({
+    operationId: 'voidCashierOrder',
+    summary: 'Void an unpaid order with Owner authorization',
+  })
+  async voidOrder(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param({ schema: orderIdParamsSchema }) params: { id: string },
+    @Body({ schema: voidOrderSchema }) input: VoidOrderInput,
+    @Headers('x-action-pin') actionPin: string | undefined,
+    @Headers('idempotency-key') key: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<unknown> {
+    return unwrapReplay(
+      await this.ordersService.voidOrder(
+        actor,
+        params.id,
+        input,
+        actionPin ?? '',
+        key,
+        requestContext.getStore()?.requestId ?? null,
+      ),
+      response,
+    );
+  }
+
+  @Get(':id/receipt')
+  @ApiEnvelopeResponse(ReceiptResponseDto)
+  @ApiOperation({
+    operationId: 'getCashierReceipt',
+    summary: 'Get printable receipt data for a paid order',
+  })
+  receipt(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param({ schema: orderIdParamsSchema }) params: { id: string },
+  ): Promise<unknown> {
+    return this.ordersService.receipt(actor, params.id);
+  }
+}
+
+function unwrapReplay<T>(
+  result: T | { data: T; replay: boolean },
+  response: Response,
+): T {
+  if (typeof result === 'object' && result !== null && 'replay' in result) {
+    if (result.replay) response.setHeader('X-Idempotent-Replay', 'true');
+    return result.data;
+  }
+  return result;
 }

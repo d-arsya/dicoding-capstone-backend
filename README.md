@@ -4,7 +4,7 @@ Backend NestJS untuk SaaS operasional restoran, dengan Banyu Bening Resto sebaga
 
 ## Release aktif
 
-Versi backend aktif adalah `v0.6.2`, yaitu patch stabil untuk order, pagination Cashier, dan observability di atas fondasi SaaS multi-tenant `v0.6.0`. Versi frontend berjalan independen; frontend `v0.4.0` memakai `v0.6.2` sebagai baseline minimum untuk Customer QR Ordering dan Cashier.
+Versi backend aktif adalah `v0.7.0`, dengan shared Cashier shift, additional invoice, void berotorisasi Owner, manual QRIS Cashier, dan receipt. Versi frontend berjalan independen; frontend `v0.6.0` memakai backend `v0.7.0` sebagai baseline minimum.
 
 Riwayat perubahan tersedia di [Changelog](CHANGELOG.md), sedangkan urutan milestone berikutnya tersedia di [Backend Release Roadmap](docs/backend-release-roadmap.md).
 

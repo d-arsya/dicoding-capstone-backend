@@ -38,6 +38,7 @@ export class OrderResponseDto {
       'ready',
       'delivered',
       'expired',
+      'voided',
     ],
   })
   status!: string;
@@ -50,9 +51,13 @@ export class OrderResponseDto {
       'rejected',
       'paid',
       'expired',
+      'voided',
     ],
   })
   paymentStatus!: string;
+  @ApiProperty({ enum: ['customer', 'cashier'] }) source!: string;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  sourceOrderId!: string | null;
   @ApiProperty({ example: 212000 }) subtotal!: number;
   @ApiProperty({ example: 1100 }) taxRateBps!: number;
   @ApiProperty({ example: 23320 }) taxAmount!: number;
@@ -74,6 +79,7 @@ export class OrderResponseDto {
 
 export class OrderQueueResponseDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) tableId!: string;
   @ApiProperty() invoiceNumber!: string;
   @ApiProperty() tableCode!: string;
   @ApiProperty() tableName!: string;
@@ -90,6 +96,7 @@ export class OrderQueueResponseDto {
       'ready',
       'delivered',
       'expired',
+      'voided',
     ],
   })
   status!: string;
@@ -102,9 +109,13 @@ export class OrderQueueResponseDto {
       'rejected',
       'paid',
       'expired',
+      'voided',
     ],
   })
   paymentStatus!: string;
+  @ApiProperty({ enum: ['customer', 'cashier'] }) source!: string;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  sourceOrderId!: string | null;
   @ApiProperty({ format: 'date-time' }) expiresAt!: string;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
 }
@@ -124,6 +135,7 @@ export class OrderHistoryResponseDto {
       'ready',
       'delivered',
       'expired',
+      'voided',
     ],
     nullable: true,
   })
@@ -136,6 +148,7 @@ export class OrderHistoryResponseDto {
       'ready',
       'delivered',
       'expired',
+      'voided',
     ],
   })
   toStatus!: string;

@@ -633,6 +633,21 @@ export class CatalogService {
     };
   }
 
+  async getCashierCatalog(tenantId: string) {
+    const table = await this.dataSource
+      .getRepository(RestaurantTableEntity)
+      .findOne({
+        where: { tenantId, isActive: true },
+        order: { sortOrder: 'ASC', id: 'ASC' },
+      });
+    if (!table)
+      throw new NotFoundException({
+        code: 'TABLE_NOT_FOUND',
+        message: 'No active table is available',
+      });
+    return this.getPublicCatalog(table.qrToken);
+  }
+
   private async toMenuItem(
     item: MenuItemEntity,
     includeOptions: boolean,

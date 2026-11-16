@@ -4,10 +4,29 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 
 ## [Unreleased]
 
+Belum ada perubahan setelah `v0.7.0`.
+
+## [0.7.0] - 2026-11-16
+
 ### Added
 
 - Seeder development deterministik berbasis factory untuk data demo katalog, inventory/BOM, order, pembayaran, dan histori tenant Banyu Bening.
 - Guard seeder membatasi reset hanya pada `NODE_ENV=development` dan database loopback; konfigurasi restoran serta user existing tetap dipertahankan.
+- Shared Cashier shift tenant dengan opening/counting cash, settlement attachment, persisted closing totals, dan signed variance.
+- Cashier additional invoice, void pesanan belum dibayar dengan PIN Owner, manual QRIS khusus order Cashier, serta receipt data tanpa nomor telepon atau bukti pembayaran.
+
+### Changed
+
+- Settlement Tunai, penerimaan bukti QRIS publik, dan manual QRIS kini memerlukan shift aktif dan tetap memakai transaksi stok/HPP yang sama.
+- Order dan payment state mendukung source/void metadata dengan composite tenant foreign key serta proof attempt `cancelled`.
+
+### Fixed
+
+- Idempotency shift tidak lagi mencoba memakai foreign key `resource_id` khusus order; migration lanjutan membuat kolom tersebut nullable untuk scope non-order.
+
+### Known limitations
+
+- Migration `CreateCashierOperations20261116130000` harus direhearsal dan dijalankan manual sebelum runtime v0.7; migration down tidak boleh dijalankan setelah data v0.7 terbentuk.
 
 ## [0.6.2] - 2026-11-16
 

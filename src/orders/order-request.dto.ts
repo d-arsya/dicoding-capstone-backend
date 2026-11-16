@@ -21,3 +21,10 @@ export class CreateOrderRequestDto {
   @ApiProperty({ type: [CreateOrderItemRequestDto] })
   items!: CreateOrderItemRequestDto[];
 }
+
+export class AdditionalOrderRequestDto {
+  @ApiProperty({ enum: ['cash', 'qris'] })
+  paymentMethod!: string;
+  @ApiProperty({ type: [CreateOrderItemRequestDto] })
+  items!: CreateOrderItemRequestDto[];
+}

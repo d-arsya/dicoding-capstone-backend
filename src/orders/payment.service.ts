@@ -26,6 +26,7 @@ import {
   OrderEntity,
   OrderPaymentMethod,
   OrderPaymentStatus,
+  OrderSource,
   OrderStatus,
 } from './entities/order.entity.js';
 import { OrderItemEntity } from './entities/order-item.entity.js';
@@ -47,6 +48,7 @@ import type {
   ProofRejectInput,
   ProofUploadInput,
 } from './payment.schemas.js';
+import { CashierShiftService } from './cashier-shift.service.js';
 
 const PROOF_TTL_SECONDS = 300;
 const MAX_PROOF_ATTEMPTS = 3;
@@ -61,6 +63,7 @@ export class PaymentService {
     private readonly s3: S3StorageClient,
     private readonly centrifugo: CentrifugoClient,
     private readonly outbox: OutboxService,
+    private readonly shifts: CashierShiftService,
   ) {}
 
   async createProofUpload(token: string, input: ProofUploadInput) {
@@ -233,6 +236,24 @@ export class PaymentService {
     );
   }
 
+  async confirmManualQris(
+    orderId: string,
+    input: ProofAcceptInput,
+    user: AuthenticatedUser,
+    key: string | undefined,
+    requestId: string | null,
+  ) {
+    return this.settle(
+      orderId,
+      OrderPaymentMethod.QRIS,
+      user,
+      key,
+      requestId,
+      input.externalReference ?? null,
+      true,
+    );
+  }
+
   async acceptProof(
     orderId: string,
     attemptId: string,
@@ -271,6 +292,7 @@ export class PaymentService {
         throw this.proofNotReviewable();
       if (order.paymentMethod !== OrderPaymentMethod.QRIS)
         throw this.paymentMethodMismatch();
+      const shift = await this.shifts.requireOpen(manager, user.tenantId);
       const result = await this.consumeAndMarkPaid(
         manager,
         order,
@@ -278,6 +300,7 @@ export class PaymentService {
         user,
         requestId,
         input.externalReference ?? null,
+        shift.id,
       );
       attempt.status = PaymentProofStatus.ACCEPTED;
       attempt.reviewedBy = user.id;
@@ -576,6 +599,7 @@ export class PaymentService {
     key: string | undefined,
     requestId: string | null,
     externalReference: string | null,
+    manualQris = false,
   ) {
     return this.dataSource.transaction(async (manager) => {
       const operation =
@@ -594,6 +618,16 @@ export class PaymentService {
       if (replay) return { data: replay, replay: true };
       const payment = await this.lockPayment(manager, user.tenantId, orderId);
       if (order.paymentMethod !== method) throw this.paymentMethodMismatch();
+      if (
+        manualQris &&
+        (order.source !== OrderSource.CASHIER ||
+          order.paymentStatus !== OrderPaymentStatus.PENDING_PAYMENT)
+      )
+        throw new ConflictException({
+          code: 'MANUAL_QRIS_NOT_ALLOWED',
+          message:
+            'Manual QRIS confirmation is only available for cashier orders',
+        });
       if (
         order.status === OrderStatus.EXPIRED ||
         order.expiresAt.getTime() <= Date.now()
@@ -641,9 +675,13 @@ export class PaymentService {
         (method === OrderPaymentMethod.CASH &&
           order.paymentStatus !== OrderPaymentStatus.PENDING_PAYMENT) ||
         (method === OrderPaymentMethod.QRIS &&
-          order.paymentStatus !== OrderPaymentStatus.PENDING_VERIFICATION)
+          order.paymentStatus !==
+            (manualQris
+              ? OrderPaymentStatus.PENDING_PAYMENT
+              : OrderPaymentStatus.PENDING_VERIFICATION))
       )
         throw this.paymentNotPayable();
+      const shift = await this.shifts.requireOpen(manager, user.tenantId);
       const result = await this.consumeAndMarkPaid(
         manager,
         order,
@@ -651,6 +689,7 @@ export class PaymentService {
         user,
         requestId,
         externalReference,
+        shift.id,
       );
       await this.saveIdempotencyResponse(
         manager,
@@ -671,6 +710,7 @@ export class PaymentService {
     user: AuthenticatedUser,
     requestId: string | null,
     externalReference: string | null,
+    shiftId: string,
   ) {
     const hpp = await this.consumeInventory(manager, order, user, requestId);
     order.status = OrderStatus.PAID;
@@ -686,6 +726,7 @@ export class PaymentService {
     payment.externalVerificationConfirmed =
       payment.method === OrderPaymentMethod.QRIS;
     payment.externalReference = externalReference;
+    payment.shiftId = shiftId;
     await manager.getRepository(OrderEntity).save(order);
     await manager.getRepository(PaymentEntity).save(payment);
     await this.setPaymentStatus(
