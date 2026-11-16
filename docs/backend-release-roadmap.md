@@ -1,6 +1,6 @@
 # Backend Release Roadmap
 
-Status: `v0.6.1` adalah patch stabil kontrak OpenAPI di atas fondasi SaaS `v0.6.0`; target capability berikutnya tetap `v0.7.0` Cashier operations
+Status: `v0.6.2` adalah patch stabil order dan observability di atas fondasi SaaS `v0.6.0`; target capability berikutnya tetap `v0.7.0` Cashier operations setelah frontend mencapai Inventory & BOM.
 
 Target operasional pertama: `v1.0.0`
 

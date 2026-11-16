@@ -4,12 +4,21 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 
 ## [Unreleased]
 
+Belum ada perubahan setelah `v0.6.2`.
+
+## [0.6.2] - 2026-11-16
+
 ### Fixed
 
+- Transformer safe integer kini menerima nilai nullable sehingga order dengan snapshot biaya opsional dapat disimpan tanpa error 500.
 - Cashier order queue kini mengembalikan envelope paginated standar dengan array pada `data` dan pagination pada `meta`, sesuai kontrak OpenAPI.
 - Log query database normal tidak lagi memenuhi output; slow query dan query gagal tetap mencatat operasi, relation, jumlah parameter, serta metadata aman tanpa SQL atau nilai parameter.
 - Log HTTP mencatat route template, bentuk body tanpa nilai, nama parameter/query, ukuran request/response, dan response error code.
 - Unhandled exception kini menyertakan request/response summary, error, dan stack terstruktur agar respons 500 dapat ditelusuri melalui request ID.
+
+### Compatibility
+
+- Tidak ada endpoint, entity, atau migration baru dari `v0.6.1`; patch ini menjadi baseline minimum frontend `v0.4.0`.
 
 ## [0.6.1] - 2026-11-15
 
@@ -182,6 +191,7 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 - Belum ada entity atau modul bisnis untuk authentication, katalog, meja, order, payment, inventory, reporting, maupun review.
 - Integration adapters baru menyediakan foundation dan health diagnostics; belum dipicu oleh business event.
 
+[0.6.2]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.6.2
 [0.6.1]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.6.1
 [0.6.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.6.0
 [0.5.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.5.0
