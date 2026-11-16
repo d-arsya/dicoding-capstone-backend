@@ -24,15 +24,22 @@ describe('seed factories', () => {
 
   it('keeps generated relationships valid', () => {
     const dataset = createSeedDataset(context);
+    const categoryIds = new Set(dataset.categories.map((c) => c.id));
     const menuIds = new Set(dataset.menu.map((item) => item.id));
-    const ingredientIds = new Set(dataset.ingredients.map((item) => item.id));
+    const optionGroupIds = new Set(
+      dataset.optionGroups.map((group) => group.id),
+    );
+
+    expect(dataset.menu.every((item) => categoryIds.has(item.categoryId))).toBe(
+      true,
+    );
     expect(
-      dataset.recipes.every((recipe) => menuIds.has(recipe.menuItemId)),
+      dataset.optionGroups.every((group) => menuIds.has(group.menuItemId)),
     ).toBe(true);
     expect(
-      dataset.recipes
-        .flatMap((recipe) => recipe.components)
-        .every((component) => ingredientIds.has(component.ingredientId)),
+      dataset.optionChoices.every((choice) =>
+        optionGroupIds.has(choice.groupId),
+      ),
     ).toBe(true);
   });
 });
