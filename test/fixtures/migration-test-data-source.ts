@@ -4,6 +4,8 @@ import { CreateRestaurantMasterData20261110150000 } from '../../src/database/mig
 import { CreateCustomerOrdering20261111120000 } from '../../src/database/migrations/20261111120000-CreateCustomerOrdering.js';
 import { CreateInventoryAndBom20261111140000 } from '../../src/database/migrations/20261111140000-CreateInventoryAndBom.js';
 import { CreatePaymentAndPos20261112100000 } from '../../src/database/migrations/20261112100000-CreatePaymentAndPos.js';
+import { CreateSaasTenantFoundation20261113120000 } from '../../src/database/migrations/20261113120000-CreateSaasTenantFoundation.js';
+import { AddPlatformTenantManagementIndexes20261113150000 } from '../../src/database/migrations/20261113150000-AddPlatformTenantManagementIndexes.js';
 
 export const authMigrations = [CreateAuthTables20261110120000];
 export const masterDataMigrations = [
@@ -21,6 +23,11 @@ export const inventoryMigrations = [
 export const paymentMigrations = [
   ...inventoryMigrations,
   CreatePaymentAndPos20261112100000,
+];
+export const saasMigrations = [
+  ...paymentMigrations,
+  CreateSaasTenantFoundation20261113120000,
+  AddPlatformTenantManagementIndexes20261113150000,
 ];
 
 export async function createMigrationTestDataSource(

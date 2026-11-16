@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { seedAuthUsers } from './fixtures/auth-seeder.js';
 import {
-  authMigrations,
   createMigrationTestDataSource,
+  saasMigrations,
 } from './fixtures/migration-test-data-source.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -11,7 +11,7 @@ describe.skipIf(!databaseUrl)('auth migration and test seeder', () => {
   it('creates auth tables and deterministic users', async () => {
     const dataSource = await createMigrationTestDataSource(
       databaseUrl!,
-      authMigrations,
+      saasMigrations,
     );
     try {
       await dataSource.runMigrations();
