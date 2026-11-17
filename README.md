@@ -4,7 +4,9 @@ Backend NestJS untuk SaaS operasional restoran, dengan Banyu Bening Resto sebaga
 
 ## Release aktif
 
-Versi backend aktif adalah `v0.7.0`, dengan shared Cashier shift, additional invoice, void berotorisasi Owner, manual QRIS Cashier, dan receipt. Versi frontend berjalan independen; frontend `v0.6.0` memakai backend `v0.7.0` sebagai baseline minimum.
+Versi backend aktif adalah `v0.8.0`, dengan Stock Opname tenant-scoped, snapshot hitungan per bahan, adjustment batch/ledger, dan riwayat read-only Owner. Versi frontend berjalan independen; frontend `v0.7.0` memakai backend `v0.8.0` sebagai baseline minimum.
+
+Development berikutnya menambahkan reporting Owner read-only dari transaksi `Paid`, shift, pembelian, dan adjustment Stock Opname tanpa mengklaim laba bersih atau laporan pajak resmi.
 
 Riwayat perubahan tersedia di [Changelog](CHANGELOG.md), sedangkan urutan milestone berikutnya tersedia di [Backend Release Roadmap](docs/backend-release-roadmap.md).
 
@@ -58,6 +60,7 @@ Backend berjalan di `http://localhost:4050`. Startup gagal jika variabel lingkun
 | `/api/v1/orders/*/transition`                                             | Transisi `paid → processing → ready → delivered` oleh Cashier.                                                        |
 | `/api/v1/public/orders/*/payment-proof-*`                                 | Upload/confirm proof QRIS melalui tracking token pelanggan.                                                           |
 | `/api/v1/ingredients`, `/api/v1/purchases`                                | Master ingredient, draft/receive purchase, stock batch, dan ledger untuk Owner/Admin.                                 |
+| `/api/v1/stock-opnames`                                                   | Penghitungan stok fisik, adjustment batch/ledger, dan riwayat tenant untuk Owner/Admin.                               |
 | `/api/v1/menu-items/:id/recipe`                                           | BOM menu dan signed option adjustment untuk Owner/Admin.                                                              |
 | `/api/v1/public/host-context`                                             | Surface hostname tervalidasi dan identitas tenant aman untuk bootstrap UI.                                            |
 | `/api/v1/platform/*`                                                      | Login Platform Admin environment dan lifecycle tenant.                                                                |

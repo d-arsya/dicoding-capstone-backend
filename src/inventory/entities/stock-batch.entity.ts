@@ -10,8 +10,21 @@ export class StockBatchEntity extends TenantOwnedEntity {
   @Column({ name: 'ingredient_id', type: 'uuid' })
   ingredientId!: string;
 
-  @Column({ name: 'purchase_item_id', type: 'uuid', unique: true })
-  purchaseItemId!: string;
+  @Column({
+    name: 'purchase_item_id',
+    type: 'uuid',
+    unique: true,
+    nullable: true,
+  })
+  purchaseItemId!: string | null;
+
+  @Column({
+    name: 'stock_opname_line_id',
+    type: 'uuid',
+    unique: true,
+    nullable: true,
+  })
+  stockOpnameLineId!: string | null;
 
   @Column({
     name: 'original_quantity',

@@ -8,6 +8,7 @@ import { CreateSaasTenantFoundation20261113120000 } from '../../src/database/mig
 import { AddPlatformTenantManagementIndexes20261113150000 } from '../../src/database/migrations/20261113150000-AddPlatformTenantManagementIndexes.js';
 import { CreateCashierOperations20261116130000 } from '../../src/database/migrations/20261116130000-CreateCashierOperations.js';
 import { AllowShiftIdempotencyRecords20261116150000 } from '../../src/database/migrations/20261116150000-AllowShiftIdempotencyRecords.js';
+import { CreateStockOpname20261117100000 } from '../../src/database/migrations/20261117100000-CreateStockOpname.js';
 
 export const authMigrations = [CreateAuthTables20261110120000];
 export const masterDataMigrations = [
@@ -36,15 +37,21 @@ export const cashierOperationsMigrations = [
   CreateCashierOperations20261116130000,
   AllowShiftIdempotencyRecords20261116150000,
 ];
+export const stockOpnameMigrations = [
+  ...cashierOperationsMigrations,
+  CreateStockOpname20261117100000,
+];
 
 export async function createMigrationTestDataSource(
   url: string,
   migrations: NonNullable<DataSourceOptions['migrations']>,
+  entities: NonNullable<DataSourceOptions['entities']> = [],
 ) {
   const dataSource = new DataSource({
     type: 'postgres',
     url,
     migrations,
+    entities,
     synchronize: false,
     migrationsRun: false,
   });

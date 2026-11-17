@@ -2,9 +2,21 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
-## [Unreleased]
+## [0.8.0] - 2026-11-17
 
-Belum ada perubahan setelah `v0.7.0`.
+### Added
+
+- Stock Opname tenant-scoped untuk penghitungan penuh atau bahan terpilih, snapshot per baris, optimistic revision, posting idempoten, dan riwayat read-only Owner.
+- Penyesuaian kehilangan mengalokasikan batch kedaluwarsa lebih dahulu lalu FEFO; penambahan stok membuat batch adjustment dengan nilai rupiah dan tanggal kedaluwarsa tervalidasi.
+
+### Changed
+
+- Stock batch dapat berasal dari purchase atau baris Stock Opname dengan constraint sumber eksklusif; shortage operasional diselesaikan saat bahan dihitung tanpa mengubah HPP historis order.
+
+### Known limitations
+
+- Migration `CreateStockOpname20261117100000` harus dijalankan sebelum runtime Stock Opname dan tidak boleh di-down setelah adjustment diposting.
+- Generated OpenAPI frontend dan acceptance browser Admin/Owner masih harus diselesaikan pada environment deployment.
 
 ## [0.7.0] - 2026-11-16
 

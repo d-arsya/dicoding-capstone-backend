@@ -113,6 +113,8 @@ try {
       'menu_recipes',
       'stock_ledger_entries',
       'stock_batches',
+      'stock_opname_lines',
+      'stock_opnames',
       'purchase_items',
       'purchases',
       'ingredients',

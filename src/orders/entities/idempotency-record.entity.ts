@@ -20,7 +20,7 @@ export class IdempotencyRecordEntity extends TenantOwnedEntity {
   id!: string;
 
   @Column({ name: 'scope_type', type: 'varchar', length: 16 })
-  scopeType!: 'table' | 'order' | 'user' | 'shift';
+  scopeType!: 'table' | 'order' | 'user' | 'shift' | 'stock_opname';
 
   @Column({ name: 'scope_id', type: 'uuid' })
   scopeId!: string;

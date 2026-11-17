@@ -14,6 +14,9 @@ import { PurchaseItemEntity } from './entities/purchase-item.entity.js';
 import { PurchaseEntity } from './entities/purchase.entity.js';
 import { StockBatchEntity } from './entities/stock-batch.entity.js';
 import { StockLedgerEntryEntity } from './entities/stock-ledger-entry.entity.js';
+import { InventoryShortageEntity } from './entities/inventory-shortage.entity.js';
+import { StockOpnameEntity } from './entities/stock-opname.entity.js';
+import { StockOpnameLineEntity } from './entities/stock-opname-line.entity.js';
 import {
   IngredientController,
   MenuRecipeController,
@@ -22,6 +25,10 @@ import {
   StockLedgerController,
 } from './inventory.controller.js';
 import { InventoryService } from './inventory.service.js';
+import { StockOpnameController } from './stock-opname.controller.js';
+import { StockOpnameService } from './stock-opname.service.js';
+import { IdempotencyRecordEntity } from '../orders/entities/idempotency-record.entity.js';
+import { UserEntity } from '../auth/entities/user.entity.js';
 
 @Module({
   imports: [
@@ -33,6 +40,11 @@ import { InventoryService } from './inventory.service.js';
       PurchaseItemEntity,
       StockBatchEntity,
       StockLedgerEntryEntity,
+      InventoryShortageEntity,
+      StockOpnameEntity,
+      StockOpnameLineEntity,
+      IdempotencyRecordEntity,
+      UserEntity,
       MenuRecipeEntity,
       MenuRecipeComponentEntity,
       MenuRecipeOptionAdjustmentEntity,
@@ -47,9 +59,10 @@ import { InventoryService } from './inventory.service.js';
     PurchaseController,
     StockBatchController,
     StockLedgerController,
+    StockOpnameController,
     MenuRecipeController,
   ],
-  providers: [InventoryService],
+  providers: [InventoryService, StockOpnameService],
   exports: [InventoryService],
 })
 export class InventoryModule {}

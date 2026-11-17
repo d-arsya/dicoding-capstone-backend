@@ -43,6 +43,9 @@ export class InventoryShortageEntity extends TenantOwnedEntity {
   @Column({ name: 'resolved_at', type: 'timestamptz', nullable: true })
   resolvedAt!: Date | null;
 
+  @Column({ name: 'resolved_by_opname_line_id', type: 'uuid', nullable: true })
+  resolvedByOpnameLineId!: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 }
