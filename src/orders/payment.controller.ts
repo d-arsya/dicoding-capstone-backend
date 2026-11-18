@@ -46,12 +46,16 @@ import {
   type ProofRejectInput,
   type ProofUploadInput,
 } from './payment.schemas.js';
+import { PaymentProofService } from './payment-proof.service.js';
 import { PaymentService } from './payment.service.js';
 
 @ApiTags('Payment')
 @Controller('public/orders')
 export class PublicPaymentController {
-  constructor(private readonly paymentService: PaymentService) {}
+  constructor(
+    private readonly paymentService: PaymentService,
+    private readonly paymentProofService: PaymentProofService,
+  ) {}
 
   @Post(':orderToken/payment-proof-upload')
   @SkipCsrf()
@@ -66,7 +70,7 @@ export class PublicPaymentController {
     @Param('orderToken') token: string,
     @Body({ schema: proofUploadSchema }) input: ProofUploadInput,
   ) {
-    return this.paymentService.createProofUpload(token, input);
+    return this.paymentProofService.createProofUpload(token, input);
   }
 
   @Post(':orderToken/payment-proof-confirm')
@@ -85,7 +89,7 @@ export class PublicPaymentController {
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const result = await this.paymentService.confirmProof(
+    const result = await this.paymentProofService.confirmProof(
       token,
       input,
       idempotencyKey,
@@ -113,7 +117,10 @@ export class PublicPaymentController {
 @Roles(UserRole.CASHIER)
 @Controller('orders')
 export class CashierPaymentController {
-  constructor(private readonly paymentService: PaymentService) {}
+  constructor(
+    private readonly paymentService: PaymentService,
+    private readonly paymentProofService: PaymentProofService,
+  ) {}
 
   @Post(':id/confirm-cash')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
@@ -181,7 +188,7 @@ export class CashierPaymentController {
     @Res({ passthrough: true }) response: Response,
   ) {
     return unwrapReplay(
-      await this.paymentService.acceptProof(
+      await this.paymentProofService.acceptProof(
         params.id,
         params.attemptId,
         input,
@@ -209,7 +216,7 @@ export class CashierPaymentController {
     @Res({ passthrough: true }) response: Response,
   ) {
     return unwrapReplay(
-      await this.paymentService.rejectProof(
+      await this.paymentProofService.rejectProof(
         params.id,
         params.attemptId,
         input,
@@ -232,7 +239,7 @@ export class CashierPaymentController {
     params: { id: string; attemptId: string },
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.paymentService.accessProof(
+    return this.paymentProofService.accessProof(
       params.id,
       params.attemptId,
       user,
