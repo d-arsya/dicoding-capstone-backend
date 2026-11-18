@@ -2,6 +2,21 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
+## [0.9.0] - 2026-11-18
+
+### Added
+
+- Reporting Owner tenant-scoped untuk transaksi Paid, HPP tercakup, top menu, shift ditutup, pembelian diterima, adjustment Stock Opname, stok kritis, dan batch kedaluwarsa.
+- Riwayat shift ditutup dengan pagination dan indeks reporting aditif untuk jalur tanggal utama.
+
+### Compatibility
+
+- Migration `AddReportingIndexes20261118100000` hanya menambah indeks parsial; jalankan pada production agar query laporan tetap cepat. Endpoint `/api/v1/reports/*` hanya dapat diakses Owner dan tetap memakai envelope API standar.
+
+### Known limitations
+
+- Acceptance browser Owner untuk dashboard reporting masih harus diselesaikan pada environment deployment.
+
 ## [0.8.0] - 2026-11-17
 
 ### Added

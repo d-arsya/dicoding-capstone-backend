@@ -19,6 +19,7 @@ import { CsrfGuard } from './auth/csrf.guard.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { TrustedIngressMiddleware } from './tenancy/trusted-ingress.middleware.js';
 import { PlatformModule } from './platform/platform.module.js';
+import { ReportingModule } from './reporting/reporting.module.js';
 
 @Module({
   imports: [
@@ -92,6 +93,7 @@ import { PlatformModule } from './platform/platform.module.js';
     TablesModule,
     OrdersModule,
     InventoryModule,
+    ReportingModule,
     HealthModule,
   ],
   providers: [

@@ -1,6 +1,6 @@
 # Backend Release Roadmap
 
-Status: `v0.8.0` Stock Opname telah dirilis; development berikutnya adalah reporting Owner read-only sebagai vertical slice menuju `v0.9.0`.
+Status: `v0.9.0` reporting Owner read-only telah dirilis; development berikutnya adalah customer feedback menuju `v0.10.0`.
 
 Target operasional pertama: `v1.0.0`
 

@@ -9,6 +9,7 @@ import { AddPlatformTenantManagementIndexes20261113150000 } from '../../src/data
 import { CreateCashierOperations20261116130000 } from '../../src/database/migrations/20261116130000-CreateCashierOperations.js';
 import { AllowShiftIdempotencyRecords20261116150000 } from '../../src/database/migrations/20261116150000-AllowShiftIdempotencyRecords.js';
 import { CreateStockOpname20261117100000 } from '../../src/database/migrations/20261117100000-CreateStockOpname.js';
+import { AddReportingIndexes20261118100000 } from '../../src/database/migrations/20261118100000-AddReportingIndexes.js';
 
 export const authMigrations = [CreateAuthTables20261110120000];
 export const masterDataMigrations = [
@@ -40,6 +41,10 @@ export const cashierOperationsMigrations = [
 export const stockOpnameMigrations = [
   ...cashierOperationsMigrations,
   CreateStockOpname20261117100000,
+];
+export const reportingMigrations = [
+  ...stockOpnameMigrations,
+  AddReportingIndexes20261118100000,
 ];
 
 export async function createMigrationTestDataSource(
