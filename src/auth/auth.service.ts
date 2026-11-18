@@ -401,7 +401,7 @@ export class AuthService {
     manager: EntityManager,
     input: {
       tenantId?: string;
-      actorUserId?: string;
+      actorUserId?: string | undefined;
       action: string;
       targetType?: string;
       targetId?: string;

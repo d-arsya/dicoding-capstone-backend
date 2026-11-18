@@ -1122,6 +1122,13 @@ export class OrdersService {
       );
       const lineTotal =
         (BigInt(menu.price) + optionDelta) * BigInt(item.quantity);
+      const inventory = await this.inventoryService.resolveMenuRequirements(
+        manager,
+        tenantId,
+        menu.id,
+        item.optionChoiceIds,
+        item.quantity,
+      );
       result.push({
         id: randomUUID(),
         menuItemId: menu.id,
@@ -1142,20 +1149,10 @@ export class OrdersService {
             optionChoiceId: choice.id,
           };
         }),
-        inventoryRequirements: [],
-        inventoryRevision: null,
-        inventoryTracked: false,
+        inventoryRequirements: inventory.requirements,
+        inventoryRevision: inventory.revision,
+        inventoryTracked: inventory.tracked,
       });
-      const inventory = await this.inventoryService.resolveMenuRequirements(
-        manager,
-        tenantId,
-        menu.id,
-        item.optionChoiceIds,
-        item.quantity,
-      );
-      result[result.length - 1].inventoryRequirements = inventory.requirements;
-      result[result.length - 1].inventoryRevision = inventory.revision;
-      result[result.length - 1].inventoryTracked = inventory.tracked;
     }
     await this.inventoryService.assertCartStock(
       manager,

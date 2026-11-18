@@ -433,9 +433,9 @@ export class ReportingService {
       .getRawMany()) as Array<Record<string, string>>;
     const critical = criticalRows
       .map((row) => ({
-        id: row.id,
-        name: row.name,
-        baseUnit: row.baseunit,
+        id: String(row.id),
+        name: String(row.name),
+        baseUnit: String(row.baseunit),
         validQuantity: safeReportingInteger(row.validquantity),
         lowStockThreshold: safeReportingInteger(row.threshold),
         status:

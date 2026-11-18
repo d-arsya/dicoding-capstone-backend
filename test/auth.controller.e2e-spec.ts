@@ -38,16 +38,22 @@ describe('AuthController (HTTP)', () => {
     }).compile();
     application = module.createNestApplication();
     application.use(cookieParser());
-    application.use((request: any, _response: any, next: () => void) => {
-      request.surfaceContext = {
-        surface: 'tenant',
-        hostname: 'banyubening.tumbass.localhost',
-        tenant: {
-          id: '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db001',
-        },
-      };
-      next();
-    });
+    application.use(
+      (
+        request: { surfaceContext?: unknown },
+        _response: unknown,
+        next: () => void,
+      ) => {
+        request.surfaceContext = {
+          surface: 'tenant',
+          hostname: 'banyubening.tumbass.localhost',
+          tenant: {
+            id: '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db001',
+          },
+        };
+        next();
+      },
+    );
     application.useGlobalInterceptors(new ApiResponseInterceptor());
     await application.init();
   });

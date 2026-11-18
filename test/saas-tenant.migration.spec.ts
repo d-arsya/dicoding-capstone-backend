@@ -41,7 +41,7 @@ describe.skipIf(!databaseUrl)('SaaS tenant migration', () => {
 
     const dataSource = new DataSource({
       type: 'postgres',
-      url: databaseUrl,
+      url: databaseUrl!,
       migrations: [
         ...baselineMigrations,
         CreateSaasTenantFoundation20261113120000,
