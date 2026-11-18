@@ -9,7 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBody, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard, RolesGuard, SessionGuard } from '../auth/auth.guards.js';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import { UserRole, type AuthenticatedUser } from '../auth/auth.types.js';
@@ -60,18 +60,6 @@ export class TablesController {
   @ApiOperation({
     operationId: 'createTable',
     summary: 'Create a restaurant table',
-  })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        code: { type: 'string' },
-        name: { type: 'string' },
-        sortOrder: { type: 'integer' },
-        isActive: { type: 'boolean' },
-      },
-      required: ['code', 'name'],
-    },
   })
   create(
     @CurrentUser() actor: AuthenticatedUser,

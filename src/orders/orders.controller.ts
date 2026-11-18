@@ -13,7 +13,6 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
-  ApiBody,
   ApiCookieAuth,
   ApiHeader,
   ApiOperation,
@@ -42,10 +41,6 @@ import {
   OrderQueueResponseDto,
   StaffOrderDetailResponseDto,
 } from './order-response.dto.js';
-import {
-  AdditionalOrderRequestDto,
-  CreateOrderRequestDto,
-} from './order-request.dto.js';
 import { OrdersService } from './orders.service.js';
 import {
   additionalOrderSchema,
@@ -68,7 +63,6 @@ export class PublicOrderController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(201)
   @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiBody({ type: CreateOrderRequestDto })
   @ApiEnvelopeResponse(OrderResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'createPublicOrder',
@@ -160,7 +154,6 @@ export class CashierOrderController {
 
   @Post(':id/additional-orders')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiBody({ type: AdditionalOrderRequestDto })
   @ApiEnvelopeResponse(StaffOrderDetailResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'createAdditionalCashierOrder',
@@ -189,13 +182,6 @@ export class CashierOrderController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiHeader({ name: 'X-Action-Pin', required: true })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['reason'],
-      properties: { reason: { type: 'string', minLength: 1, maxLength: 200 } },
-    },
-  })
   @ApiEnvelopeResponse(VoidOrderResponseDto)
   @ApiOperation({
     operationId: 'voidCashierOrder',

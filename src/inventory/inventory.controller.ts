@@ -13,7 +13,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  ApiBody,
   ApiCookieAuth,
   ApiHeader,
   ApiOperation,
@@ -86,18 +85,6 @@ export class IngredientController {
   @Post()
   @Roles(UserRole.ADMIN)
   @ApiEnvelopeResponse(IngredientResponseDto, { status: 201 })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        baseUnit: { type: 'string', enum: ['gram', 'milliliter', 'piece'] },
-        requiresExpiry: { type: 'boolean' },
-        lowStockThreshold: { type: 'integer' },
-      },
-      required: ['name', 'baseUnit'],
-    },
-  })
   @ApiOperation({
     operationId: 'createIngredient',
     summary: 'Create an ingredient',
@@ -126,17 +113,6 @@ export class IngredientController {
   @Patch(':id')
   @Roles(UserRole.ADMIN)
   @ApiEnvelopeResponse(IngredientResponseDto)
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        requiresExpiry: { type: 'boolean' },
-        lowStockThreshold: { type: 'integer' },
-        isActive: { type: 'boolean' },
-      },
-    },
-  })
   @ApiOperation({
     operationId: 'updateIngredient',
     summary: 'Update an ingredient',
@@ -180,31 +156,6 @@ export class PurchaseController {
   @Post()
   @Roles(UserRole.ADMIN)
   @ApiEnvelopeResponse(PurchaseResponseDto, { status: 201 })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        purchasedOn: { type: 'string', format: 'date' },
-        supplierName: { type: 'string', nullable: true },
-        referenceNumber: { type: 'string', nullable: true },
-        note: { type: 'string', nullable: true },
-        items: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              ingredientId: { type: 'string', format: 'uuid' },
-              quantity: { type: 'integer' },
-              totalCost: { type: 'integer' },
-              expiresOn: { type: 'string', format: 'date' },
-            },
-            required: ['ingredientId', 'quantity', 'totalCost'],
-          },
-        },
-      },
-      required: ['purchasedOn', 'items'],
-    },
-  })
   @ApiOperation({
     operationId: 'createPurchase',
     summary: 'Create a purchase draft',
@@ -229,18 +180,6 @@ export class PurchaseController {
   @Patch(':id')
   @Roles(UserRole.ADMIN)
   @ApiEnvelopeResponse(PurchaseResponseDto)
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        purchasedOn: { type: 'string', format: 'date' },
-        supplierName: { type: 'string', nullable: true },
-        referenceNumber: { type: 'string', nullable: true },
-        note: { type: 'string', nullable: true },
-        items: { type: 'array', items: { type: 'object' } },
-      },
-    },
-  })
   @ApiOperation({
     operationId: 'updatePurchase',
     summary: 'Update a purchase draft',
@@ -265,13 +204,6 @@ export class PurchaseController {
     name: 'Idempotency-Key',
     required: true,
     description: 'UUID v4 used to make receive exactly-once',
-  })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: { receivedAt: { type: 'string', format: 'date-time' } },
-      required: ['receivedAt'],
-    },
   })
   @ApiEnvelopeResponse(PurchaseResponseDto)
   @ApiOperation({
@@ -388,17 +320,6 @@ export class MenuRecipeController {
   @Put(':id/recipe')
   @Roles(UserRole.ADMIN)
   @ApiEnvelopeResponse(MenuRecipeResponseDto)
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        expectedRevision: { type: 'integer' },
-        components: { type: 'array', items: { type: 'object' } },
-        optionAdjustments: { type: 'array', items: { type: 'object' } },
-      },
-      required: ['expectedRevision', 'components', 'optionAdjustments'],
-    },
-  })
   @ApiOperation({
     operationId: 'replaceMenuRecipe',
     summary: 'Replace a menu recipe',

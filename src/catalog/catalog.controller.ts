@@ -10,7 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBody, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard, RolesGuard, SessionGuard } from '../auth/auth.guards.js';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import { UserRole, type AuthenticatedUser } from '../auth/auth.types.js';
@@ -87,18 +87,6 @@ export class CategoryController {
     operationId: 'createCategory',
     summary: 'Create a menu category',
   })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        description: { type: 'string', nullable: true },
-        sortOrder: { type: 'integer' },
-        isActive: { type: 'boolean' },
-      },
-      required: ['name'],
-    },
-  })
   create(
     @CurrentUser() actor: AuthenticatedUser,
     @Body({ schema: categoryCreateSchema }) input: CategoryCreateInput,
@@ -166,21 +154,6 @@ export class MenuController {
   @ApiOperation({
     operationId: 'createMenuItem',
     summary: 'Create a menu item',
-  })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        categoryId: { type: 'string', format: 'uuid' },
-        name: { type: 'string' },
-        description: { type: 'string', nullable: true },
-        price: { type: 'integer' },
-        sortOrder: { type: 'integer' },
-        isActive: { type: 'boolean' },
-        isAvailable: { type: 'boolean' },
-      },
-      required: ['categoryId', 'name', 'price'],
-    },
   })
   create(
     @CurrentUser() actor: AuthenticatedUser,
