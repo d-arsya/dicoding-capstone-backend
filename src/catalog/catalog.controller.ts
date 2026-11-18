@@ -51,7 +51,9 @@ import {
   type MenuOptionGroupCreateInput,
   type MenuOptionGroupUpdateInput,
 } from './catalog.schemas.js';
-import { CatalogService } from './catalog.service.js';
+import { CategoryService } from './category.service.js';
+import { MenuOptionService } from './menu-option.service.js';
+import { MenuService } from './menu.service.js';
 import { MenuImageUploadResponseDto } from './catalog-upload-response.dto.js';
 import {
   CategoryResponseDto,
@@ -66,7 +68,7 @@ import {
 @ApiTags('Kategori')
 @Controller('categories')
 export class CategoryController {
-  constructor(private readonly catalogService: CatalogService) {}
+  constructor(private readonly categoryService: CategoryService) {}
 
   @Get()
   @ApiPaginatedResponse(CategoryResponseDto)
@@ -78,7 +80,7 @@ export class CategoryController {
     @CurrentUser() actor: AuthenticatedUser,
     @Query({ schema: categoryListSchema }) input: CategoryListInput,
   ) {
-    return this.catalogService.listCategories(actor, input);
+    return this.categoryService.listCategories(actor, input);
   }
 
   @Post()
@@ -91,7 +93,7 @@ export class CategoryController {
     @CurrentUser() actor: AuthenticatedUser,
     @Body({ schema: categoryCreateSchema }) input: CategoryCreateInput,
   ) {
-    return this.catalogService.createCategory(actor, input, this.requestId());
+    return this.categoryService.createCategory(actor, input, this.requestId());
   }
 
   @Patch(':id')
@@ -105,7 +107,7 @@ export class CategoryController {
     @Param({ schema: categoryIdParamsSchema }) params: { id: string },
     @Body({ schema: categoryUpdateSchema }) input: CategoryUpdateInput,
   ) {
-    return this.catalogService.updateCategory(
+    return this.categoryService.updateCategory(
       actor,
       params.id,
       input,
@@ -124,7 +126,10 @@ export class CategoryController {
 @ApiTags('Menu')
 @Controller('menu-items')
 export class MenuController {
-  constructor(private readonly catalogService: CatalogService) {}
+  constructor(
+    private readonly menuService: MenuService,
+    private readonly menuOptionService: MenuOptionService,
+  ) {}
 
   @Get()
   @ApiPaginatedResponse(MenuItemResponseDto)
@@ -133,7 +138,7 @@ export class MenuController {
     @CurrentUser() actor: AuthenticatedUser,
     @Query({ schema: menuItemListSchema }) input: MenuItemListInput,
   ) {
-    return this.catalogService.listMenuItems(actor, input);
+    return this.menuService.listMenuItems(actor, input);
   }
 
   @Get(':id')
@@ -146,7 +151,7 @@ export class MenuController {
     @CurrentUser() actor: AuthenticatedUser,
     @Param({ schema: menuItemIdParamsSchema }) params: { id: string },
   ) {
-    return this.catalogService.getMenuItem(actor.tenantId, params.id);
+    return this.menuService.getMenuItem(actor.tenantId, params.id);
   }
 
   @Post()
@@ -159,7 +164,7 @@ export class MenuController {
     @CurrentUser() actor: AuthenticatedUser,
     @Body({ schema: menuItemCreateSchema }) input: MenuItemCreateInput,
   ) {
-    return this.catalogService.createMenuItem(actor, input, this.requestId());
+    return this.menuService.createMenuItem(actor, input, this.requestId());
   }
 
   @Patch(':id')
@@ -173,7 +178,7 @@ export class MenuController {
     @Param({ schema: menuItemIdParamsSchema }) params: { id: string },
     @Body({ schema: menuItemUpdateSchema }) input: MenuItemUpdateInput,
   ) {
-    return this.catalogService.updateMenuItem(
+    return this.menuService.updateMenuItem(
       actor,
       params.id,
       input,
@@ -193,7 +198,7 @@ export class MenuController {
     @Body({ schema: menuOptionGroupCreateSchema })
     input: MenuOptionGroupCreateInput,
   ) {
-    return this.catalogService.createOptionGroup(
+    return this.menuOptionService.createOptionGroup(
       actor,
       params.id,
       input,
@@ -213,7 +218,7 @@ export class MenuController {
     @Param({ schema: menuItemIdParamsSchema }) params: { id: string },
     @Body({ schema: imageUploadSchema }) input: ImageUploadInput,
   ) {
-    return this.catalogService.createImageUpload(
+    return this.menuService.createImageUpload(
       actor,
       params.id,
       input,
@@ -233,7 +238,7 @@ export class MenuController {
     @Param({ schema: menuItemIdParamsSchema }) params: { id: string },
     @Body({ schema: imageConfirmSchema }) input: ImageConfirmInput,
   ) {
-    return this.catalogService.confirmImage(
+    return this.menuService.confirmImage(
       actor,
       params.id,
       input,
@@ -252,7 +257,7 @@ export class MenuController {
     @CurrentUser() actor: AuthenticatedUser,
     @Param({ schema: menuItemIdParamsSchema }) params: { id: string },
   ) {
-    return this.catalogService.removeImage(actor, params.id, this.requestId());
+    return this.menuService.removeImage(actor, params.id, this.requestId());
   }
 
   private requestId() {
@@ -266,7 +271,7 @@ export class MenuController {
 @ApiTags('Menu Options')
 @Controller('menu-option-groups')
 export class MenuOptionGroupController {
-  constructor(private readonly catalogService: CatalogService) {}
+  constructor(private readonly menuOptionService: MenuOptionService) {}
 
   @Patch(':id')
   @ApiEnvelopeResponse(MenuOptionGroupResponseDto)
@@ -280,7 +285,7 @@ export class MenuOptionGroupController {
     @Body({ schema: menuOptionGroupUpdateSchema })
     input: MenuOptionGroupUpdateInput,
   ) {
-    return this.catalogService.updateOptionGroup(
+    return this.menuOptionService.updateOptionGroup(
       actor,
       params.id,
       input,
@@ -301,7 +306,7 @@ export class MenuOptionGroupController {
     @Body({ schema: menuOptionChoiceCreateSchema })
     input: MenuOptionChoiceCreateInput,
   ) {
-    return this.catalogService.createOptionChoice(
+    return this.menuOptionService.createOptionChoice(
       actor,
       params.groupId,
       input,
@@ -320,7 +325,7 @@ export class MenuOptionGroupController {
 @ApiTags('Menu Options')
 @Controller('menu-option-choices')
 export class MenuOptionChoiceController {
-  constructor(private readonly catalogService: CatalogService) {}
+  constructor(private readonly menuOptionService: MenuOptionService) {}
 
   @Patch(':id')
   @ApiEnvelopeResponse(MenuOptionChoiceResponseDto)
@@ -334,7 +339,7 @@ export class MenuOptionChoiceController {
     @Body({ schema: menuOptionChoiceUpdateSchema })
     input: MenuOptionChoiceUpdateInput,
   ) {
-    return this.catalogService.updateOptionChoice(
+    return this.menuOptionService.updateOptionChoice(
       actor,
       params.id,
       input,
