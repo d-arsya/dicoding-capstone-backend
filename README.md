@@ -132,6 +132,7 @@ Image Docker hanya memuat dependensi produksi dan tidak memasang `pnpm` di runne
 ```bash
 pnpm lint
 pnpm format:check
+pnpm typecheck
 pnpm build
 pnpm test
 pnpm test:coverage

@@ -71,25 +71,29 @@ PostgreSQL dan integration adapters
 
 ### Struktur modul
 
-Gunakan modul hanya ketika feature aktif atau memiliki kontrak yang jelas. Bentuk awal yang disarankan:
+Gunakan modul hanya ketika feature aktif atau memiliki kontrak yang jelas. Feature berada langsung di `src/<feature>/`:
 
 ```text
 src/
-  common/                 # error, request context, pagination, money, security helpers
+  common/                 # envelope, error filter, integration health, transformer
   config/                 # validated environment configuration
-  database/               # data source, migrations, transaction helpers
-  integrations/           # S3, Brevo, Centrifugo, AI gateway adapters
-  modules/
-    auth/
-    platform/
-    tenants/
-    catalog/
-    tables/
-    orders/
-    payments/
-    cashier/
-    reporting/
+  database/               # data source, migrations, seeder
+  integrations/           # S3, Brevo, Centrifugo, WAHA, outbox
+  observability/          # request context dan logging
+  tenancy/                # signed ingress dan host → surface/tenant
+  <feature>/              # auth, platform, staff, restaurant, catalog, tables, orders, inventory, reporting
+    <feature>.module.ts
+    <feature>.controller.ts     # boleh lebih dari satu controller per resource
+    <sub-feature>.service.ts    # satu service per sub-feature, mis. ingredient, purchase, recipe
+    <feature>.schemas.ts        # Zod request schema + inferred input type
+    <feature>-response.dto.ts   # response DTO untuk OpenAPI
+    <feature>-errors.ts         # error factory sebagai fungsi murni
+    <feature>-mappers.ts        # entity → response sebagai fungsi murni
+    <feature>-helpers.ts        # helper bersama; dependency diteruskan sebagai parameter
+    entities/
 ```
+
+Pecah service ketika ia mencampur beberapa use case; patokan ukuran sekitar 500 baris. Service yang tetap satu use case (misalnya Stock Opname) boleh lebih besar. Helper tanpa state ditulis sebagai fungsi murni, bukan method `private`; dependency diteruskan eksplisit, contoh `audit(authService, manager, ...)`. Service yang dipakai feature lain mempertahankan nama dan method publiknya (`InventoryService`, `CatalogService`, `OrdersService`, `PaymentService`) agar pemanggil lintas modul tidak berubah.
 
 Reviews, notifications, dan AI ditambahkan sebagai feature module ketika scope dan acceptance criteria-nya sudah aktif. Inventory, orders, payments, outbox, dan realtime sudah tersedia serta tenant-aware pada baseline `v0.6.0`. Jangan membuat folder kosong hanya untuk mencerminkan semua layar desain.
 
@@ -108,15 +112,17 @@ Aturan modul:
 
 ## 4. Aturan TypeScript dan kode
 
-- Gunakan strict TypeScript; jangan menambah `any` baru. Jika data tidak dikenal, gunakan `unknown` lalu parse/validasi.
+- Gunakan strict TypeScript dengan `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, dan `noImplicitReturns`. `any` dilarang (Oxlint error); jika data tidak dikenal, gunakan `unknown` lalu parse/validasi. Persempit tipe dengan pemeriksaan nyata, bukan `!`, kecuali di test.
+- Variable atau parameter yang sengaja tidak dipakai diawali `_`.
 - Gunakan ESM import dengan ekstensi yang konsisten dengan konfigurasi TypeScript.
-- Gunakan `import type` untuk type-only import.
+- Gunakan `import type` untuk type-only import. Class yang diinjeksi melalui constructor (service, `DataSource`, `ConfigService`) tetap value import karena metadata decorator membutuhkannya; karena itu aturan lint `consistent-type-imports` tidak diaktifkan di backend.
+- Pesan error untuk client berbahasa Indonesia; error code tetap `SCREAMING_SNAKE` berbahasa Inggris sebagai kontrak mesin. Validasi Zod memakai locale Indonesia (`z.config(z.locales.id())` di `main.ts`). Pesan log dan validasi environment untuk operator boleh berbahasa Inggris.
 - File dan folder memakai `kebab-case`; class memakai `PascalCase`; variable/function memakai `camelCase`.
 - Nama field database memakai `snake_case`; nama property TypeScript memakai `camelCase` dengan mapping eksplisit bila perlu.
 - Jangan mencatat token, cookie, authorization header, PIN, request body sensitif, SQL parameter, atau raw SQL.
 - Error yang dilempar harus memiliki stable machine-readable code; message aman untuk client dan tidak membocorkan detail internal.
 - Komentar menjelaskan alasan/invariant, bukan mengulang isi kode.
-- Formatting memakai Prettier; lint memakai Oxlint yang sudah ada.
+- Formatting memakai Prettier; lint memakai Oxlint yang sudah ada. CI menjalankan `pnpm lint`, `pnpm format:check`, `pnpm typecheck` (termasuk `test/`), `pnpm build`, dan `pnpm test`.
 
 ## 5. Kontrak HTTP dan OpenAPI
 
@@ -156,7 +162,9 @@ HTTP status harus bermakna: `400` schema/business input invalid, `401` unauthent
 
 ### Validation
 
-Gunakan native Nest 12 `StandardSchemaValidationPipe` dengan Zod 4. Schema request harus menjadi sumber validasi dan inferensi type. `class-validator`, Joi, dan `nestjs-zod` tidak digunakan.
+Gunakan native Nest 12 `StandardSchemaValidationPipe` dengan Zod 4. Schema request harus menjadi sumber validasi dan inferensi type. `class-validator`, Joi, dan `nestjs-zod` tidak digunakan (`nestjs-zod` juga belum mendukung Nest 12).
+
+`@nestjs/swagger` 12 membangkitkan dokumentasi request body otomatis dari `@Body({ schema })`. Jangan menulis `@ApiBody` atau request DTO manual; keduanya tidak memengaruhi `/openapi.json` dan hanya bisa menyimpang dari schema.
 
 Response penting juga memiliki schema atau type kontrak yang dapat direview. OpenAPI harus mencerminkan enum status, error code utama, pagination, dan nullable field secara jujur.
 

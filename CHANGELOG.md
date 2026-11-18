@@ -2,6 +2,18 @@
 
 Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu milestone dan dapat mencakup banyak commit.
 
+## [Unreleased]
+
+### Changed
+
+- Pesan error dan validasi untuk client kini berbahasa Indonesia, termasuk pesan bawaan Zod; error code tidak berubah dan tetap menjadi kontrak mesin.
+- Service besar (inventory, catalog, orders, payment) dipecah per sub-feature tanpa perubahan perilaku; `/openapi.json` identik byte demi byte.
+- Standar kode diperketat: TypeScript `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns`, larangan `any`, dan CI menjalankan lint, format, serta typecheck sebelum test.
+
+### Removed
+
+- Deklarasi `@ApiBody` manual dan `order-request.dto.ts`; dokumentasi request body sudah dibangkitkan dari schema Zod oleh Nest 12.
+
 ## [0.9.0] - 2026-11-18
 
 ### Added
