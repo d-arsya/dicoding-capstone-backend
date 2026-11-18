@@ -587,7 +587,7 @@ export class PaymentService {
     } catch {
       throw new ServiceUnavailableException({
         code: 'REALTIME_UNAVAILABLE',
-        message: 'Realtime is unavailable',
+        message: 'Layanan realtime tidak tersedia',
       });
     }
   }
@@ -935,7 +935,7 @@ export class PaymentService {
     if (!order)
       throw new NotFoundException({
         code: 'ORDER_NOT_FOUND',
-        message: 'Order not found',
+        message: 'Pesanan tidak ditemukan',
       });
     await this.restaurantService.getConfigEntity(order.tenantId);
     return order;
@@ -953,7 +953,7 @@ export class PaymentService {
     if (!order)
       throw new NotFoundException({
         code: 'ORDER_NOT_FOUND',
-        message: 'Order not found',
+        message: 'Pesanan tidak ditemukan',
       });
     return order;
   }
@@ -970,7 +970,7 @@ export class PaymentService {
     if (!payment)
       throw new ServiceUnavailableException({
         code: 'PAYMENT_NOT_READY',
-        message: 'Payment is not ready',
+        message: 'Pembayaran belum siap',
       });
     return payment;
   }
@@ -1067,7 +1067,7 @@ export class PaymentService {
     )
       throw new BadRequestException({
         code: 'IDEMPOTENCY_KEY_REQUIRED',
-        message: 'Idempotency-Key must be a UUID v4',
+        message: 'Idempotency-Key harus berupa UUID v4',
       });
     return key;
   }
@@ -1119,73 +1119,73 @@ export class PaymentService {
   private idempotencyReused() {
     return new ConflictException({
       code: 'IDEMPOTENCY_KEY_REUSED',
-      message: 'Idempotency key was used with a different request',
+      message: 'Idempotency key sudah dipakai untuk permintaan lain',
     });
   }
   private paymentMethodMismatch() {
     return new ConflictException({
       code: 'PAYMENT_METHOD_MISMATCH',
-      message: 'Payment method does not match this operation',
+      message: 'Metode pembayaran tidak sesuai untuk tindakan ini',
     });
   }
   private paymentAlreadySettled() {
     return new ConflictException({
       code: 'PAYMENT_ALREADY_SETTLED',
-      message: 'Payment has already been settled',
+      message: 'Pembayaran sudah diselesaikan',
     });
   }
   private paymentNotPayable() {
     return new ConflictException({
       code: 'PAYMENT_NOT_PAYABLE',
-      message: 'Payment is not ready for confirmation',
+      message: 'Pembayaran belum siap dikonfirmasi',
     });
   }
   private orderExpired() {
     return new ConflictException({
       code: 'ORDER_EXPIRED',
-      message: 'Order has expired',
+      message: 'Pesanan sudah kedaluwarsa',
     });
   }
   private proofAttemptLimit() {
     return new ConflictException({
       code: 'PAYMENT_PROOF_ATTEMPT_LIMIT',
-      message: 'Payment proof attempt limit reached',
+      message: 'Batas unggah bukti pembayaran sudah tercapai',
     });
   }
   private proofNotReviewable() {
     return new ConflictException({
       code: 'PAYMENT_PROOF_NOT_REVIEWABLE',
-      message: 'Payment proof cannot be reviewed',
+      message: 'Bukti pembayaran tidak dapat ditinjau',
     });
   }
   private proofNotFound() {
     return new NotFoundException({
       code: 'PAYMENT_PROOF_NOT_FOUND',
-      message: 'Payment proof not found',
+      message: 'Bukti pembayaran tidak ditemukan',
     });
   }
   private proofInvalid() {
     return new ConflictException({
       code: 'PAYMENT_PROOF_INVALID',
-      message: 'Payment proof is invalid',
+      message: 'Bukti pembayaran tidak valid',
     });
   }
   private invalidTransition() {
     return new ConflictException({
       code: 'ORDER_STATUS_TRANSITION_INVALID',
-      message: 'Order status transition is invalid',
+      message: 'Perubahan status pesanan tidak valid',
     });
   }
   private restaurantNotReady() {
     return new ServiceUnavailableException({
       code: 'RESTAURANT_NOT_READY',
-      message: 'Restaurant configuration is not ready',
+      message: 'Konfigurasi restoran belum siap',
     });
   }
   private s3Unavailable() {
     return new ServiceUnavailableException({
       code: 'S3_UNAVAILABLE',
-      message: 'S3 storage is unavailable',
+      message: 'Penyimpanan file tidak tersedia',
     });
   }
 }

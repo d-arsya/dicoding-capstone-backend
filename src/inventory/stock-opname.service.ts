@@ -117,7 +117,7 @@ export class StockOpnameService {
       if (!ingredients.length)
         throw new UnprocessableEntityException({
           code: 'STOCK_OPNAME_EMPTY',
-          message: 'No active ingredients are available to count',
+          message: 'Tidak ada bahan aktif untuk dihitung',
         });
       if (
         input.scope === 'selected' &&
@@ -125,7 +125,7 @@ export class StockOpnameService {
       )
         throw new NotFoundException({
           code: 'STOCK_OPNAME_INGREDIENT_NOT_FOUND',
-          message: 'One or more ingredients were not found',
+          message: 'Satu atau lebih bahan tidak ditemukan',
         });
       const now = new Date();
       const opname = manager.getRepository(StockOpnameEntity).create({
@@ -147,7 +147,7 @@ export class StockOpnameService {
         if ((error as { code?: string }).code === '23505')
           throw new ConflictException({
             code: 'STOCK_OPNAME_ACTIVE',
-            message: 'A stock opname is already in progress',
+            message: 'Stock opname lain sedang berlangsung',
           });
         throw error;
       }
@@ -259,7 +259,8 @@ export class StockOpnameService {
       if (line.countedQuantity === null || line.variance === null)
         throw new UnprocessableEntityException({
           code: 'STOCK_OPNAME_LINE_NOT_COUNTED',
-          message: 'Count the ingredient before adding adjustment details',
+          message:
+            'Hitung bahan terlebih dahulu sebelum mengisi detail penyesuaian',
         });
       if (line.variance < 0) {
         if ('reason' in input)
@@ -465,7 +466,7 @@ export class StockOpnameService {
     if (remaining > 0n)
       throw new ConflictException({
         code: 'OPNAME_STOCK_CHANGED',
-        message: 'Stock changed and this ingredient must be counted again',
+        message: 'Stok berubah; hitung ulang bahan ini',
       });
     return -this.safeNumber(totalCost);
   }
@@ -514,28 +515,28 @@ export class StockOpnameService {
       if (line.countedQuantity === null || line.variance === null)
         throw new UnprocessableEntityException({
           code: 'STOCK_OPNAME_INCOMPLETE',
-          message: 'Every ingredient must be counted before posting',
+          message: 'Semua bahan harus dihitung sebelum diposting',
         });
       if (line.variance < 0 && (!line.reason || !LOSS_REASONS.has(line.reason)))
         throw new UnprocessableEntityException({
           code: 'STOCK_OPNAME_REASON_REQUIRED',
-          message: `A loss reason is required for ${line.ingredientNameSnapshot}`,
+          message: `Alasan selisih kurang wajib diisi untuk ${line.ingredientNameSnapshot}`,
         });
       if (line.variance > 0) {
         if (!line.gainTotalCost)
           throw new UnprocessableEntityException({
             code: 'STOCK_OPNAME_GAIN_COST_REQUIRED',
-            message: `A gain valuation is required for ${line.ingredientNameSnapshot}`,
+            message: `Nilai selisih lebih wajib diisi untuk ${line.ingredientNameSnapshot}`,
           });
         if (line.requiresExpirySnapshot && !line.gainExpiresOn)
           throw new UnprocessableEntityException({
             code: 'STOCK_OPNAME_GAIN_EXPIRY_REQUIRED',
-            message: `An expiry date is required for ${line.ingredientNameSnapshot}`,
+            message: `Tanggal kedaluwarsa wajib diisi untuk ${line.ingredientNameSnapshot}`,
           });
         if (line.gainExpiresOn && line.gainExpiresOn < today)
           throw new UnprocessableEntityException({
             code: 'STOCK_OPNAME_GAIN_EXPIRY_INVALID',
-            message: `The expiry date is already past for ${line.ingredientNameSnapshot}`,
+            message: `Tanggal kedaluwarsa sudah lewat untuk ${line.ingredientNameSnapshot}`,
           });
       }
     }
@@ -561,7 +562,8 @@ export class StockOpnameService {
     if (opname.status !== StockOpnameStatus.COUNTING)
       throw new ConflictException({
         code: 'STOCK_OPNAME_IMMUTABLE',
-        message: 'Posted or cancelled stock opname cannot be changed',
+        message:
+          'Stock opname yang sudah diposting atau dibatalkan tidak dapat diubah',
       });
   }
 
@@ -569,7 +571,7 @@ export class StockOpnameService {
     if (opname.revision !== expectedRevision)
       throw new ConflictException({
         code: 'STOCK_OPNAME_REVISION_CONFLICT',
-        message: 'Stock opname has changed; reload the latest data',
+        message: 'Stock opname sudah berubah; muat ulang data terbaru',
       });
   }
 
@@ -678,7 +680,7 @@ export class StockOpnameService {
     )
       throw new BadRequestException({
         code: 'IDEMPOTENCY_KEY_REQUIRED',
-        message: 'Idempotency-Key must be a UUID v4',
+        message: 'Idempotency-Key harus berupa UUID v4',
       });
     return key;
   }
@@ -708,7 +710,7 @@ export class StockOpnameService {
     if (existing.requestHash !== this.hash(input))
       throw new ConflictException({
         code: 'IDEMPOTENCY_KEY_REUSED',
-        message: 'Idempotency key was used with a different request',
+        message: 'Idempotency key sudah dipakai untuk permintaan lain',
       });
     return existing.responseBody;
   }
@@ -746,14 +748,14 @@ export class StockOpnameService {
   private notFound() {
     return new NotFoundException({
       code: 'STOCK_OPNAME_NOT_FOUND',
-      message: 'Stock opname not found',
+      message: 'Stock opname tidak ditemukan',
     });
   }
 
   private lineNotFound() {
     return new NotFoundException({
       code: 'STOCK_OPNAME_LINE_NOT_FOUND',
-      message: 'Stock opname ingredient not found',
+      message: 'Bahan stock opname tidak ditemukan',
     });
   }
 }

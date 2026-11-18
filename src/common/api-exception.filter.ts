@@ -112,7 +112,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
       parsedMessage = rawError;
     } else {
       parsedMessage =
-        status >= 500 ? 'Internal server error' : 'Request failed';
+        status >= 500 ? 'Terjadi kesalahan pada server' : 'Permintaan gagal';
     }
 
     const details =
@@ -124,7 +124,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
     const error = {
       code,
-      message: status >= 500 ? 'Internal server error' : parsedMessage,
+      message: status >= 500 ? 'Terjadi kesalahan pada server' : parsedMessage,
       fields,
       details,
       requestId,
@@ -142,7 +142,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
       status >= 500
         ? exception instanceof Error
           ? exception.message
-          : 'Internal server error'
+          : 'Terjadi kesalahan pada server'
         : parsedMessage;
     response.locals.errorFields = fields;
     response.locals.validationErrors = validationErrors;

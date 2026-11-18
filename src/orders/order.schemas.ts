@@ -29,7 +29,7 @@ export const orderItemsSchema = z
     if (items.reduce((total, item) => total + item.quantity, 0) > 100) {
       context.addIssue({
         code: 'custom',
-        message: 'Total quantity cannot exceed 100',
+        message: 'Jumlah total tidak boleh melebihi 100',
       });
     }
   });

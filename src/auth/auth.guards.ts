@@ -25,7 +25,7 @@ export class AuthGuard implements CanActivate {
     if (!token) {
       throw new UnauthorizedException({
         code: 'MISSING_ACCESS_TOKEN',
-        message: 'Authentication required',
+        message: 'Silakan masuk terlebih dahulu',
       });
     }
 
@@ -60,7 +60,7 @@ export class SessionGuard implements CanActivate {
     if (!payload) {
       throw new UnauthorizedException({
         code: 'MISSING_ACCESS_TOKEN',
-        message: 'Authentication required',
+        message: 'Silakan masuk terlebih dahulu',
       });
     }
 
@@ -95,7 +95,7 @@ export class RolesGuard implements CanActivate {
     if (!user || !roles.includes(user.role)) {
       throw new ForbiddenException({
         code: 'FORBIDDEN_ROLE',
-        message: 'Insufficient role',
+        message: 'Peran Anda tidak memiliki akses',
       });
     }
     return true;

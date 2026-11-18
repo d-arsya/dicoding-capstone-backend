@@ -841,7 +841,7 @@ export class InventoryService {
       if ((stock.get(ingredientId) ?? 0n) < required)
         throw new ConflictException({
           code: 'INSUFFICIENT_STOCK',
-          message: 'Insufficient valid stock for this order',
+          message: 'Stok valid tidak mencukupi untuk pesanan ini',
         });
   }
 
@@ -1352,7 +1352,7 @@ export class InventoryService {
     if (!menu)
       throw new NotFoundException({
         code: 'MENU_ITEM_NOT_FOUND',
-        message: 'Menu item not found',
+        message: 'Menu tidak ditemukan',
       });
     return menu;
   }
@@ -1362,7 +1362,7 @@ export class InventoryService {
     if (purchasedOn > formatLocalDate(new Date(), config.timezone))
       throw new BadRequestException({
         code: 'PURCHASE_DATE_INVALID',
-        message: 'Purchase date cannot be in the future',
+        message: 'Tanggal pembelian tidak boleh di masa depan',
       });
   }
 
@@ -1377,7 +1377,8 @@ export class InventoryService {
     if (receivedDate > today || receivedDate < purchasedOn)
       throw new BadRequestException({
         code: 'PURCHASE_DATE_INVALID',
-        message: 'Received date must be between purchase date and today',
+        message:
+          'Tanggal penerimaan harus antara tanggal pembelian dan hari ini',
       });
   }
 
@@ -1390,7 +1391,7 @@ export class InventoryService {
     )
       throw new BadRequestException({
         code: 'IDEMPOTENCY_KEY_REQUIRED',
-        message: 'Idempotency-Key must be a UUID v4',
+        message: 'Idempotency-Key harus berupa UUID v4',
       });
     return key;
   }
@@ -1427,73 +1428,73 @@ export class InventoryService {
   private ingredientNotFound() {
     return new NotFoundException({
       code: 'INGREDIENT_NOT_FOUND',
-      message: 'Ingredient not found',
+      message: 'Bahan tidak ditemukan',
     });
   }
   private ingredientInUse() {
     return new ConflictException({
       code: 'INGREDIENT_IN_USE',
-      message: 'Ingredient is still referenced by a recipe',
+      message: 'Bahan masih digunakan dalam resep',
     });
   }
   private expiryPolicyConflict() {
     return new ConflictException({
       code: 'EXPIRY_POLICY_CONFLICT',
-      message: 'Existing stock requires an expiry policy migration',
+      message: 'Stok yang ada memerlukan penyesuaian kebijakan kedaluwarsa',
     });
   }
   private expiryRequired() {
     return new BadRequestException({
       code: 'EXPIRY_REQUIRED',
-      message: 'Expiry date is required for this ingredient',
+      message: 'Tanggal kedaluwarsa wajib diisi untuk bahan ini',
     });
   }
   private expiryInvalid() {
     return new BadRequestException({
       code: 'EXPIRY_INVALID',
-      message: 'Expiry date is invalid for the receive date',
+      message: 'Tanggal kedaluwarsa tidak valid untuk tanggal penerimaan',
     });
   }
   private purchaseNotFound() {
     return new NotFoundException({
       code: 'PURCHASE_NOT_FOUND',
-      message: 'Purchase not found',
+      message: 'Pembelian tidak ditemukan',
     });
   }
   private purchaseNotEditable() {
     return new ConflictException({
       code: 'PURCHASE_NOT_EDITABLE',
-      message: 'Only draft purchases can be edited',
+      message: 'Hanya draf pembelian yang dapat diubah',
     });
   }
   private purchaseCancelled() {
     return new ConflictException({
       code: 'PURCHASE_CANCELLED',
-      message: 'Purchase has been cancelled',
+      message: 'Pembelian sudah dibatalkan',
     });
   }
   private purchaseAlreadyReceived() {
     return new ConflictException({
       code: 'PURCHASE_ALREADY_RECEIVED',
-      message: 'Purchase has already been received',
+      message: 'Pembelian sudah diterima',
     });
   }
   private purchaseInvalid() {
     return new BadRequestException({
       code: 'PURCHASE_INVALID',
-      message: 'Purchase items are invalid',
+      message: 'Item pembelian tidak valid',
     });
   }
   private idempotencyKeyReused() {
     return new ConflictException({
       code: 'IDEMPOTENCY_KEY_REUSED',
-      message: 'Idempotency key was used with a different request',
+      message: 'Idempotency key sudah dipakai untuk permintaan lain',
     });
   }
   private recipeRevisionConflict() {
     return new ConflictException({
       code: 'BOM_REVISION_CONFLICT',
-      message: 'Recipe revision is stale',
+      message: 'Resep sudah diubah; muat ulang data terbaru',
     });
   }
   private recipeInvalid(message: string) {

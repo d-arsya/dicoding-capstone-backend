@@ -27,7 +27,7 @@ export class CsrfService {
       errorConfig: {
         statusCode: 403,
         code: 'CSRF_INVALID',
-        message: 'Invalid CSRF token',
+        message: 'Token CSRF tidak valid',
       },
     });
   }

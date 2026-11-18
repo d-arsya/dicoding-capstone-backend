@@ -81,7 +81,7 @@ export class AuthService {
     if (!candidate || candidate.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
-        message: 'Invalid credentials',
+        message: 'Email atau kata sandi tidak valid',
       });
     }
 
@@ -92,7 +92,7 @@ export class AuthService {
     if (!passwordMatches) {
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
-        message: 'Invalid credentials',
+        message: 'Email atau kata sandi tidak valid',
       });
     }
 
@@ -109,7 +109,7 @@ export class AuthService {
       if (!lockedUser || lockedUser.status !== UserStatus.ACTIVE) {
         throw new UnauthorizedException({
           code: 'INVALID_CREDENTIALS',
-          message: 'Invalid credentials',
+          message: 'Email atau kata sandi tidak valid',
         });
       }
 
@@ -186,7 +186,7 @@ export class AuthService {
       }
 
       if (session.revokedAt) {
-        throw authError(401, 'SESSION_REVOKED', 'Session is no longer active');
+        throw authError(401, 'SESSION_REVOKED', 'Sesi sudah tidak aktif');
       }
 
       if (session.refreshTokenHash !== this.hashToken(refreshToken)) {
@@ -251,7 +251,7 @@ export class AuthService {
     if (payload.typ !== 'access') {
       throw new UnauthorizedException({
         code: 'INVALID_ACCESS_TOKEN',
-        message: 'Invalid access token',
+        message: 'Sesi tidak valid',
       });
     }
 
@@ -274,7 +274,7 @@ export class AuthService {
     ) {
       throw new UnauthorizedException({
         code: 'SESSION_REVOKED',
-        message: 'Session is no longer active',
+        message: 'Sesi sudah tidak aktif',
       });
     }
 
@@ -291,7 +291,7 @@ export class AuthService {
     } catch {
       throw new UnauthorizedException({
         code: 'INVALID_ACCESS_TOKEN',
-        message: 'Invalid access token',
+        message: 'Sesi tidak valid',
       });
     }
   }
@@ -491,7 +491,7 @@ export class AuthService {
   private invalidRefreshError(): UnauthorizedException {
     return new UnauthorizedException({
       code: 'INVALID_REFRESH_TOKEN',
-      message: 'Invalid refresh token',
+      message: 'Sesi tidak valid',
     });
   }
 

@@ -32,13 +32,13 @@ export const stockOpnameCreateSchema = z
       context.addIssue({
         code: 'custom',
         path: ['ingredientIds'],
-        message: 'Selected scope requires ingredientIds',
+        message: 'Pilih minimal satu bahan untuk cakupan terpilih',
       });
     if (value.scope === 'full' && value.ingredientIds)
       context.addIssue({
         code: 'custom',
         path: ['ingredientIds'],
-        message: 'Full scope must not include ingredientIds',
+        message: 'Cakupan penuh tidak boleh memilih bahan tertentu',
       });
     if (
       value.ingredientIds &&
@@ -47,7 +47,7 @@ export const stockOpnameCreateSchema = z
       context.addIssue({
         code: 'custom',
         path: ['ingredientIds'],
-        message: 'ingredientIds must be unique',
+        message: 'Bahan yang dipilih tidak boleh duplikat',
       });
   });
 

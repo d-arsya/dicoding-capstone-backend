@@ -15,7 +15,7 @@ export const voidOrderSchema = z.object({
 });
 export const actionPinSchema = z
   .string()
-  .regex(/^\d{4}$/, 'X-Action-Pin must contain exactly 4 digits');
+  .regex(/^\d{4}$/, 'PIN harus terdiri dari 4 digit');
 
 export type OpenShiftInput = z.infer<typeof openShiftSchema>;
 export type CloseShiftInput = z.infer<typeof closeShiftSchema>;

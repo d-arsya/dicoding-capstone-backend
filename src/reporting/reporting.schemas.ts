@@ -9,7 +9,7 @@ const dateRange = z
     if (Boolean(value.from) !== Boolean(value.to)) {
       context.addIssue({
         code: 'custom',
-        message: 'from and to must be provided together',
+        message: 'Tanggal mulai dan selesai harus diisi bersamaan',
         path: [value.from ? 'to' : 'from'],
       });
       return;
@@ -18,7 +18,7 @@ const dateRange = z
     if (value.from > value.to) {
       context.addIssue({
         code: 'custom',
-        message: 'from must be on or before to',
+        message: 'Tanggal mulai tidak boleh setelah tanggal selesai',
         path: ['from'],
       });
       return;
@@ -31,7 +31,7 @@ const dateRange = z
     if (days > 366)
       context.addIssue({
         code: 'custom',
-        message: 'date range cannot exceed 366 days',
+        message: 'Rentang tanggal maksimal 366 hari',
         path: ['to'],
       });
   });

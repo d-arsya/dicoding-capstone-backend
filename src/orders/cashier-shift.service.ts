@@ -53,7 +53,7 @@ export class CashierShiftService {
     if (!shift)
       throw new ConflictException({
         code: 'SHIFT_REQUIRED',
-        message: 'An open cashier shift is required',
+        message: 'Buka shift kasir terlebih dahulu',
       });
     return shift;
   }
@@ -85,7 +85,7 @@ export class CashierShiftService {
       if (current)
         throw new ConflictException({
           code: 'SHIFT_ALREADY_OPEN',
-          message: 'A cashier shift is already open',
+          message: 'Shift kasir sudah dibuka',
         });
       const shift = manager.getRepository(CashierShiftEntity).create({
         id: randomUUID(),
@@ -108,7 +108,7 @@ export class CashierShiftService {
         if ((error as { code?: string }).code === '23505')
           throw new ConflictException({
             code: 'SHIFT_ALREADY_OPEN',
-            message: 'A cashier shift is already open',
+            message: 'Shift kasir sudah dibuka',
           });
         throw error;
       }
@@ -151,7 +151,7 @@ export class CashierShiftService {
       if (!shift)
         throw new NotFoundException({
           code: 'SHIFT_NOT_FOUND',
-          message: 'Cashier shift not found',
+          message: 'Shift kasir tidak ditemukan',
         });
       const replay = await this.replay(
         manager,
@@ -166,7 +166,7 @@ export class CashierShiftService {
       if (shift.closedAt)
         throw new ConflictException({
           code: 'SHIFT_ALREADY_CLOSED',
-          message: 'Cashier shift is already closed',
+          message: 'Shift kasir sudah ditutup',
         });
       const totals = await this.totals(manager, shift);
       shift.closedBy = user.id;
@@ -286,7 +286,7 @@ export class CashierShiftService {
     )
       throw new BadRequestException({
         code: 'IDEMPOTENCY_KEY_REQUIRED',
-        message: 'Idempotency-Key must be a UUID v4',
+        message: 'Idempotency-Key harus berupa UUID v4',
       });
     return key;
   }
@@ -312,7 +312,7 @@ export class CashierShiftService {
     if (existing.requestHash !== this.hash(input))
       throw new ConflictException({
         code: 'IDEMPOTENCY_KEY_REUSED',
-        message: 'Idempotency key was used with a different request',
+        message: 'Idempotency key sudah dipakai untuk permintaan lain',
       });
     return existing.responseBody;
   }

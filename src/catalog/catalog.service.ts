@@ -109,7 +109,7 @@ export class CatalogService {
       this.throwUnique(
         error,
         'CATEGORY_NAME_EXISTS',
-        'Category name is already in use',
+        'Nama kategori sudah digunakan',
       );
       throw error;
     }
@@ -141,7 +141,7 @@ export class CatalogService {
       this.throwUnique(
         error,
         'CATEGORY_NAME_EXISTS',
-        'Category name is already in use',
+        'Nama kategori sudah digunakan',
       );
       throw error;
     }
@@ -259,7 +259,7 @@ export class CatalogService {
     await this.getMenuItemEntity(actor.tenantId, menuItemId);
     if (input.isActive)
       throw this.optionInvalid(
-        'Create the group inactive until its choices are configured',
+        'Buat grup dalam keadaan nonaktif sampai pilihannya diatur',
       );
     try {
       const group = await this.dataSource.transaction(async (manager) => {
@@ -285,7 +285,7 @@ export class CatalogService {
       this.throwUnique(
         error,
         'OPTION_GROUP_NAME_EXISTS',
-        'Option group name is already in use',
+        'Nama grup opsi sudah digunakan',
       );
       throw error;
     }
@@ -364,7 +364,7 @@ export class CatalogService {
       this.throwUnique(
         error,
         'OPTION_CHOICE_NAME_EXISTS',
-        'Option choice name is already in use',
+        'Nama pilihan opsi sudah digunakan',
       );
       throw error;
     }
@@ -462,7 +462,7 @@ export class CatalogService {
       if (error instanceof Error && error.message === 'S3_OBJECT_TOO_LARGE')
         throw new PayloadTooLargeException({
           code: 'MENU_IMAGE_TOO_LARGE',
-          message: 'Menu image exceeds 2 MB',
+          message: 'Ukuran gambar menu melebihi 2 MB',
         });
       if (error instanceof Error && error.message === 'S3_DISABLED')
         throw this.s3Unavailable();
@@ -474,11 +474,11 @@ export class CatalogService {
       )
         throw new UnsupportedMediaTypeException({
           code: 'MENU_IMAGE_INVALID',
-          message: 'Menu image must be a valid WebP object',
+          message: 'Gambar menu harus berupa file WebP yang valid',
         });
       throw new UnsupportedMediaTypeException({
         code: 'MENU_IMAGE_INVALID',
-        message: 'Menu image could not be verified',
+        message: 'Gambar menu tidak dapat diverifikasi',
       });
     }
     const previousKey = await this.dataSource.transaction(async (manager) => {
@@ -542,7 +542,7 @@ export class CatalogService {
     if (!table)
       throw new NotFoundException({
         code: 'TABLE_NOT_FOUND',
-        message: 'Table not found',
+        message: 'Meja tidak ditemukan',
       });
     const tenantId = table.tenantId;
     const config = await this.restaurantService.getConfigEntity(tenantId);
@@ -550,7 +550,7 @@ export class CatalogService {
     if (!taxRate)
       throw new ServiceUnavailableException({
         code: 'RESTAURANT_NOT_READY',
-        message: 'Restaurant tax configuration is not ready',
+        message: 'Konfigurasi pajak restoran belum siap',
       });
     const qris = await this.restaurantService.getQrisInstruction(config, 900);
     const categories = await this.dataSource
@@ -643,7 +643,7 @@ export class CatalogService {
     if (!table)
       throw new NotFoundException({
         code: 'TABLE_NOT_FOUND',
-        message: 'No active table is available',
+        message: 'Tidak ada meja aktif',
       });
     return this.getPublicCatalog(table.qrToken);
   }
@@ -820,7 +820,7 @@ export class CatalogService {
     });
     if (count < group.minSelections || count < group.maxSelections)
       throw this.optionInvalid(
-        'Active option group does not have enough active choices',
+        'Grup opsi aktif belum memiliki cukup pilihan aktif',
       );
   }
 
@@ -864,25 +864,25 @@ export class CatalogService {
   private categoryNotFound() {
     return new NotFoundException({
       code: 'CATEGORY_NOT_FOUND',
-      message: 'Category not found',
+      message: 'Kategori tidak ditemukan',
     });
   }
   private menuNotFound() {
     return new NotFoundException({
       code: 'MENU_ITEM_NOT_FOUND',
-      message: 'Menu item not found',
+      message: 'Menu tidak ditemukan',
     });
   }
   private optionGroupNotFound() {
     return new NotFoundException({
       code: 'OPTION_GROUP_NOT_FOUND',
-      message: 'Option group not found',
+      message: 'Grup opsi tidak ditemukan',
     });
   }
   private optionChoiceNotFound() {
     return new NotFoundException({
       code: 'OPTION_CHOICE_NOT_FOUND',
-      message: 'Option choice not found',
+      message: 'Pilihan opsi tidak ditemukan',
     });
   }
   private optionInvalid(message: string) {
@@ -891,13 +891,13 @@ export class CatalogService {
   private invalidImage() {
     return new UnsupportedMediaTypeException({
       code: 'MENU_IMAGE_INVALID',
-      message: 'Menu image must be a WebP object for this menu item',
+      message: 'Gambar menu harus berupa file WebP untuk menu ini',
     });
   }
   private s3Unavailable() {
     return new ServiceUnavailableException({
       code: 'S3_UNAVAILABLE',
-      message: 'Image storage is unavailable',
+      message: 'Penyimpanan gambar tidak tersedia',
     });
   }
 }

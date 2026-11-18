@@ -221,7 +221,8 @@ export class OrdersService {
         )
           throw new ConflictException({
             code: 'ADDITIONAL_ORDER_SOURCE_INACTIVE',
-            message: 'Additional orders require an active source order',
+            message:
+              'Pesanan tambahan memerlukan pesanan asal yang masih aktif',
           });
       }
 
@@ -246,7 +247,7 @@ export class OrdersService {
         if (existing.requestHash !== requestHash) {
           throw new ConflictException({
             code: 'IDEMPOTENCY_KEY_REUSED',
-            message: 'Idempotency key was used with a different request',
+            message: 'Idempotency key sudah dipakai untuk permintaan lain',
           });
         }
         return {
@@ -684,7 +685,7 @@ export class OrdersService {
       await this.auditVoidAuthorizationFailure(actor, id, requestId);
       throw new BadRequestException({
         code: 'ACTION_PIN_INVALID',
-        message: 'X-Action-Pin must contain exactly 4 digits',
+        message: 'PIN harus terdiri dari 4 digit',
       });
     }
     const existing = await this.dataSource
@@ -700,7 +701,7 @@ export class OrdersService {
       if (existing.requestHash !== requestHash)
         throw new ConflictException({
           code: 'IDEMPOTENCY_KEY_REUSED',
-          message: 'Idempotency key was used with a different request',
+          message: 'Idempotency key sudah dipakai untuk permintaan lain',
         });
       return { data: existing.responseBody, replay: true };
     }
@@ -715,7 +716,7 @@ export class OrdersService {
         code: owner ? 'OWNER_PIN_INVALID' : 'OWNER_AUTHORIZATION_UNAVAILABLE',
         message: owner
           ? 'Owner PIN is invalid'
-          : 'Owner authorization is unavailable',
+          : 'Otorisasi Owner tidak tersedia',
       });
     }
     return this.dataSource.transaction(async (manager) => {
@@ -740,7 +741,7 @@ export class OrdersService {
         )
           throw new ConflictException({
             code: 'IDEMPOTENCY_KEY_REUSED',
-            message: 'Idempotency key was used with a different request',
+            message: 'Idempotency key sudah dipakai untuk permintaan lain',
           });
         if (replay.expiresAt.getTime() > Date.now())
           return { data: replay.responseBody, replay: true };
@@ -750,7 +751,7 @@ export class OrdersService {
       if (order.status !== OrderStatus.PENDING_PAYMENT)
         throw new ConflictException({
           code: 'ORDER_NOT_VOIDABLE',
-          message: 'Only unpaid orders can be voided',
+          message: 'Hanya pesanan yang belum dibayar yang dapat dibatalkan',
         });
       const activeOwner = await manager.getRepository(UserEntity).findOneBy({
         tenantId: actor.tenantId,
@@ -761,7 +762,7 @@ export class OrdersService {
       if (!activeOwner)
         throw new ConflictException({
           code: 'OWNER_AUTHORIZATION_UNAVAILABLE',
-          message: 'Owner authorization is unavailable',
+          message: 'Otorisasi Owner tidak tersedia',
         });
       const payment = await manager.getRepository(PaymentEntity).findOne({
         where: { tenantId: actor.tenantId, orderId: id },
@@ -888,7 +889,7 @@ export class OrdersService {
     )
       throw new ConflictException({
         code: 'RECEIPT_NOT_AVAILABLE',
-        message: 'Receipt is only available for paid orders',
+        message: 'Struk hanya tersedia untuk pesanan yang sudah dibayar',
       });
     const config = await this.restaurantService.getConfigEntity(actor.tenantId);
     const items = (
@@ -1079,13 +1080,13 @@ export class OrdersService {
       ) {
         throw new ConflictException({
           code: 'MENU_ITEM_UNAVAILABLE',
-          message: 'Menu item is unavailable',
+          message: 'Menu sedang tidak tersedia',
         });
       }
       if (new Set(item.optionChoiceIds).size !== item.optionChoiceIds.length) {
         throw new ConflictException({
           code: 'OPTION_SELECTION_INVALID',
-          message: 'Duplicate option choices are not allowed',
+          message: 'Pilihan opsi tidak boleh duplikat',
         });
       }
       const menuGroups = groupsByMenu.get(menu.id) ?? [];
@@ -1096,7 +1097,7 @@ export class OrdersService {
         if (!choice || !group || group.menuItemId !== menu.id) {
           throw new ConflictException({
             code: 'OPTION_SELECTION_INVALID',
-            message: 'Option choice is invalid for this menu item',
+            message: 'Pilihan opsi tidak valid untuk menu ini',
           });
         }
         selectedByGroup.set(choice.groupId, [
@@ -1109,7 +1110,7 @@ export class OrdersService {
         if (count < group.minSelections || count > group.maxSelections) {
           throw new ConflictException({
             code: 'OPTION_SELECTION_INVALID',
-            message: 'Option selection count is invalid',
+            message: 'Jumlah pilihan opsi tidak valid',
           });
         }
       }
@@ -1288,7 +1289,7 @@ export class OrdersService {
     if (counter.lastValue >= 9999) {
       throw new ConflictException({
         code: 'INVOICE_COUNTER_EXHAUSTED',
-        message: 'Daily invoice counter is exhausted',
+        message: 'Nomor invoice hari ini sudah habis',
       });
     }
     counter.lastValue += 1;
@@ -1304,7 +1305,7 @@ export class OrdersService {
       if (input.status || input.paymentStatus) {
         throw new BadRequestException({
           code: 'ORDER_QUEUE_FILTER_CONFLICT',
-          message: 'queue cannot be combined with status or paymentStatus',
+          message: 'Filter antrean tidak dapat digabung dengan filter status',
         });
       }
       if (input.queue === 'payment') {
@@ -1369,7 +1370,7 @@ export class OrdersService {
     ) {
       throw new BadRequestException({
         code: 'IDEMPOTENCY_KEY_REQUIRED',
-        message: 'Idempotency-Key must be a UUID v4',
+        message: 'Idempotency-Key harus berupa UUID v4',
       });
     }
     return key;
@@ -1401,31 +1402,31 @@ export class OrdersService {
   private tableNotFound() {
     return new NotFoundException({
       code: 'TABLE_NOT_FOUND',
-      message: 'Table not found',
+      message: 'Meja tidak ditemukan',
     });
   }
   private orderNotFound() {
     return new NotFoundException({
       code: 'ORDER_NOT_FOUND',
-      message: 'Order not found',
+      message: 'Pesanan tidak ditemukan',
     });
   }
   private pendingLimit() {
     return new ConflictException({
       code: 'TABLE_PENDING_ORDER_LIMIT',
-      message: 'This table has too many pending orders',
+      message: 'Meja ini memiliki terlalu banyak pesanan yang belum dibayar',
     });
   }
   private qrisUnavailable() {
     return new ServiceUnavailableException({
       code: 'QRIS_UNAVAILABLE',
-      message: 'QRIS payment is unavailable',
+      message: 'Pembayaran QRIS tidak tersedia',
     });
   }
   private restaurantNotReady() {
     return new ServiceUnavailableException({
       code: 'RESTAURANT_NOT_READY',
-      message: 'Restaurant configuration is not ready',
+      message: 'Konfigurasi restoran belum siap',
     });
   }
 }

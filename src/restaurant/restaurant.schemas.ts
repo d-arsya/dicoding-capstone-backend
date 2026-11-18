@@ -34,10 +34,7 @@ export const restaurantConfigPatchSchema = z
     qrBaseUrl: qrBaseUrlSchema.optional(),
     orderExpiryMinutes: orderExpiryMinutesSchema.optional(),
   })
-  .refine(
-    (value) => Object.keys(value).length > 0,
-    'At least one field is required',
-  );
+  .refine((value) => Object.keys(value).length > 0, 'Isi minimal satu kolom');
 
 export const taxRateCreateSchema = z.object({
   rateBps: z.number().int().min(0).max(10_000),

@@ -555,7 +555,7 @@ export class ReportingService {
     if (!tenant)
       throw new NotFoundException({
         code: 'TENANT_NOT_FOUND',
-        message: 'Tenant not found',
+        message: 'Tenant tidak ditemukan',
       });
     const today = formatLocalDate(now, tenant.timezone);
     return {
