@@ -17,8 +17,8 @@ describe('seed factories', () => {
   });
 
   it('changes generated identifiers for a different seed', () => {
-    expect(createSeedDataset(context, 'test-seed').menu[0].id).not.toBe(
-      createSeedDataset(context, 'other-seed').menu[0].id,
+    expect(createSeedDataset(context, 'test-seed').menu[0]?.id).not.toBe(
+      createSeedDataset(context, 'other-seed').menu[0]?.id,
     );
   });
 

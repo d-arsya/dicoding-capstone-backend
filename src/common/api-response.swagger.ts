@@ -47,7 +47,9 @@ export function ApiEnvelopeResponse(
     ApiExtraModels(model, ApiMetaDto, ApiErrorResponseDto, ActionResultDto),
     ApiResponse({
       status: options.status ?? 200,
-      description: options.description,
+      ...(options.description === undefined
+        ? {}
+        : { description: options.description }),
       schema: envelopeSchema(model, options.isArray ?? false),
     }),
   );

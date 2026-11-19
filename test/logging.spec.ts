@@ -106,7 +106,7 @@ describe('structured logging', () => {
         response: {
           statusCode: 500,
           errorCode: 'INTERNAL_SERVER_ERROR',
-          errorMessage: 'Internal server error',
+          errorMessage: 'Terjadi kesalahan pada server',
           fieldNames: [],
           detailNames: [],
         },

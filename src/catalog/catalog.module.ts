@@ -9,6 +9,9 @@ import { MenuItemEntity } from './entities/menu-item.entity.js';
 import { MenuOptionChoiceEntity } from './entities/menu-option-choice.entity.js';
 import { MenuOptionGroupEntity } from './entities/menu-option-group.entity.js';
 import { CatalogService } from './catalog.service.js';
+import { CategoryService } from './category.service.js';
+import { MenuOptionService } from './menu-option.service.js';
+import { MenuService } from './menu.service.js';
 import {
   CategoryController,
   MenuController,
@@ -41,7 +44,7 @@ import {
     PublicCatalogController,
     CashierCatalogController,
   ],
-  providers: [CatalogService],
+  providers: [CatalogService, CategoryService, MenuService, MenuOptionService],
   exports: [CatalogService],
 })
 export class CatalogModule {}

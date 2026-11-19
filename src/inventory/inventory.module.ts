@@ -25,6 +25,9 @@ import {
   StockLedgerController,
 } from './inventory.controller.js';
 import { InventoryService } from './inventory.service.js';
+import { IngredientService } from './ingredient.service.js';
+import { PurchaseService } from './purchase.service.js';
+import { RecipeService } from './recipe.service.js';
 import { StockOpnameController } from './stock-opname.controller.js';
 import { StockOpnameService } from './stock-opname.service.js';
 import { IdempotencyRecordEntity } from '../orders/entities/idempotency-record.entity.js';
@@ -62,7 +65,13 @@ import { UserEntity } from '../auth/entities/user.entity.js';
     StockOpnameController,
     MenuRecipeController,
   ],
-  providers: [InventoryService, StockOpnameService],
+  providers: [
+    InventoryService,
+    IngredientService,
+    PurchaseService,
+    RecipeService,
+    StockOpnameService,
+  ],
   exports: [InventoryService],
 })
 export class InventoryModule {}

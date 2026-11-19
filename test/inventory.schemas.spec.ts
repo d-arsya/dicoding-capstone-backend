@@ -43,7 +43,7 @@ describe('inventory schemas', () => {
             components: [{ ingredientId, quantityDelta: -10 }],
           },
         ],
-      }).optionAdjustments[0].components[0].quantityDelta,
+      }).optionAdjustments[0]?.components[0]?.quantityDelta,
     ).toBe(-10);
     expect(() =>
       menuRecipeSchema.parse({

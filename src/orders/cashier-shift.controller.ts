@@ -9,7 +9,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  ApiBody,
   ApiCookieAuth,
   ApiHeader,
   ApiOperation,
@@ -54,13 +53,6 @@ export class CashierShiftController {
 
   @Post()
   @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['openingCash'],
-      properties: { openingCash: { type: 'integer', minimum: 0 } },
-    },
-  })
   @ApiEnvelopeResponse(CashierShiftResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'openCashierShift',
@@ -85,13 +77,6 @@ export class CashierShiftController {
 
   @Post(':id/close')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['countedCash'],
-      properties: { countedCash: { type: 'integer', minimum: 0 } },
-    },
-  })
   @ApiEnvelopeResponse(CashierShiftResponseDto)
   @ApiOperation({
     operationId: 'closeCashierShift',

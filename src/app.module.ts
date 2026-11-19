@@ -57,10 +57,10 @@ import { ReportingModule } from './reporting/reporting.module.js';
             ],
             censor: '[REDACTED]',
           },
-          transport:
-            config.get('NODE_ENV') === 'production'
-              ? undefined
-              : {
+          ...(config.get('NODE_ENV') === 'production'
+            ? {}
+            : {
+                transport: {
                   target: 'pino-pretty',
                   options: {
                     colorize: true,
@@ -68,6 +68,7 @@ import { ReportingModule } from './reporting/reporting.module.js';
                     translateTime: 'SYS:standard',
                   },
                 },
+              }),
         },
       }),
     }),

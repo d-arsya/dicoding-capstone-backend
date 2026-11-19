@@ -34,7 +34,7 @@ export const proofRejectSchema = z
       context.addIssue({
         code: 'custom',
         path: ['rejectionNote'],
-        message: 'rejectionNote is required for other',
+        message: 'Catatan penolakan wajib diisi untuk alasan lainnya',
       });
     }
   });

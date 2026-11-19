@@ -12,7 +12,6 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
-  ApiBody,
   ApiCookieAuth,
   ApiHeader,
   ApiOperation,
@@ -47,30 +46,21 @@ import {
   type ProofRejectInput,
   type ProofUploadInput,
 } from './payment.schemas.js';
+import { PaymentProofService } from './payment-proof.service.js';
 import { PaymentService } from './payment.service.js';
 
 @ApiTags('Payment')
 @Controller('public/orders')
 export class PublicPaymentController {
-  constructor(private readonly paymentService: PaymentService) {}
+  constructor(
+    private readonly paymentService: PaymentService,
+    private readonly paymentProofService: PaymentProofService,
+  ) {}
 
   @Post(':orderToken/payment-proof-upload')
   @SkipCsrf()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(200)
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['contentType', 'contentLength'],
-      properties: {
-        contentType: {
-          type: 'string',
-          enum: ['image/jpeg', 'image/png', 'image/webp'],
-        },
-        contentLength: { type: 'integer', maximum: 5242880 },
-      },
-    },
-  })
   @ApiEnvelopeResponse(ProofUploadResponseDto)
   @ApiOperation({
     operationId: 'createPaymentProofUpload',
@@ -80,7 +70,7 @@ export class PublicPaymentController {
     @Param('orderToken') token: string,
     @Body({ schema: proofUploadSchema }) input: ProofUploadInput,
   ) {
-    return this.paymentService.createProofUpload(token, input);
+    return this.paymentProofService.createProofUpload(token, input);
   }
 
   @Post(':orderToken/payment-proof-confirm')
@@ -88,13 +78,6 @@ export class PublicPaymentController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(201)
   @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['storageKey'],
-      properties: { storageKey: { type: 'string' } },
-    },
-  })
   @ApiEnvelopeResponse(PaymentProofResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'confirmPaymentProof',
@@ -106,7 +89,7 @@ export class PublicPaymentController {
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const result = await this.paymentService.confirmProof(
+    const result = await this.paymentProofService.confirmProof(
       token,
       input,
       idempotencyKey,
@@ -134,7 +117,10 @@ export class PublicPaymentController {
 @Roles(UserRole.CASHIER)
 @Controller('orders')
 export class CashierPaymentController {
-  constructor(private readonly paymentService: PaymentService) {}
+  constructor(
+    private readonly paymentService: PaymentService,
+    private readonly paymentProofService: PaymentProofService,
+  ) {}
 
   @Post(':id/confirm-cash')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
@@ -162,16 +148,6 @@ export class CashierPaymentController {
 
   @Post(':id/confirm-qris')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['externalVerificationConfirmed'],
-      properties: {
-        externalVerificationConfirmed: { type: 'boolean', enum: [true] },
-        externalReference: { type: 'string', maxLength: 120 },
-      },
-    },
-  })
   @ApiEnvelopeResponse(PaymentSettlementResponseDto)
   @ApiOperation({
     operationId: 'confirmManualQrisPayment',
@@ -198,16 +174,6 @@ export class CashierPaymentController {
 
   @Post(':id/payment-proofs/:attemptId/accept')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['externalVerificationConfirmed'],
-      properties: {
-        externalVerificationConfirmed: { type: 'boolean', enum: [true] },
-        externalReference: { type: 'string', maxLength: 120 },
-      },
-    },
-  })
   @ApiEnvelopeResponse(PaymentSettlementResponseDto)
   @ApiOperation({
     operationId: 'acceptPaymentProof',
@@ -222,7 +188,7 @@ export class CashierPaymentController {
     @Res({ passthrough: true }) response: Response,
   ) {
     return unwrapReplay(
-      await this.paymentService.acceptProof(
+      await this.paymentProofService.acceptProof(
         params.id,
         params.attemptId,
         input,
@@ -236,25 +202,6 @@ export class CashierPaymentController {
 
   @Post(':id/payment-proofs/:attemptId/reject')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['rejectionCode'],
-      properties: {
-        rejectionCode: {
-          type: 'string',
-          enum: [
-            'unreadable',
-            'amount_mismatch',
-            'wrong_recipient',
-            'duplicate',
-            'other',
-          ],
-        },
-        rejectionNote: { type: 'string', maxLength: 200 },
-      },
-    },
-  })
   @ApiEnvelopeResponse(PaymentProofRejectionResponseDto)
   @ApiOperation({
     operationId: 'rejectPaymentProof',
@@ -269,7 +216,7 @@ export class CashierPaymentController {
     @Res({ passthrough: true }) response: Response,
   ) {
     return unwrapReplay(
-      await this.paymentService.rejectProof(
+      await this.paymentProofService.rejectProof(
         params.id,
         params.attemptId,
         input,
@@ -292,7 +239,7 @@ export class CashierPaymentController {
     params: { id: string; attemptId: string },
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.paymentService.accessProof(
+    return this.paymentProofService.accessProof(
       params.id,
       params.attemptId,
       user,
@@ -302,15 +249,6 @@ export class CashierPaymentController {
 
   @Post(':id/transition')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['status'],
-      properties: {
-        status: { type: 'string', enum: ['processing', 'ready', 'delivered'] },
-      },
-    },
-  })
   @ApiEnvelopeResponse(OrderTransitionResponseDto)
   @ApiOperation({
     operationId: 'transitionOrderStatus',

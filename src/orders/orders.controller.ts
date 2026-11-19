@@ -13,7 +13,6 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
-  ApiBody,
   ApiCookieAuth,
   ApiHeader,
   ApiOperation,
@@ -42,11 +41,8 @@ import {
   OrderQueueResponseDto,
   StaffOrderDetailResponseDto,
 } from './order-response.dto.js';
-import {
-  AdditionalOrderRequestDto,
-  CreateOrderRequestDto,
-} from './order-request.dto.js';
-import { OrdersService } from './orders.service.js';
+import { CashierOrderService } from './cashier-order.service.js';
+import { PublicOrderService } from './public-order.service.js';
 import {
   additionalOrderSchema,
   voidOrderSchema,
@@ -61,14 +57,13 @@ import {
 @ApiTags('Public Orders')
 @Controller('public/tables')
 export class PublicOrderController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(private readonly publicOrderService: PublicOrderService) {}
 
   @Post(':tableToken/orders')
   @SkipCsrf()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(201)
   @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiBody({ type: CreateOrderRequestDto })
   @ApiEnvelopeResponse(OrderResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'createPublicOrder',
@@ -80,7 +75,7 @@ export class PublicOrderController {
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<unknown> {
-    const result = await this.ordersService.createPublicOrder(
+    const result = await this.publicOrderService.createPublicOrder(
       params.tableToken,
       input,
       idempotencyKey,
@@ -94,7 +89,7 @@ export class PublicOrderController {
 @ApiTags('Public Orders')
 @Controller('public/orders')
 export class PublicOrderTrackingController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(private readonly publicOrderService: PublicOrderService) {}
 
   @Get(':orderToken')
   @Header('Cache-Control', 'no-store')
@@ -109,7 +104,7 @@ export class PublicOrderTrackingController {
       orderToken: string;
     },
   ): Promise<unknown> {
-    return this.ordersService.getPublicOrder(
+    return this.publicOrderService.getPublicOrder(
       params.orderToken,
       requestContext.getStore()?.requestId ?? null,
     );
@@ -122,7 +117,7 @@ export class PublicOrderTrackingController {
 @Roles(UserRole.CASHIER)
 @Controller('orders')
 export class CashierOrderController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(private readonly cashierOrderService: CashierOrderService) {}
 
   @Get()
   @ApiPaginatedResponse(OrderQueueResponseDto)
@@ -134,7 +129,7 @@ export class CashierOrderController {
     @CurrentUser() actor: AuthenticatedUser,
     @Query({ schema: orderListSchema }) input: OrderListInput,
   ): Promise<unknown> {
-    return this.ordersService.listForCashier(
+    return this.cashierOrderService.listForCashier(
       actor,
       input,
       requestContext.getStore()?.requestId ?? null,
@@ -151,7 +146,7 @@ export class CashierOrderController {
     @CurrentUser() actor: AuthenticatedUser,
     @Param({ schema: orderIdParamsSchema }) params: { id: string },
   ): Promise<unknown> {
-    return this.ordersService.getForCashier(
+    return this.cashierOrderService.getForCashier(
       actor,
       params.id,
       requestContext.getStore()?.requestId ?? null,
@@ -160,7 +155,6 @@ export class CashierOrderController {
 
   @Post(':id/additional-orders')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
-  @ApiBody({ type: AdditionalOrderRequestDto })
   @ApiEnvelopeResponse(StaffOrderDetailResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'createAdditionalCashierOrder',
@@ -174,7 +168,7 @@ export class CashierOrderController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<unknown> {
     return unwrapReplay(
-      await this.ordersService.createAdditionalOrder(
+      await this.cashierOrderService.createAdditionalOrder(
         actor,
         params.id,
         input,
@@ -189,13 +183,6 @@ export class CashierOrderController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiHeader({ name: 'X-Action-Pin', required: true })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['reason'],
-      properties: { reason: { type: 'string', minLength: 1, maxLength: 200 } },
-    },
-  })
   @ApiEnvelopeResponse(VoidOrderResponseDto)
   @ApiOperation({
     operationId: 'voidCashierOrder',
@@ -210,7 +197,7 @@ export class CashierOrderController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<unknown> {
     return unwrapReplay(
-      await this.ordersService.voidOrder(
+      await this.cashierOrderService.voidOrder(
         actor,
         params.id,
         input,
@@ -232,7 +219,7 @@ export class CashierOrderController {
     @CurrentUser() actor: AuthenticatedUser,
     @Param({ schema: orderIdParamsSchema }) params: { id: string },
   ): Promise<unknown> {
-    return this.ordersService.receipt(actor, params.id);
+    return this.cashierOrderService.receipt(actor, params.id);
   }
 }
 

@@ -24,13 +24,16 @@ import {
   PublicOrderTrackingController,
 } from './orders.controller.js';
 import { OrderExpiryScheduler } from './order-expiry.scheduler.js';
+import { CashierOrderService } from './cashier-order.service.js';
 import { OrdersService } from './orders.service.js';
 import {
   CashierPaymentController,
   PublicPaymentController,
   StaffRealtimeController,
 } from './payment.controller.js';
+import { PaymentProofService } from './payment-proof.service.js';
 import { PaymentService } from './payment.service.js';
+import { PublicOrderService } from './public-order.service.js';
 
 @Module({
   imports: [
@@ -64,8 +67,11 @@ import { PaymentService } from './payment.service.js';
   ],
   providers: [
     OrdersService,
+    PublicOrderService,
+    CashierOrderService,
     OrderExpiryScheduler,
     PaymentService,
+    PaymentProofService,
     CashierShiftService,
   ],
   exports: [OrdersService, CashierShiftService],

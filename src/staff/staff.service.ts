@@ -76,7 +76,7 @@ export class StaffService {
         if (existing) {
           throw new ConflictException({
             code: 'EMAIL_ALREADY_EXISTS',
-            message: 'Email is already in use',
+            message: 'Email sudah digunakan',
           });
         }
         const created = manager.getRepository(UserEntity).create({
@@ -107,7 +107,7 @@ export class StaffService {
       if (this.isUniqueViolation(error)) {
         throw new ConflictException({
           code: 'EMAIL_ALREADY_EXISTS',
-          message: 'Email is already in use',
+          message: 'Email sudah digunakan',
         });
       }
       throw error;
@@ -139,7 +139,7 @@ export class StaffService {
         if (!locked)
           throw new NotFoundException({
             code: 'STAFF_NOT_FOUND',
-            message: 'Staff not found',
+            message: 'Staf tidak ditemukan',
           });
 
         const previous = {
@@ -187,7 +187,7 @@ export class StaffService {
       if (this.isUniqueViolation(error)) {
         throw new ConflictException({
           code: 'EMAIL_ALREADY_EXISTS',
-          message: 'Email is already in use',
+          message: 'Email sudah digunakan',
         });
       }
       throw error;
@@ -199,7 +199,7 @@ export class StaffService {
     if (!updated)
       throw new NotFoundException({
         code: 'STAFF_NOT_FOUND',
-        message: 'Staff not found',
+        message: 'Staf tidak ditemukan',
       });
     return this.toPublicUser(updated);
   }
@@ -271,7 +271,7 @@ export class StaffService {
     if (!user)
       throw new NotFoundException({
         code: 'STAFF_NOT_FOUND',
-        message: 'Staff not found',
+        message: 'Staf tidak ditemukan',
       });
     if (!this.managedRoles(actor.role).includes(user.role)) {
       throw authError(

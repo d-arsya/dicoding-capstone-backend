@@ -188,7 +188,7 @@ export class TablesService {
   private notFound() {
     return new NotFoundException({
       code: 'TABLE_NOT_FOUND',
-      message: 'Table not found',
+      message: 'Meja tidak ditemukan',
     });
   }
   private throwUnique(error: unknown): void {
@@ -200,7 +200,7 @@ export class TablesService {
     )
       throw new ConflictException({
         code: 'TABLE_CODE_EXISTS',
-        message: 'Table code is already in use',
+        message: 'Kode meja sudah digunakan',
       });
   }
 }
