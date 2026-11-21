@@ -1,11 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-  ServiceUnavailableException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { DataSource } from 'typeorm';
@@ -16,6 +10,14 @@ import {
 } from '../restaurant/entities/restaurant-config.entity.js';
 import { RestaurantService } from '../restaurant/restaurant.service.js';
 import { RestaurantTableEntity } from '../tables/entities/restaurant-table.entity.js';
+import {
+  chatbotDisabled,
+  chatbotNotConfigured,
+  chatSessionExpired,
+  chatSessionInvalid,
+  chatSessionRevoked,
+  tableNotFound,
+} from './chatbot-errors.js';
 import {
   chatSessionClaimsSchema,
   type ChatSessionCreateInput,
@@ -38,29 +40,32 @@ export function qrTokenVersion(qrToken: string): string {
 
 @Injectable()
 export class ChatSessionService {
+  private readonly privateKey: string | undefined;
+  private readonly publicKey: string | undefined;
+  private readonly chatbotUrl: string | undefined;
+  private readonly ttlSeconds: number;
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly jwt: JwtService,
-    private readonly config: ConfigService<AppEnv, true>,
+    config: ConfigService<AppEnv, true>,
     private readonly restaurantService: RestaurantService,
-  ) {}
+  ) {
+    this.privateKey = config.get('CHAT_SESSION_PRIVATE_KEY');
+    this.publicKey = config.get('CHAT_SESSION_PUBLIC_KEY');
+    this.chatbotUrl = config.get('CHATBOT_URL');
+    this.ttlSeconds = config.get('CHAT_SESSION_TTL_SECONDS');
+  }
 
   async issue(tableToken: string, input: ChatSessionCreateInput) {
-    const { privateKey, chatbotUrl } = this.signingConfig();
+    const { privateKey, chatbotUrl } = this;
+    if (!privateKey || !chatbotUrl) throw chatbotNotConfigured();
     const table = await this.dataSource
       .getRepository(RestaurantTableEntity)
       .findOne({ where: { qrToken: tableToken, isActive: true } });
-    if (!table)
-      throw new NotFoundException({
-        code: 'TABLE_NOT_FOUND',
-        message: 'Table not found',
-      });
+    if (!table) throw tableNotFound();
     const tenant = await this.restaurantService.getConfigEntity(table.tenantId);
-    if (!tenant.chatbotEnabled)
-      throw new ForbiddenException({
-        code: 'CHATBOT_DISABLED',
-        message: 'Chatbot tidak aktif untuk restoran ini',
-      });
+    if (!tenant.chatbotEnabled) throw chatbotDisabled();
 
     const qtv = qrTokenVersion(table.qrToken);
     const sessionId =
@@ -74,7 +79,7 @@ export class ChatSessionService {
         privateKey,
         issuer: CHAT_SESSION_ISSUER,
         audience: CHAT_SESSION_AUDIENCE,
-        expiresIn: this.config.get('CHAT_SESSION_TTL_SECONDS'),
+        expiresIn: this.ttlSeconds,
       },
     );
     const { exp } = this.jwt.decode<{ exp: number }>(token);
@@ -98,7 +103,7 @@ export class ChatSessionService {
         where: { id: claims.tbl, tenantId: claims.tid, isActive: true },
       });
     if (!table || qrTokenVersion(table.qrToken) !== claims.qtv)
-      throw this.revoked();
+      throw chatSessionRevoked();
     const tenant = await this.dataSource
       .getRepository(RestaurantConfigEntity)
       .findOneBy({ id: claims.tid });
@@ -107,7 +112,7 @@ export class ChatSessionService {
       tenant.status !== TenantStatus.ACTIVE ||
       !tenant.chatbotEnabled
     )
-      throw this.revoked();
+      throw chatSessionRevoked();
     return { sessionId: claims.sub, tenant, table };
   }
 
@@ -115,8 +120,8 @@ export class ChatSessionService {
     token: string,
     options: { ignoreExpiration?: boolean } = {},
   ): Promise<ChatSessionClaims> {
-    const publicKey = this.config.get('CHAT_SESSION_PUBLIC_KEY');
-    if (!publicKey) throw this.notConfigured();
+    const { publicKey } = this;
+    if (!publicKey) throw chatbotNotConfigured();
     let payload: unknown;
     try {
       payload = await this.jwt.verifyAsync(token, {
@@ -129,14 +134,11 @@ export class ChatSessionService {
       });
     } catch (error) {
       if (error instanceof Error && error.name === 'TokenExpiredError')
-        throw new UnauthorizedException({
-          code: 'CHAT_SESSION_EXPIRED',
-          message: 'Sesi chat sudah kedaluwarsa',
-        });
-      throw this.invalid();
+        throw chatSessionExpired();
+      throw chatSessionInvalid();
     }
     const claims = chatSessionClaimsSchema.safeParse(payload);
-    if (!claims.success) throw this.invalid();
+    if (!claims.success) throw chatSessionInvalid();
     return claims.data;
   }
 
@@ -160,33 +162,5 @@ export class ChatSessionService {
     )
       return null;
     return claims.sub;
-  }
-
-  private signingConfig() {
-    const privateKey = this.config.get('CHAT_SESSION_PRIVATE_KEY');
-    const chatbotUrl = this.config.get('CHATBOT_URL');
-    if (!privateKey || !chatbotUrl) throw this.notConfigured();
-    return { privateKey, chatbotUrl };
-  }
-
-  private notConfigured(): ServiceUnavailableException {
-    return new ServiceUnavailableException({
-      code: 'CHATBOT_NOT_CONFIGURED',
-      message: 'Chatbot belum dikonfigurasi',
-    });
-  }
-
-  private invalid(): UnauthorizedException {
-    return new UnauthorizedException({
-      code: 'CHAT_SESSION_INVALID',
-      message: 'Sesi chat tidak valid',
-    });
-  }
-
-  private revoked(): UnauthorizedException {
-    return new UnauthorizedException({
-      code: 'CHAT_SESSION_REVOKED',
-      message: 'Sesi chat tidak berlaku lagi',
-    });
   }
 }

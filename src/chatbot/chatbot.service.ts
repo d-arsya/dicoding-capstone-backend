@@ -1,8 +1,9 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { OrderStatus } from '../orders/entities/order.entity.js';
 import { RestaurantService } from '../restaurant/restaurant.service.js';
+import { restaurantNotReady } from './chatbot-errors.js';
 import type { ChatSession } from './chatbot.types.js';
 
 const BEST_SELLER_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -34,11 +35,7 @@ export class ChatbotService {
 
   async getContext({ tenant, table }: ChatSession) {
     const taxRate = await this.restaurantService.getCurrentTaxRate(tenant.id);
-    if (!taxRate)
-      throw new ServiceUnavailableException({
-        code: 'RESTAURANT_NOT_READY',
-        message: 'Restaurant tax configuration is not ready',
-      });
+    if (!taxRate) throw restaurantNotReady();
     const categories = await this.catalogService.getChatbotMenu(tenant.id);
     const available = new Set(
       categories

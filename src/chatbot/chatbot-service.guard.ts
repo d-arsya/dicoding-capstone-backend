@@ -1,13 +1,16 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import {
-  CanActivate,
-  ExecutionContext,
+  type CanActivate,
+  type ExecutionContext,
   Injectable,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppEnv } from '../config/env.schema.js';
 import { ChatSessionService } from './chat-session.service.js';
+import {
+  chatbotServiceUnauthorized,
+  chatSessionInvalid,
+} from './chatbot-errors.js';
 import type { ChatbotRequest } from './chatbot.types.js';
 
 /**
@@ -17,31 +20,28 @@ import type { ChatbotRequest } from './chatbot.types.js';
  */
 @Injectable()
 export class ChatbotServiceGuard implements CanActivate {
+  private readonly serviceToken: string | undefined;
+
   constructor(
-    private readonly config: ConfigService<AppEnv, true>,
+    config: ConfigService<AppEnv, true>,
     private readonly chatSessions: ChatSessionService,
-  ) {}
+  ) {
+    this.serviceToken = config.get('CHATBOT_SERVICE_TOKEN');
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<ChatbotRequest>();
-    const expected = this.config.get('CHATBOT_SERVICE_TOKEN');
+    const expected = this.serviceToken;
     const provided = request.headers['x-service-token'];
     if (
       !expected ||
       typeof provided !== 'string' ||
       !this.safeEqual(provided, expected)
     )
-      throw new UnauthorizedException({
-        code: 'CHATBOT_SERVICE_UNAUTHORIZED',
-        message: 'Layanan chatbot tidak terautentikasi',
-      });
+      throw chatbotServiceUnauthorized();
 
     const match = /^Bearer (\S+)$/.exec(request.headers.authorization ?? '');
-    if (!match?.[1])
-      throw new UnauthorizedException({
-        code: 'CHAT_SESSION_INVALID',
-        message: 'Sesi chat tidak valid',
-      });
+    if (!match?.[1]) throw chatSessionInvalid();
     request.chatSession = await this.chatSessions.resolve(match[1]);
     return true;
   }

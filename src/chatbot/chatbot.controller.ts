@@ -12,7 +12,6 @@ import {
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
-  ApiBody,
   ApiHeader,
   ApiOperation,
   ApiTags,
@@ -43,18 +42,6 @@ export class PublicChatSessionController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(201)
   @Header('Cache-Control', 'no-store')
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        previousToken: {
-          type: 'string',
-          description: 'Token sesi lama untuk melanjutkan percakapan',
-        },
-      },
-    },
-    required: false,
-  })
   @ApiEnvelopeResponse(ChatSessionResponseDto, { status: 201 })
   @ApiOperation({
     operationId: 'createChatSession',
