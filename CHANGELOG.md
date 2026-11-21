@@ -4,6 +4,11 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 
 ## [Unreleased]
 
+### Fixed
+
+- Seeder development kini membuat token QR meja 43 karakter (format sama dengan token asli); token UUID 36 karakter sebelumnya ditolak endpoint order publik sehingga meja demo tidak bisa dipakai memesan.
+- README menyebut email akun demo yang benar (`banyubening.<role>@tumbass.my.id`).
+
 ### Changed
 
 - Pesan error dan validasi untuk client kini berbahasa Indonesia, termasuk pesan bawaan Zod; error code tidak berubah dan tetap menjadi kontrak mesin.
