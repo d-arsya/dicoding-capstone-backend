@@ -72,7 +72,7 @@ services:
     # API key LLM dan pengaturan lain tetap dari .env layanan AI.
     env_file: ../../dicoding-capstone-ai/.env
     environment:
-      # Ganti tanpa menyunting .env AI: LLM_PROVIDER=groq docker compose up -d ai
+      # Ganti tanpa menyunting .env AI: LLM_PROVIDER=groq docker compose up -d --no-deps ai
       LLM_PROVIDER: ${LLM_PROVIDER:-fake}
       NEST_URL: http://backend:4050
       DATABASE_URL: postgresql://tumbass_chatbot:${CHATBOT_DB_PASSWORD}@db:5432/banyubening

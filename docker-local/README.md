@@ -37,8 +37,10 @@ docker compose up -d --build   # build pertama beberapa menit
 Default `LLM_PROVIDER=fake`: chatbot membalas teks tiruan tanpa API key. Untuk model sungguhan (API key di `.env` layanan AI):
 
 ```bash
-LLM_PROVIDER=groq docker compose up -d ai
+LLM_PROVIDER=groq docker compose up -d --no-deps ai
 ```
+
+Pakai `--no-deps` (juga bersama `--build`): tanpa itu backend ikut dibuat ulang, dan frontend yang meminjam network namespace backend kehilangan port 5173 sampai dibuat ulang dengan `docker compose up -d --force-recreate --no-deps frontend`.
 
 ## Catatan
 
