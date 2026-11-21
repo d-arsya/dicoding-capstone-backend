@@ -34,6 +34,8 @@ Platform dan tenant memakai authentication boundary serta host-only cookie yang 
 
 ## Menjalankan lokal
 
+Untuk menjalankan seluruh sistem (Postgres, backend, layanan AI, frontend) di Docker, lihat [`docker-local/README.md`](docker-local/README.md).
+
 Gunakan Node.js 24 dan pnpm. Salin `.env.example` menjadi `.env.local`, lalu isi `DATABASE_URL` dengan kredensial PostgreSQL **development**. Jangan commit file ini. `CORS_ORIGINS` berisi satu atau beberapa origin frontend yang dipisahkan koma.
 
 Untuk mensimulasikan topologi production gunakan satu Vite server pada `www.tumbass.localhost:5173`, `admin.tumbass.localhost:5173`, dan `banyubening.tumbass.localhost:5173`. Proxy `/api` menandatangani dan mempertahankan host asal sebelum meneruskan request ke backend lokal.
@@ -123,7 +125,7 @@ Untuk membuat data demo deterministik berbasis factory:
 pnpm db:seed:local
 ```
 
-Seeder hanya berjalan ketika `NODE_ENV=development` dan database memakai host loopback. Seeder mempertahankan konfigurasi tenant dan user yang sudah ada, membuat user demo yang belum ada, lalu menyegarkan data tenant Banyu Bening lainnya dalam satu transaksi. Admin dan Cashier demo memakai `admin@banyubening.com` atau `cashier@banyubening.com` dengan password `password`; Owner demo dibuat dengan `owner@banyubening.com` hanya ketika tenant belum memiliki Owner. Data order dan inventory bersifat sintetis dan tidak boleh dipakai sebagai data operasional. Proses ini menghapus session tenant sehingga pengguna perlu login ulang.
+Seeder hanya berjalan ketika `NODE_ENV=development` dan database memakai host loopback. Seeder mempertahankan konfigurasi tenant dan user yang sudah ada, membuat user demo yang belum ada, lalu menyegarkan data tenant Banyu Bening lainnya dalam satu transaksi. Admin dan Cashier demo memakai `banyubening.admin@tumbass.my.id` atau `banyubening.cashier@tumbass.my.id` dengan password `password`; Owner demo dibuat dengan `banyubening.owner@tumbass.my.id` hanya ketika tenant belum memiliki Owner. Data order dan inventory bersifat sintetis dan tidak boleh dipakai sebagai data operasional. Proses ini menghapus session tenant sehingga pengguna perlu login ulang.
 
 Image Docker hanya memuat dependensi produksi dan tidak memasang `pnpm` di runner. Jika migrasi manual dijalankan dari dalam container, panggil `node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js` dengan environment server yang sesuai.
 

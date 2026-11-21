@@ -17,6 +17,11 @@ function id(seed: string, name: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+/** Same shape as TablesService tokens (32 random bytes, base64url), but deterministic. */
+function qrToken(seed: string, name: string): string {
+  return createHash('sha256').update(`${seed}:${name}`).digest('base64url');
+}
+
 export function createDemoUsers(tenantId: string, seed = 'banyu-bening-dev') {
   const passwordHash =
     '$2b$12$dKvAgsCjjOzSZz2.TIP/SuwtxoWWgjKpBYLlTKXNYO1qP2Ta6EHhy';
@@ -91,7 +96,7 @@ export function createSeedDataset(
     tenantId: context.tenantId,
     code: `O${String(index + 1).padStart(2, '0')}`,
     name: `Meja ${String(index + 1).padStart(2, '0')}`,
-    qrToken: id(seed, `qr:${index}`),
+    qrToken: qrToken(seed, `qr:${index}`),
     sortOrder: index,
     isActive: true,
   }));

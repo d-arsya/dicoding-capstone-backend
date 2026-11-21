@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSeedDataset } from '../src/database/factories/seed-factories.js';
+import { tableTokenParamsSchema } from '../src/orders/order.schemas.js';
 import { assertLocalSeedDatabase } from '../src/database/seed-safety.js';
 
 const context = {
@@ -41,6 +42,18 @@ describe('seed factories', () => {
         optionGroupIds.has(choice.groupId),
       ),
     ).toBe(true);
+  });
+
+  it('creates table QR tokens that public ordering accepts', () => {
+    const { tables } = createSeedDataset(context);
+
+    for (const table of tables)
+      expect(
+        tableTokenParamsSchema.safeParse({ tableToken: table.qrToken }).success,
+      ).toBe(true);
+    expect(new Set(tables.map((table) => table.qrToken)).size).toBe(
+      tables.length,
+    );
   });
 });
 
