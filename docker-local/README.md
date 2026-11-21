@@ -24,7 +24,8 @@ docker compose up -d --build   # build pertama beberapa menit
 
 | Layanan | Alamat |
 |---|---|
-| Tenant Banyu Bening | http://banyubening.tumbass.localhost:5173 |
+| Halaman menu meja (pelanggan, chat) | `http://www.tumbass.localhost:5173/menu/<qrToken>` (link dicetak `seed.sh`) |
+| Dashboard tenant Banyu Bening | http://banyubening.tumbass.localhost:5173 |
 | Platform Admin | http://admin.tumbass.localhost:5173 |
 | Backend | http://localhost:4050 (OpenAPI: `/openapi.json`) |
 | Layanan AI | http://localhost:8000 |
