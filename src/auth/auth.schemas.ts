@@ -36,7 +36,7 @@ export const changePasswordSchema = z
   })
   .refine((value) => value.currentPassword !== value.newPassword, {
     path: ['newPassword'],
-    message: 'New password must be different',
+    message: 'Kata sandi baru harus berbeda',
   });
 
 export const resetPinSchema = z.object({

@@ -25,11 +25,7 @@ export class EmailRecipientResolver {
   resolve(message: EmailMessage, dumpEmail?: string): EmailMessage {
     if (!dumpEmail) return message;
 
-    return {
-      ...message,
-      to: [{ email: dumpEmail }],
-      cc: undefined,
-      bcc: undefined,
-    };
+    const { cc: _cc, bcc: _bcc, ...rest } = message;
+    return { ...rest, to: [{ email: dumpEmail }] };
   }
 }

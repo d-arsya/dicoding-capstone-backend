@@ -21,26 +21,25 @@ const orderItemSchema = z.object({
   optionChoiceIds: z.array(z.uuid()).max(50).default([]),
 });
 
-export const createOrderSchema = z
-  .object({
-    customerName: z.string().trim().min(1).max(120).optional(),
-    customerPhone: phoneSchema,
-    paymentMethod: z.enum(['cash', 'qris']),
-    items: z.array(orderItemSchema).min(1).max(30),
-  })
-  .superRefine((value, context) => {
-    const totalQuantity = value.items.reduce(
-      (total, item) => total + item.quantity,
-      0,
-    );
-    if (totalQuantity > 100) {
+export const orderItemsSchema = z
+  .array(orderItemSchema)
+  .min(1)
+  .max(30)
+  .superRefine((items, context) => {
+    if (items.reduce((total, item) => total + item.quantity, 0) > 100) {
       context.addIssue({
         code: 'custom',
-        path: ['items'],
-        message: 'Total quantity cannot exceed 100',
+        message: 'Jumlah total tidak boleh melebihi 100',
       });
     }
   });
+
+export const createOrderSchema = z.object({
+  customerName: z.string().trim().min(1).max(120).optional(),
+  customerPhone: phoneSchema,
+  paymentMethod: z.enum(['cash', 'qris']),
+  items: orderItemsSchema,
+});
 
 export const tableTokenParamsSchema = z.object({
   tableToken: z.string().trim().min(40).max(128),
@@ -63,6 +62,7 @@ export const orderListSchema = z.object({
       'ready',
       'delivered',
       'expired',
+      'voided',
     ])
     .optional(),
   paymentStatus: z
@@ -73,6 +73,7 @@ export const orderListSchema = z.object({
       'rejected',
       'paid',
       'expired',
+      'voided',
     ])
     .optional(),
   paymentMethod: z.enum(['cash', 'qris']).optional(),

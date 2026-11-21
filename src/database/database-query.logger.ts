@@ -20,7 +20,7 @@ function queryDetails(query: string, parameters?: unknown[]) {
 }
 
 export class DatabaseQueryLogger implements TypeOrmLogger {
-  logQuery(): void {}
+  logQuery(_query: string): void {}
 
   logQueryError(
     error: string | Error,

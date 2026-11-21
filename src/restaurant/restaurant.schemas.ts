@@ -36,10 +36,7 @@ export const restaurantConfigPatchSchema = z
     chatbotEnabled: z.boolean().optional(),
     chatbotKnowledge: z.string().trim().max(4000).optional(),
   })
-  .refine(
-    (value) => Object.keys(value).length > 0,
-    'At least one field is required',
-  );
+  .refine((value) => Object.keys(value).length > 0, 'Isi minimal satu kolom');
 
 export const taxRateCreateSchema = z.object({
   rateBps: z.number().int().min(0).max(10_000),

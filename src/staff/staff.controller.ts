@@ -8,7 +8,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBody, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard, RolesGuard, SessionGuard } from '../auth/auth.guards.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -58,19 +58,6 @@ export class StaffController {
     summary: 'Create an Admin or Cashier account in the actor scope',
   })
   @ApiEnvelopeResponse(StaffResponseDto, { status: 201 })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        email: { type: 'string', format: 'email' },
-        displayName: { type: 'string' },
-        role: { type: 'string', enum: ['admin', 'cashier'] },
-        password: { type: 'string', format: 'password' },
-        pin: { type: 'string', pattern: '^\\d{4}$' },
-      },
-      required: ['email', 'displayName', 'role', 'password', 'pin'],
-    },
-  })
   create(
     @CurrentUser() actor: AuthenticatedUser,
     @Body({ schema: staffCreateSchema }) input: StaffCreateInput,
@@ -85,16 +72,6 @@ export class StaffController {
   @Patch(':id')
   @ApiOperation({ summary: 'Update staff identity or status' })
   @ApiEnvelopeResponse(StaffResponseDto)
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        email: { type: 'string', format: 'email' },
-        displayName: { type: 'string' },
-        status: { type: 'string', enum: ['active', 'disabled'] },
-      },
-    },
-  })
   update(
     @CurrentUser() actor: AuthenticatedUser,
     @Param({ schema: staffIdParamsSchema }) params: { id: string },
@@ -111,13 +88,6 @@ export class StaffController {
   @Post(':id/reset-password')
   @ApiOperation({ summary: 'Reset a managed staff password' })
   @ApiEnvelopeResponse(StaffActionResponseDto, { status: 201 })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: { password: { type: 'string', format: 'password' } },
-      required: ['password'],
-    },
-  })
   resetPassword(
     @CurrentUser() actor: AuthenticatedUser,
     @Param({ schema: staffIdParamsSchema }) params: { id: string },
@@ -136,13 +106,6 @@ export class StaffController {
   @Post(':id/reset-pin')
   @ApiOperation({ summary: 'Reset a managed staff PIN' })
   @ApiEnvelopeResponse(StaffActionResponseDto, { status: 201 })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: { pin: { type: 'string', pattern: '^\\d{4}$' } },
-      required: ['pin'],
-    },
-  })
   resetPin(
     @CurrentUser() actor: AuthenticatedUser,
     @Param({ schema: staffIdParamsSchema }) params: { id: string },

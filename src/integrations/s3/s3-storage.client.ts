@@ -42,8 +42,8 @@ export class S3StorageClient
   implements IntegrationHealthChecker, OnApplicationShutdown
 {
   readonly integration = 's3' as const;
-  private client?: S3Client;
-  private publicClient?: S3Client;
+  private client: S3Client | undefined;
+  private publicClient: S3Client | undefined;
 
   constructor(private readonly config: ConfigService<AppEnv, true>) {}
 

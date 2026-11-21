@@ -211,7 +211,7 @@ describe('AuthService', () => {
 
   it('revokes the session and returns clear cookie directives on logout', async () => {
     const { service, sessions } = createHarness();
-    const loginResult = await service.login(
+    await service.login(
       tenantId,
       { email: 'owner@banyubening.com', password: 'password' },
       null,

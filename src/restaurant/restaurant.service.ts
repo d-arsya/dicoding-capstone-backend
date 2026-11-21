@@ -143,12 +143,12 @@ export class RestaurantService {
       if (error instanceof Error && error.message === 'QRIS_IMAGE_INVALID') {
         throw new UnsupportedMediaTypeException({
           code: 'QRIS_IMAGE_INVALID',
-          message: 'QRIS image dimensions or encoding are invalid',
+          message: 'Ukuran atau format gambar QRIS tidak valid',
         });
       }
       throw new UnsupportedMediaTypeException({
         code: 'QRIS_PAYLOAD_INVALID',
-        message: 'QRIS image does not contain a valid static QRIS payload',
+        message: 'Gambar tidak berisi QRIS statis yang valid',
       });
     }
     const previousKey = await this.dataSource.transaction(async (manager) => {
@@ -252,7 +252,7 @@ export class RestaurantService {
     if (effectiveFrom.getTime() < now.getTime()) {
       throw new ConflictException({
         code: 'TAX_RATE_EFFECTIVE_IN_PAST',
-        message: 'Tax rate effective time cannot be in the past',
+        message: 'Waktu berlaku tarif pajak tidak boleh di masa lalu',
       });
     }
 
@@ -287,7 +287,7 @@ export class RestaurantService {
       if (this.isUniqueViolation(error)) {
         throw new ConflictException({
           code: 'TAX_RATE_EFFECTIVE_CONFLICT',
-          message: 'A tax rate already exists for this effective time',
+          message: 'Tarif pajak untuk waktu berlaku ini sudah ada',
         });
       }
       throw error;
@@ -308,14 +308,14 @@ export class RestaurantService {
       if (!rate) {
         throw new NotFoundException({
           code: 'TAX_RATE_NOT_FOUND',
-          message: 'Tax rate not found',
+          message: 'Tarif pajak tidak ditemukan',
         });
       }
       if (rate.cancelledAt) return rate;
       if (rate.effectiveFrom.getTime() <= Date.now()) {
         throw new ConflictException({
           code: 'TAX_RATE_IMMUTABLE',
-          message: 'An effective tax rate cannot be cancelled',
+          message: 'Tarif pajak yang sudah berlaku tidak dapat dibatalkan',
         });
       }
       rate.cancelledAt = new Date();
@@ -403,7 +403,7 @@ export class RestaurantService {
   private notReady(): ServiceUnavailableException {
     return new ServiceUnavailableException({
       code: 'RESTAURANT_NOT_READY',
-      message: 'Restaurant configuration is not ready',
+      message: 'Konfigurasi restoran belum siap',
     });
   }
 
@@ -419,14 +419,14 @@ export class RestaurantService {
   private s3Unavailable(): ServiceUnavailableException {
     return new ServiceUnavailableException({
       code: 'S3_UNAVAILABLE',
-      message: 'S3 storage is unavailable',
+      message: 'Penyimpanan file tidak tersedia',
     });
   }
 
   private qrisImageInvalid(): UnsupportedMediaTypeException {
     return new UnsupportedMediaTypeException({
       code: 'QRIS_IMAGE_INVALID',
-      message: 'QRIS image key is invalid',
+      message: 'Kunci gambar QRIS tidak valid',
     });
   }
 
@@ -437,7 +437,7 @@ export class RestaurantService {
     if (error instanceof Error && error.message === 'S3_OBJECT_TOO_LARGE') {
       throw new PayloadTooLargeException({
         code: 'QRIS_IMAGE_TOO_LARGE',
-        message: 'QRIS image exceeds 5 MB',
+        message: 'Ukuran gambar QRIS melebihi 5 MB',
       });
     }
     if (

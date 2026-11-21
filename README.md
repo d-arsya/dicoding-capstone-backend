@@ -4,7 +4,9 @@ Backend NestJS untuk SaaS operasional restoran, dengan Banyu Bening Resto sebaga
 
 ## Release aktif
 
-Versi backend aktif adalah `v0.6.1`, yaitu patch kontrak OpenAPI stabil di atas fondasi SaaS multi-tenant `v0.6.0`. Versi frontend berjalan independen; frontend `v0.3.0` memakai `v0.6.1` sebagai baseline minimum untuk master data tenant.
+Versi backend aktif adalah `v0.9.0`, dengan reporting Owner read-only dari transaksi `Paid`, shift, pembelian, adjustment Stock Opname, dan snapshot inventori tanpa mengklaim laba bersih atau laporan pajak resmi. Versi frontend berjalan independen; frontend `v0.8.0` memakai backend `v0.9.0` sebagai baseline minimum.
+
+Development berikutnya menuju `v0.10.0` menambahkan customer feedback: satu review per order `Paid` dalam tenant yang sama dengan label manual oleh Admin.
 
 Riwayat perubahan tersedia di [Changelog](CHANGELOG.md), sedangkan urutan milestone berikutnya tersedia di [Backend Release Roadmap](docs/backend-release-roadmap.md).
 
@@ -58,6 +60,8 @@ Backend berjalan di `http://localhost:4050`. Startup gagal jika variabel lingkun
 | `/api/v1/orders/*/transition`                                             | Transisi `paid → processing → ready → delivered` oleh Cashier.                                                        |
 | `/api/v1/public/orders/*/payment-proof-*`                                 | Upload/confirm proof QRIS melalui tracking token pelanggan.                                                           |
 | `/api/v1/ingredients`, `/api/v1/purchases`                                | Master ingredient, draft/receive purchase, stock batch, dan ledger untuk Owner/Admin.                                 |
+| `/api/v1/stock-opnames`                                                   | Penghitungan stok fisik, adjustment batch/ledger, dan riwayat tenant untuk Owner/Admin.                               |
+| `/api/v1/reports`                                                         | Laporan read-only Owner: transaksi Paid, HPP tercakup, shift ditutup, pembelian, adjustment Stock Opname, dan stok.   |
 | `/api/v1/menu-items/:id/recipe`                                           | BOM menu dan signed option adjustment untuk Owner/Admin.                                                              |
 | `/api/v1/public/host-context`                                             | Surface hostname tervalidasi dan identitas tenant aman untuk bootstrap UI.                                            |
 | `/api/v1/platform/*`                                                      | Login Platform Admin environment dan lifecycle tenant.                                                                |
@@ -113,6 +117,14 @@ Untuk mengosongkan database development sepenuhnya lalu menjalankan seluruh migr
 pnpm db:migrate:fresh:local
 ```
 
+Untuk membuat data demo deterministik berbasis factory:
+
+```bash
+pnpm db:seed:local
+```
+
+Seeder hanya berjalan ketika `NODE_ENV=development` dan database memakai host loopback. Seeder mempertahankan konfigurasi tenant dan user yang sudah ada, membuat user demo yang belum ada, lalu menyegarkan data tenant Banyu Bening lainnya dalam satu transaksi. Admin dan Cashier demo memakai `admin@banyubening.com` atau `cashier@banyubening.com` dengan password `password`; Owner demo dibuat dengan `owner@banyubening.com` hanya ketika tenant belum memiliki Owner. Data order dan inventory bersifat sintetis dan tidak boleh dipakai sebagai data operasional. Proses ini menghapus session tenant sehingga pengguna perlu login ulang.
+
 Image Docker hanya memuat dependensi produksi dan tidak memasang `pnpm` di runner. Jika migrasi manual dijalankan dari dalam container, panggil `node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js` dengan environment server yang sesuai.
 
 ## Kualitas kode
@@ -120,6 +132,7 @@ Image Docker hanya memuat dependensi produksi dan tidak memasang `pnpm` di runne
 ```bash
 pnpm lint
 pnpm format:check
+pnpm typecheck
 pnpm build
 pnpm test
 pnpm test:coverage

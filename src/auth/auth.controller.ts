@@ -8,7 +8,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBody, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { requestContext } from '../observability/request-context.js';
@@ -57,16 +57,6 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({ summary: 'Login with email and password' })
   @ApiEnvelopeResponse(AuthDataDto, { status: 201 })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        email: { type: 'string', format: 'email' },
-        password: { type: 'string', format: 'password' },
-      },
-      required: ['email', 'password'],
-    },
-  })
   async login(
     @Req() request: AuthenticatedRequest,
     @Body({ schema: loginSchema }) input: LoginInput,

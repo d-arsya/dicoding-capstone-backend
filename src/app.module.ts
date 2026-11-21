@@ -20,6 +20,7 @@ import { TenancyModule } from './tenancy/tenancy.module.js';
 import { TrustedIngressMiddleware } from './tenancy/trusted-ingress.middleware.js';
 import { PlatformModule } from './platform/platform.module.js';
 import { ChatbotModule } from './chatbot/chatbot.module.js';
+import { ReportingModule } from './reporting/reporting.module.js';
 
 @Module({
   imports: [
@@ -58,10 +59,10 @@ import { ChatbotModule } from './chatbot/chatbot.module.js';
             ],
             censor: '[REDACTED]',
           },
-          transport:
-            config.get('NODE_ENV') === 'production'
-              ? undefined
-              : {
+          ...(config.get('NODE_ENV') === 'production'
+            ? {}
+            : {
+                transport: {
                   target: 'pino-pretty',
                   options: {
                     colorize: true,
@@ -69,6 +70,7 @@ import { ChatbotModule } from './chatbot/chatbot.module.js';
                     translateTime: 'SYS:standard',
                   },
                 },
+              }),
         },
       }),
     }),
@@ -95,6 +97,7 @@ import { ChatbotModule } from './chatbot/chatbot.module.js';
     OrdersModule,
     InventoryModule,
     ChatbotModule,
+    ReportingModule,
     HealthModule,
   ],
   providers: [

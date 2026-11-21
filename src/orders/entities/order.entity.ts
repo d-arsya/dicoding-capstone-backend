@@ -15,6 +15,12 @@ export enum OrderStatus {
   READY = 'ready',
   DELIVERED = 'delivered',
   EXPIRED = 'expired',
+  VOIDED = 'voided',
+}
+
+export enum OrderSource {
+  CUSTOMER = 'customer',
+  CASHIER = 'cashier',
 }
 
 export enum OrderPaymentMethod {
@@ -29,6 +35,7 @@ export enum OrderPaymentStatus {
   REJECTED = 'rejected',
   PAID = 'paid',
   EXPIRED = 'expired',
+  VOIDED = 'voided',
 }
 
 @Entity({ name: 'orders' })
@@ -58,6 +65,20 @@ export class OrderEntity extends TenantOwnedEntity {
 
   @Column({ name: 'customer_phone', type: 'varchar', length: 20 })
   customerPhone!: string;
+
+  @Column({
+    type: 'enum',
+    enum: OrderSource,
+    enumName: 'order_source',
+    default: OrderSource.CUSTOMER,
+  })
+  source!: OrderSource;
+
+  @Column({ name: 'created_by', type: 'uuid', nullable: true })
+  createdBy!: string | null;
+
+  @Column({ name: 'source_order_id', type: 'uuid', nullable: true })
+  sourceOrderId!: string | null;
 
   @Column({ type: 'enum', enum: OrderStatus, enumName: 'order_status' })
   status!: OrderStatus;
@@ -120,6 +141,18 @@ export class OrderEntity extends TenantOwnedEntity {
 
   @Column({ name: 'paid_by', type: 'uuid', nullable: true })
   paidBy!: string | null;
+
+  @Column({ name: 'voided_at', type: 'timestamptz', nullable: true })
+  voidedAt!: Date | null;
+
+  @Column({ name: 'voided_by', type: 'uuid', nullable: true })
+  voidedBy!: string | null;
+
+  @Column({ name: 'void_authorized_by', type: 'uuid', nullable: true })
+  voidAuthorizedBy!: string | null;
+
+  @Column({ name: 'void_reason', type: 'varchar', length: 200, nullable: true })
+  voidReason!: string | null;
 
   @Column({ name: 'expires_at', type: 'timestamptz' })
   expiresAt!: Date;

@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { DataSource } from 'typeorm';
-import { createDatabaseOptions } from '../src/database/database-options.js';
+import {
+  createMigrationTestDataSource,
+  inventoryMigrations,
+} from './fixtures/migration-test-data-source.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!databaseUrl)('inventory and BOM migration', () => {
   it('creates inventory tables and constraints after v0.3.0 migrations', async () => {
-    const dataSource = new DataSource(createDatabaseOptions(databaseUrl!));
-    await dataSource.initialize();
+    const dataSource = await createMigrationTestDataSource(
+      databaseUrl!,
+      inventoryMigrations,
+    );
     try {
       await dataSource.runMigrations();
       const tables = (await dataSource.query(

@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { DataSource } from 'typeorm';
-import { createDatabaseOptions } from '../src/database/database-options.js';
+import {
+  createMigrationTestDataSource,
+  customerOrderingMigrations,
+} from './fixtures/migration-test-data-source.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!databaseUrl)('customer ordering migration', () => {
   it('creates order tables and default expiry configuration', async () => {
-    const dataSource = new DataSource(createDatabaseOptions(databaseUrl!));
-    await dataSource.initialize();
+    const dataSource = await createMigrationTestDataSource(
+      databaseUrl!,
+      customerOrderingMigrations,
+    );
     try {
       await dataSource.runMigrations();
       const config = await dataSource.query(

@@ -7,12 +7,15 @@ import { apiReference } from '@scalar/nestjs-api-reference';
 import type { NextFunction, Request, Response } from 'express';
 import cookieParser from 'cookie-parser';
 import { Logger as PinoLogger } from 'nestjs-pino';
+import { z } from 'zod';
 import { AppModule } from './app.module.js';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
 import { ApiResponseInterceptor } from './common/api-response.interceptor.js';
 import { apiDocsDescription, scalarConfig } from './config/api-docs.config.js';
 import { IntegrationHealthService } from './common/integration/integration-health.service.js';
 import { requestLoggingMiddleware } from './observability/request-logging.middleware.js';
+
+z.config(z.locales.id());
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {

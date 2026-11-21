@@ -1,32 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { DataSource } from 'typeorm';
-import { CreateAuthTables20261110120000 } from '../src/database/migrations/20261110120000-CreateAuthTables.js';
-import { CreateRestaurantMasterData20261110150000 } from '../src/database/migrations/20261110150000-CreateRestaurantMasterData.js';
-import { CreateCustomerOrdering20261111120000 } from '../src/database/migrations/20261111120000-CreateCustomerOrdering.js';
-import { CreateInventoryAndBom20261111140000 } from '../src/database/migrations/20261111140000-CreateInventoryAndBom.js';
-import { CreatePaymentAndPos20261112100000 } from '../src/database/migrations/20261112100000-CreatePaymentAndPos.js';
 import { CreateSaasTenantFoundation20261113120000 } from '../src/database/migrations/20261113120000-CreateSaasTenantFoundation.js';
 import { AddPlatformTenantManagementIndexes20261113150000 } from '../src/database/migrations/20261113150000-AddPlatformTenantManagementIndexes.js';
+import {
+  createMigrationTestDataSource,
+  paymentMigrations,
+} from './fixtures/migration-test-data-source.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!databaseUrl)('SaaS tenant migration', () => {
   it('backfills tenant ownership and installs cross-tenant constraints', async () => {
-    const baselineMigrations = [
-      CreateAuthTables20261110120000,
-      CreateRestaurantMasterData20261110150000,
-      CreateCustomerOrdering20261111120000,
-      CreateInventoryAndBom20261111140000,
-      CreatePaymentAndPos20261112100000,
-    ];
-    const baseline = new DataSource({
-      type: 'postgres',
-      url: databaseUrl,
-      migrations: baselineMigrations,
-      synchronize: false,
-      migrationsRun: false,
-    });
-    await baseline.initialize();
+    const baselineMigrations = paymentMigrations;
+    const baseline = await createMigrationTestDataSource(
+      databaseUrl!,
+      baselineMigrations,
+    );
     await baseline.runMigrations();
     await baseline.query(`
       INSERT INTO users (id, email, display_name, role, status, password_hash, pin_hash)
@@ -52,7 +41,7 @@ describe.skipIf(!databaseUrl)('SaaS tenant migration', () => {
 
     const dataSource = new DataSource({
       type: 'postgres',
-      url: databaseUrl,
+      url: databaseUrl!,
       migrations: [
         ...baselineMigrations,
         CreateSaasTenantFoundation20261113120000,

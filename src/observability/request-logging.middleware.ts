@@ -41,15 +41,52 @@ export function requestLoggingMiddleware(
     logged = true;
 
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+    const errorCode =
+      typeof response.locals.errorCode === 'string'
+        ? response.locals.errorCode
+        : null;
+    const errorMessage =
+      typeof response.locals.errorMessage === 'string'
+        ? response.locals.errorMessage
+        : null;
+    const validationErrors =
+      Array.isArray(response.locals.validationErrors) &&
+      response.locals.validationErrors.length > 0
+        ? response.locals.validationErrors
+        : undefined;
+    const errorFields =
+      response.locals.errorFields &&
+      typeof response.locals.errorFields === 'object' &&
+      Object.keys(response.locals.errorFields).length > 0
+        ? response.locals.errorFields
+        : undefined;
+    const errorDetails =
+      response.locals.errorDetails &&
+      typeof response.locals.errorDetails === 'object' &&
+      Object.keys(response.locals.errorDetails).length > 0
+        ? response.locals.errorDetails
+        : undefined;
+
+    const validatedTenantId =
+      (request as { user?: { tenantId?: string } }).user?.tenantId ??
+      (
+        request as {
+          surfaceContext?: { tenant?: { id?: string } | null };
+        }
+      ).surfaceContext?.tenant?.id ??
+      null;
+
     const details = {
       requestId,
+      ...(validatedTenantId ? { tenantId: validatedTenantId } : {}),
       ...safeRequestDetails(request),
       statusCode: response.statusCode,
       responseLength: Number(response.getHeader('content-length')) || null,
-      errorCode:
-        typeof response.locals.errorCode === 'string'
-          ? response.locals.errorCode
-          : null,
+      errorCode,
+      ...(errorMessage ? { errorMessage } : {}),
+      ...(validationErrors ? { validationErrors } : {}),
+      ...(errorFields ? { errorFields } : {}),
+      ...(errorDetails ? { errorDetails } : {}),
       durationMs: Math.round(durationMs * 100) / 100,
       outcome,
     };
@@ -57,9 +94,15 @@ export function requestLoggingMiddleware(
     if (outcome === 'aborted') {
       logger.warn(details, 'HTTP request aborted');
     } else if (response.statusCode >= 500) {
-      logger.error(details, 'HTTP request failed');
+      const msg = errorMessage
+        ? `HTTP request failed: ${errorMessage}`
+        : 'HTTP request failed';
+      logger.error(details, msg);
     } else if (response.statusCode >= 400) {
-      logger.warn(details, 'HTTP client error');
+      const msg = errorMessage
+        ? `HTTP client error: ${errorMessage}`
+        : 'HTTP client error';
+      logger.warn(details, msg);
     } else {
       logger.log(details, 'HTTP request');
     }

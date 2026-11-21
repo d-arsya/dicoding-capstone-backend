@@ -15,19 +15,25 @@ import { OrderStatusHistoryEntity } from './entities/order-status-history.entity
 import { PaymentEntity } from './entities/payment.entity.js';
 import { PaymentProofAttemptEntity } from './entities/payment-proof-attempt.entity.js';
 import { PaymentStatusHistoryEntity } from './entities/payment-status-history.entity.js';
+import { CashierShiftEntity } from './entities/cashier-shift.entity.js';
+import { CashierShiftController } from './cashier-shift.controller.js';
+import { CashierShiftService } from './cashier-shift.service.js';
 import {
   CashierOrderController,
   PublicOrderController,
   PublicOrderTrackingController,
 } from './orders.controller.js';
 import { OrderExpiryScheduler } from './order-expiry.scheduler.js';
+import { CashierOrderService } from './cashier-order.service.js';
 import { OrdersService } from './orders.service.js';
 import {
   CashierPaymentController,
   PublicPaymentController,
   StaffRealtimeController,
 } from './payment.controller.js';
+import { PaymentProofService } from './payment-proof.service.js';
 import { PaymentService } from './payment.service.js';
+import { PublicOrderService } from './public-order.service.js';
 
 @Module({
   imports: [
@@ -47,6 +53,7 @@ import { PaymentService } from './payment.service.js';
       PaymentEntity,
       PaymentProofAttemptEntity,
       PaymentStatusHistoryEntity,
+      CashierShiftEntity,
     ]),
   ],
   controllers: [
@@ -56,8 +63,17 @@ import { PaymentService } from './payment.service.js';
     PublicPaymentController,
     CashierPaymentController,
     StaffRealtimeController,
+    CashierShiftController,
   ],
-  providers: [OrdersService, OrderExpiryScheduler, PaymentService],
-  exports: [OrdersService],
+  providers: [
+    OrdersService,
+    PublicOrderService,
+    CashierOrderService,
+    OrderExpiryScheduler,
+    PaymentService,
+    PaymentProofService,
+    CashierShiftService,
+  ],
+  exports: [OrdersService, CashierShiftService],
 })
 export class OrdersModule {}

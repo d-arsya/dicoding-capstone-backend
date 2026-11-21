@@ -11,7 +11,9 @@ export class ProofUploadResponseDto {
 export class PaymentProofResponseDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() attemptNumber!: number;
-  @ApiProperty({ enum: ['pending_verification', 'accepted', 'rejected'] })
+  @ApiProperty({
+    enum: ['pending_verification', 'accepted', 'rejected', 'cancelled'],
+  })
   status!: string;
   @ApiProperty({ type: String, nullable: true }) rejectionCode!: string | null;
   @ApiProperty({ type: String, nullable: true }) rejectionNote!: string | null;

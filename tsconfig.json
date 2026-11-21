@@ -17,6 +17,9 @@
     "incremental": true,
     "skipLibCheck": true,
     "strict": true,
+    "noImplicitReturns": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
     "strictPropertyInitialization": false,
     "types": ["node"]
   }

@@ -40,7 +40,7 @@ export class ApiErrorResponseDto {
       { type: 'string' },
     ],
     nullable: true,
-    example: { message: 'Service unavailable' },
+    example: { message: 'Layanan tidak tersedia' },
   })
   error!: ApiError;
 }

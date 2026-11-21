@@ -11,6 +11,7 @@ export enum PaymentProofStatus {
   PENDING_VERIFICATION = 'pending_verification',
   ACCEPTED = 'accepted',
   REJECTED = 'rejected',
+  CANCELLED = 'cancelled',
 }
 
 export enum PaymentProofRejectionCode {

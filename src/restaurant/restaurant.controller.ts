@@ -10,7 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBody, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard, RolesGuard, SessionGuard } from '../auth/auth.guards.js';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import { UserRole, type AuthenticatedUser } from '../auth/auth.types.js';
@@ -66,21 +66,6 @@ export class RestaurantController {
     operationId: 'updateRestaurantConfig',
     summary: 'Update restaurant configuration',
   })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        city: { type: 'string' },
-        timezone: { type: 'string', example: 'Asia/Jakarta' },
-        qrBaseUrl: { type: 'string', format: 'uri' },
-        orderExpiryMinutes: { type: 'integer', minimum: 5, maximum: 120 },
-        chatbotEnabled: { type: 'boolean' },
-        chatbotKnowledge: { type: 'string', maxLength: 4000 },
-      },
-      minProperties: 1,
-    },
-  })
   updateConfig(
     @CurrentUser() actor: AuthenticatedUser,
     @Body({ schema: restaurantConfigPatchSchema })
@@ -100,19 +85,6 @@ export class RestaurantController {
     operationId: 'createQrisImageUpload',
     summary: 'Create a presigned QRIS image upload URL',
   })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        contentType: {
-          type: 'string',
-          enum: ['image/png', 'image/jpeg', 'image/webp'],
-        },
-        contentLength: { type: 'integer', minimum: 1, maximum: 5242880 },
-      },
-      required: ['contentType', 'contentLength'],
-    },
-  })
   createQrisImageUpload(
     @CurrentUser() actor: AuthenticatedUser,
     @Body({ schema: qrisImageUploadSchema }) input: QrisImageUploadInput,
@@ -130,13 +102,6 @@ export class RestaurantController {
   @ApiOperation({
     operationId: 'confirmQrisImage',
     summary: 'Verify and attach a QRIS image',
-  })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: { storageKey: { type: 'string' } },
-      required: ['storageKey'],
-    },
   })
   confirmQrisImage(
     @CurrentUser() actor: AuthenticatedUser,
@@ -185,16 +150,6 @@ export class RestaurantController {
   @ApiOperation({
     operationId: 'createTaxRate',
     summary: 'Schedule a tax rate',
-  })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        rateBps: { type: 'integer' },
-        effectiveFrom: { type: 'string', format: 'date-time' },
-      },
-      required: ['rateBps'],
-    },
   })
   createTaxRate(
     @CurrentUser() actor: AuthenticatedUser,

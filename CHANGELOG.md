@@ -4,12 +4,82 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 
 ## [Unreleased]
 
+### Changed
+
+- Pesan error dan validasi untuk client kini berbahasa Indonesia, termasuk pesan bawaan Zod; error code tidak berubah dan tetap menjadi kontrak mesin.
+- Service besar (inventory, catalog, orders, payment) dipecah per sub-feature tanpa perubahan perilaku; `/openapi.json` identik byte demi byte.
+- Standar kode diperketat: TypeScript `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns`, larangan `any`, dan CI menjalankan lint, format, serta typecheck sebelum test.
+
+### Removed
+
+- Deklarasi `@ApiBody` manual dan `order-request.dto.ts`; dokumentasi request body sudah dibangkitkan dari schema Zod oleh Nest 12.
+
+## [0.9.0] - 2026-11-18
+
+### Added
+
+- Reporting Owner tenant-scoped untuk transaksi Paid, HPP tercakup, top menu, shift ditutup, pembelian diterima, adjustment Stock Opname, stok kritis, dan batch kedaluwarsa.
+- Riwayat shift ditutup dengan pagination dan indeks reporting aditif untuk jalur tanggal utama.
+
+### Compatibility
+
+- Migration `AddReportingIndexes20261118100000` hanya menambah indeks parsial; jalankan pada production agar query laporan tetap cepat. Endpoint `/api/v1/reports/*` hanya dapat diakses Owner dan tetap memakai envelope API standar.
+
+### Known limitations
+
+- Acceptance browser Owner untuk dashboard reporting masih harus diselesaikan pada environment deployment.
+
+## [0.8.0] - 2026-11-17
+
+### Added
+
+- Stock Opname tenant-scoped untuk penghitungan penuh atau bahan terpilih, snapshot per baris, optimistic revision, posting idempoten, dan riwayat read-only Owner.
+- Penyesuaian kehilangan mengalokasikan batch kedaluwarsa lebih dahulu lalu FEFO; penambahan stok membuat batch adjustment dengan nilai rupiah dan tanggal kedaluwarsa tervalidasi.
+
+### Changed
+
+- Stock batch dapat berasal dari purchase atau baris Stock Opname dengan constraint sumber eksklusif; shortage operasional diselesaikan saat bahan dihitung tanpa mengubah HPP historis order.
+
+### Known limitations
+
+- Migration `CreateStockOpname20261117100000` harus dijalankan sebelum runtime Stock Opname dan tidak boleh di-down setelah adjustment diposting.
+- Generated OpenAPI frontend dan acceptance browser Admin/Owner masih harus diselesaikan pada environment deployment.
+
+## [0.7.0] - 2026-11-16
+
+### Added
+
+- Seeder development deterministik berbasis factory untuk data demo katalog, inventory/BOM, order, pembayaran, dan histori tenant Banyu Bening.
+- Guard seeder membatasi reset hanya pada `NODE_ENV=development` dan database loopback; konfigurasi restoran serta user existing tetap dipertahankan.
+- Shared Cashier shift tenant dengan opening/counting cash, settlement attachment, persisted closing totals, dan signed variance.
+- Cashier additional invoice, void pesanan belum dibayar dengan PIN Owner, manual QRIS khusus order Cashier, serta receipt data tanpa nomor telepon atau bukti pembayaran.
+
+### Changed
+
+- Settlement Tunai, penerimaan bukti QRIS publik, dan manual QRIS kini memerlukan shift aktif dan tetap memakai transaksi stok/HPP yang sama.
+- Order dan payment state mendukung source/void metadata dengan composite tenant foreign key serta proof attempt `cancelled`.
+
 ### Fixed
 
+- Idempotency shift tidak lagi mencoba memakai foreign key `resource_id` khusus order; migration lanjutan membuat kolom tersebut nullable untuk scope non-order.
+
+### Known limitations
+
+- Migration `CreateCashierOperations20261116130000` harus direhearsal dan dijalankan manual sebelum runtime v0.7; migration down tidak boleh dijalankan setelah data v0.7 terbentuk.
+
+## [0.6.2] - 2026-11-16
+
+### Fixed
+
+- Transformer safe integer kini menerima nilai nullable sehingga order dengan snapshot biaya opsional dapat disimpan tanpa error 500.
 - Cashier order queue kini mengembalikan envelope paginated standar dengan array pada `data` dan pagination pada `meta`, sesuai kontrak OpenAPI.
 - Log query database normal tidak lagi memenuhi output; slow query dan query gagal tetap mencatat operasi, relation, jumlah parameter, serta metadata aman tanpa SQL atau nilai parameter.
 - Log HTTP mencatat route template, bentuk body tanpa nilai, nama parameter/query, ukuran request/response, dan response error code.
 - Unhandled exception kini menyertakan request/response summary, error, dan stack terstruktur agar respons 500 dapat ditelusuri melalui request ID.
+
+### Compatibility
+
+- Tidak ada endpoint, entity, atau migration baru dari `v0.6.1`; patch ini menjadi baseline minimum frontend `v0.4.0`.
 
 ## [0.6.1] - 2026-11-15
 
@@ -182,6 +252,7 @@ Semua perubahan penting backend dicatat di dokumen ini. Satu versi adalah satu m
 - Belum ada entity atau modul bisnis untuk authentication, katalog, meja, order, payment, inventory, reporting, maupun review.
 - Integration adapters baru menyediakan foundation dan health diagnostics; belum dipicu oleh business event.
 
+[0.6.2]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.6.2
 [0.6.1]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.6.1
 [0.6.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.6.0
 [0.5.0]: https://github.com/d-arsya/dicoding-capstone-backend/releases/tag/v0.5.0

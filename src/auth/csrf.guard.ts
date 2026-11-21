@@ -35,7 +35,7 @@ export class CsrfGuard implements CanActivate {
     if (!this.csrf.validate(context.switchToHttp().getRequest<Request>())) {
       throw new ForbiddenException({
         code: 'CSRF_INVALID',
-        message: 'Invalid CSRF token',
+        message: 'Token CSRF tidak valid',
       });
     }
     return true;

@@ -58,7 +58,7 @@ const menuOptionGroupFields = z.object({
 export const menuOptionGroupCreateSchema = menuOptionGroupFields.refine(
   (value) => value.minSelections <= value.maxSelections,
   {
-    message: 'minSelections cannot exceed maxSelections',
+    message: 'Jumlah pilihan minimum tidak boleh melebihi maksimum',
     path: ['minSelections'],
   },
 );
@@ -74,7 +74,7 @@ export const menuOptionGroupUpdateSchema = menuOptionGroupFields
       context.addIssue({
         code: 'custom',
         path: ['minSelections'],
-        message: 'minSelections cannot exceed maxSelections',
+        message: 'Jumlah pilihan minimum tidak boleh melebihi maksimum',
       });
     }
   });

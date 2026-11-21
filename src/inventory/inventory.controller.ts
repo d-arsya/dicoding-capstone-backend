@@ -13,7 +13,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  ApiBody,
   ApiCookieAuth,
   ApiHeader,
   ApiOperation,
@@ -53,7 +52,9 @@ import {
   type StockBatchListInput,
   type StockLedgerListInput,
 } from './inventory.schemas.js';
-import { InventoryService } from './inventory.service.js';
+import { IngredientService } from './ingredient.service.js';
+import { PurchaseService } from './purchase.service.js';
+import { RecipeService } from './recipe.service.js';
 import {
   IngredientResponseDto,
   MenuRecipeResponseDto,
@@ -68,7 +69,7 @@ import {
 @ApiTags('Inventory')
 @Controller('ingredients')
 export class IngredientController {
-  constructor(private readonly inventoryService: InventoryService) {}
+  constructor(private readonly ingredientService: IngredientService) {}
 
   @Get()
   @ApiPaginatedResponse(IngredientResponseDto)
@@ -80,24 +81,12 @@ export class IngredientController {
     @CurrentUser() actor: AuthenticatedUser,
     @Query({ schema: ingredientListSchema }) input: IngredientListInput,
   ) {
-    return this.inventoryService.listIngredients(actor.tenantId, input);
+    return this.ingredientService.listIngredients(actor.tenantId, input);
   }
 
   @Post()
   @Roles(UserRole.ADMIN)
   @ApiEnvelopeResponse(IngredientResponseDto, { status: 201 })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        baseUnit: { type: 'string', enum: ['gram', 'milliliter', 'piece'] },
-        requiresExpiry: { type: 'boolean' },
-        lowStockThreshold: { type: 'integer' },
-      },
-      required: ['name', 'baseUnit'],
-    },
-  })
   @ApiOperation({
     operationId: 'createIngredient',
     summary: 'Create an ingredient',
@@ -106,7 +95,7 @@ export class IngredientController {
     @CurrentUser() actor: AuthenticatedUser,
     @Body({ schema: ingredientCreateSchema }) input: IngredientCreateInput,
   ) {
-    return this.inventoryService.createIngredient(
+    return this.ingredientService.createIngredient(
       actor,
       input,
       this.requestId(),
@@ -120,23 +109,12 @@ export class IngredientController {
     @CurrentUser() actor: AuthenticatedUser,
     @Param({ schema: ingredientIdParamsSchema }) params: { id: string },
   ) {
-    return this.inventoryService.getIngredient(actor.tenantId, params.id);
+    return this.ingredientService.getIngredient(actor.tenantId, params.id);
   }
 
   @Patch(':id')
   @Roles(UserRole.ADMIN)
   @ApiEnvelopeResponse(IngredientResponseDto)
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        requiresExpiry: { type: 'boolean' },
-        lowStockThreshold: { type: 'integer' },
-        isActive: { type: 'boolean' },
-      },
-    },
-  })
   @ApiOperation({
     operationId: 'updateIngredient',
     summary: 'Update an ingredient',
@@ -146,7 +124,7 @@ export class IngredientController {
     @Param({ schema: ingredientIdParamsSchema }) params: { id: string },
     @Body({ schema: ingredientUpdateSchema }) input: IngredientUpdateInput,
   ) {
-    return this.inventoryService.updateIngredient(
+    return this.ingredientService.updateIngredient(
       actor,
       params.id,
       input,
@@ -165,7 +143,7 @@ export class IngredientController {
 @ApiTags('Inventory')
 @Controller('purchases')
 export class PurchaseController {
-  constructor(private readonly inventoryService: InventoryService) {}
+  constructor(private readonly purchaseService: PurchaseService) {}
 
   @Get()
   @ApiPaginatedResponse(PurchaseResponseDto)
@@ -174,37 +152,12 @@ export class PurchaseController {
     @CurrentUser() actor: AuthenticatedUser,
     @Query({ schema: purchaseListSchema }) input: PurchaseListInput,
   ) {
-    return this.inventoryService.listPurchases(actor.tenantId, input);
+    return this.purchaseService.listPurchases(actor.tenantId, input);
   }
 
   @Post()
   @Roles(UserRole.ADMIN)
   @ApiEnvelopeResponse(PurchaseResponseDto, { status: 201 })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        purchasedOn: { type: 'string', format: 'date' },
-        supplierName: { type: 'string', nullable: true },
-        referenceNumber: { type: 'string', nullable: true },
-        note: { type: 'string', nullable: true },
-        items: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              ingredientId: { type: 'string', format: 'uuid' },
-              quantity: { type: 'integer' },
-              totalCost: { type: 'integer' },
-              expiresOn: { type: 'string', format: 'date' },
-            },
-            required: ['ingredientId', 'quantity', 'totalCost'],
-          },
-        },
-      },
-      required: ['purchasedOn', 'items'],
-    },
-  })
   @ApiOperation({
     operationId: 'createPurchase',
     summary: 'Create a purchase draft',
@@ -213,7 +166,7 @@ export class PurchaseController {
     @CurrentUser() actor: AuthenticatedUser,
     @Body({ schema: purchaseCreateSchema }) input: PurchaseCreateInput,
   ) {
-    return this.inventoryService.createPurchase(actor, input, this.requestId());
+    return this.purchaseService.createPurchase(actor, input, this.requestId());
   }
 
   @Get(':id')
@@ -223,24 +176,12 @@ export class PurchaseController {
     @CurrentUser() actor: AuthenticatedUser,
     @Param({ schema: purchaseIdParamsSchema }) params: { id: string },
   ) {
-    return this.inventoryService.getPurchase(actor.tenantId, params.id);
+    return this.purchaseService.getPurchase(actor.tenantId, params.id);
   }
 
   @Patch(':id')
   @Roles(UserRole.ADMIN)
   @ApiEnvelopeResponse(PurchaseResponseDto)
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        purchasedOn: { type: 'string', format: 'date' },
-        supplierName: { type: 'string', nullable: true },
-        referenceNumber: { type: 'string', nullable: true },
-        note: { type: 'string', nullable: true },
-        items: { type: 'array', items: { type: 'object' } },
-      },
-    },
-  })
   @ApiOperation({
     operationId: 'updatePurchase',
     summary: 'Update a purchase draft',
@@ -250,7 +191,7 @@ export class PurchaseController {
     @Param({ schema: purchaseIdParamsSchema }) params: { id: string },
     @Body({ schema: purchaseUpdateSchema }) input: PurchaseUpdateInput,
   ) {
-    return this.inventoryService.updatePurchase(
+    return this.purchaseService.updatePurchase(
       actor,
       params.id,
       input,
@@ -266,13 +207,6 @@ export class PurchaseController {
     required: true,
     description: 'UUID v4 used to make receive exactly-once',
   })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: { receivedAt: { type: 'string', format: 'date-time' } },
-      required: ['receivedAt'],
-    },
-  })
   @ApiEnvelopeResponse(PurchaseResponseDto)
   @ApiOperation({
     operationId: 'receivePurchase',
@@ -285,7 +219,7 @@ export class PurchaseController {
     @Body({ schema: purchaseReceiveSchema }) input: PurchaseReceiveInput,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const result = await this.inventoryService.receivePurchase(
+    const result = await this.purchaseService.receivePurchase(
       actor,
       params.id,
       input,
@@ -308,7 +242,7 @@ export class PurchaseController {
     @CurrentUser() actor: AuthenticatedUser,
     @Param({ schema: purchaseIdParamsSchema }) params: { id: string },
   ) {
-    return this.inventoryService.cancelPurchase(
+    return this.purchaseService.cancelPurchase(
       actor,
       params.id,
       this.requestId(),
@@ -326,7 +260,7 @@ export class PurchaseController {
 @ApiTags('Inventory')
 @Controller('stock-batches')
 export class StockBatchController {
-  constructor(private readonly inventoryService: InventoryService) {}
+  constructor(private readonly ingredientService: IngredientService) {}
 
   @Get()
   @ApiPaginatedResponse(StockBatchResponseDto)
@@ -338,7 +272,7 @@ export class StockBatchController {
     @CurrentUser() actor: AuthenticatedUser,
     @Query({ schema: stockBatchListSchema }) input: StockBatchListInput,
   ) {
-    return this.inventoryService.listBatches(actor.tenantId, input);
+    return this.ingredientService.listBatches(actor.tenantId, input);
   }
 }
 
@@ -348,7 +282,7 @@ export class StockBatchController {
 @ApiTags('Inventory')
 @Controller('stock-ledger')
 export class StockLedgerController {
-  constructor(private readonly inventoryService: InventoryService) {}
+  constructor(private readonly ingredientService: IngredientService) {}
 
   @Get()
   @ApiPaginatedResponse(StockLedgerResponseDto)
@@ -360,7 +294,7 @@ export class StockLedgerController {
     @CurrentUser() actor: AuthenticatedUser,
     @Query({ schema: stockLedgerListSchema }) input: StockLedgerListInput,
   ) {
-    return this.inventoryService.listLedger(actor.tenantId, input);
+    return this.ingredientService.listLedger(actor.tenantId, input);
   }
 }
 
@@ -370,7 +304,7 @@ export class StockLedgerController {
 @ApiTags('Inventory BOM')
 @Controller('menu-items')
 export class MenuRecipeController {
-  constructor(private readonly inventoryService: InventoryService) {}
+  constructor(private readonly recipeService: RecipeService) {}
 
   @Get(':id/recipe')
   @ApiEnvelopeResponse(MenuRecipeResponseDto)
@@ -382,23 +316,12 @@ export class MenuRecipeController {
     @CurrentUser() actor: AuthenticatedUser,
     @Param({ schema: menuRecipeParamsSchema }) params: { id: string },
   ) {
-    return this.inventoryService.getRecipe(actor.tenantId, params.id);
+    return this.recipeService.getRecipe(actor.tenantId, params.id);
   }
 
   @Put(':id/recipe')
   @Roles(UserRole.ADMIN)
   @ApiEnvelopeResponse(MenuRecipeResponseDto)
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        expectedRevision: { type: 'integer' },
-        components: { type: 'array', items: { type: 'object' } },
-        optionAdjustments: { type: 'array', items: { type: 'object' } },
-      },
-      required: ['expectedRevision', 'components', 'optionAdjustments'],
-    },
-  })
   @ApiOperation({
     operationId: 'replaceMenuRecipe',
     summary: 'Replace a menu recipe',
@@ -408,7 +331,7 @@ export class MenuRecipeController {
     @Param({ schema: menuRecipeParamsSchema }) params: { id: string },
     @Body({ schema: menuRecipeSchema }) input: MenuRecipeInput,
   ) {
-    return this.inventoryService.updateRecipe(
+    return this.recipeService.updateRecipe(
       actor,
       params.id,
       input,
