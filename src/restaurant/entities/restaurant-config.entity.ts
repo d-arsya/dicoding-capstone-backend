@@ -55,6 +55,12 @@ export class RestaurantConfigEntity {
   @Column({ name: 'qris_payload', type: 'text', nullable: true })
   qrisPayload!: string | null;
 
+  @Column({ name: 'chatbot_enabled', type: 'boolean', default: false })
+  chatbotEnabled!: boolean;
+
+  @Column({ name: 'chatbot_knowledge', type: 'text', default: '' })
+  chatbotKnowledge!: string;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

@@ -33,6 +33,8 @@ export const restaurantConfigPatchSchema = z
     timezone: timezoneSchema.optional(),
     qrBaseUrl: qrBaseUrlSchema.optional(),
     orderExpiryMinutes: orderExpiryMinutesSchema.optional(),
+    chatbotEnabled: z.boolean().optional(),
+    chatbotKnowledge: z.string().trim().max(4000).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, 'Isi minimal satu kolom');
 

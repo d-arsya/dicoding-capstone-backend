@@ -72,4 +72,54 @@ describe('environment validation', () => {
       envSchema.parse({ ...validEnv, S3_PUBLIC: 'not-a-url' }),
     ).toThrow();
   });
+
+  describe('chatbot', () => {
+    const chatbotEnv = {
+      CHAT_SESSION_PRIVATE_KEY:
+        '-----BEGIN PRIVATE KEY-----\\nMIGH\\n-----END PRIVATE KEY-----',
+      CHAT_SESSION_PUBLIC_KEY:
+        '-----BEGIN PUBLIC KEY-----\\nMFkw\\n-----END PUBLIC KEY-----',
+      CHATBOT_SERVICE_TOKEN: 'chatbot-service-token-0123456789abcdef',
+      CHATBOT_URL: 'https://chat.tumbass.my.id',
+    };
+
+    it('stays optional so existing deployments keep booting', () => {
+      const parsed = envSchema.parse(validEnv);
+      expect(parsed.CHATBOT_URL).toBeUndefined();
+      expect(parsed.CHAT_SESSION_TTL_SECONDS).toBe(7200);
+    });
+
+    it('expands escaped newlines in single-line PEM values', () => {
+      const parsed = envSchema.parse({ ...validEnv, ...chatbotEnv });
+      expect(parsed.CHAT_SESSION_PRIVATE_KEY).toBe(
+        '-----BEGIN PRIVATE KEY-----\nMIGH\n-----END PRIVATE KEY-----',
+      );
+    });
+
+    it('requires the chatbot variables together', () => {
+      const { CHATBOT_SERVICE_TOKEN: _ignored, ...partial } = chatbotEnv;
+      expect(() => envSchema.parse({ ...validEnv, ...partial })).toThrow();
+    });
+
+    it('accepts PEM values copied with a trailing escaped newline', () => {
+      const parsed = envSchema.parse({
+        ...validEnv,
+        ...chatbotEnv,
+        CHAT_SESSION_PUBLIC_KEY: `${chatbotEnv.CHAT_SESSION_PUBLIC_KEY}\\n`,
+      });
+      expect(parsed.CHAT_SESSION_PUBLIC_KEY).toBe(
+        '-----BEGIN PUBLIC KEY-----\nMFkw\n-----END PUBLIC KEY-----',
+      );
+    });
+
+    it('rejects keys that are not PEM encoded', () => {
+      expect(() =>
+        envSchema.parse({
+          ...validEnv,
+          ...chatbotEnv,
+          CHAT_SESSION_PUBLIC_KEY: 'not-a-pem',
+        }),
+      ).toThrow();
+    });
+  });
 });

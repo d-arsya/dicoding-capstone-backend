@@ -101,6 +101,43 @@ describe('tenant isolation boundaries', () => {
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
+  it('lets only the internal chatbot path through without an ingress signature', async () => {
+    const { middleware, resolveHostname } = ingress('production');
+    const next = vi.fn();
+
+    await middleware.use(
+      {
+        headers: {},
+        originalUrl: '/api/v1/internal/chatbot/context',
+        method: 'GET',
+        ip: '203.0.113.20',
+      } as never,
+      {} as never,
+      next,
+    );
+    expect(next).toHaveBeenCalledOnce();
+    expect(resolveHostname).not.toHaveBeenCalled();
+
+    for (const originalUrl of [
+      '/api/v1/internal/other',
+      '/api/v1/internal/chatbot',
+      '/api/v1/public/chat/context',
+    ]) {
+      await expect(
+        middleware.use(
+          {
+            headers: {},
+            originalUrl,
+            method: 'GET',
+            ip: '203.0.113.20',
+          } as never,
+          {} as never,
+          vi.fn(),
+        ),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+    }
+  });
+
   it('rejects a valid staff token on another tenant hostname', async () => {
     const guard = new AuthGuard({
       verifyAccessToken: vi.fn().mockResolvedValue({

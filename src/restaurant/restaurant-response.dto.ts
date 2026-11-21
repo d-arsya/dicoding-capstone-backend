@@ -19,6 +19,8 @@ export class RestaurantConfigResponseDto {
   qrBaseUrl!: string;
   @ApiProperty({ example: 15, minimum: 5, maximum: 120 })
   orderExpiryMinutes!: number;
+  @ApiProperty() chatbotEnabled!: boolean;
+  @ApiProperty({ maxLength: 4000 }) chatbotKnowledge!: string;
   @ApiProperty({ type: QrisInstructionResponseDto, nullable: true })
   qris!: QrisInstructionResponseDto | null;
   @ApiProperty({ type: TaxRateResponseDto, nullable: true })

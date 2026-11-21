@@ -6,6 +6,7 @@ import { CreateInventoryAndBom20261111140000 } from '../../src/database/migratio
 import { CreatePaymentAndPos20261112100000 } from '../../src/database/migrations/20261112100000-CreatePaymentAndPos.js';
 import { CreateSaasTenantFoundation20261113120000 } from '../../src/database/migrations/20261113120000-CreateSaasTenantFoundation.js';
 import { AddPlatformTenantManagementIndexes20261113150000 } from '../../src/database/migrations/20261113150000-AddPlatformTenantManagementIndexes.js';
+import { AddTenantChatbotSettings20261116120000 } from '../../src/database/migrations/20261116120000-AddTenantChatbotSettings.js';
 import { CreateCashierOperations20261116130000 } from '../../src/database/migrations/20261116130000-CreateCashierOperations.js';
 import { AllowShiftIdempotencyRecords20261116150000 } from '../../src/database/migrations/20261116150000-AllowShiftIdempotencyRecords.js';
 import { CreateStockOpname20261117100000 } from '../../src/database/migrations/20261117100000-CreateStockOpname.js';
@@ -33,8 +34,12 @@ export const saasMigrations = [
   CreateSaasTenantFoundation20261113120000,
   AddPlatformTenantManagementIndexes20261113150000,
 ];
-export const cashierOperationsMigrations = [
+export const chatbotMigrations = [
   ...saasMigrations,
+  AddTenantChatbotSettings20261116120000,
+];
+export const cashierOperationsMigrations = [
+  ...chatbotMigrations,
   CreateCashierOperations20261116130000,
   AllowShiftIdempotencyRecords20261116150000,
 ];

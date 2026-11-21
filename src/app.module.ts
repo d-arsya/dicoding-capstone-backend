@@ -19,6 +19,7 @@ import { CsrfGuard } from './auth/csrf.guard.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { TrustedIngressMiddleware } from './tenancy/trusted-ingress.middleware.js';
 import { PlatformModule } from './platform/platform.module.js';
+import { ChatbotModule } from './chatbot/chatbot.module.js';
 import { ReportingModule } from './reporting/reporting.module.js';
 
 @Module({
@@ -41,6 +42,7 @@ import { ReportingModule } from './reporting/reporting.module.js';
               'req.headers.cookie',
               'req.headers["x-action-pin"]',
               'req.headers["x-csrf-token"]',
+              'req.headers["x-service-token"]',
               'req.query',
               'req.body',
               'res.headers["set-cookie"]',
@@ -94,6 +96,7 @@ import { ReportingModule } from './reporting/reporting.module.js';
     TablesModule,
     OrdersModule,
     InventoryModule,
+    ChatbotModule,
     ReportingModule,
     HealthModule,
   ],
