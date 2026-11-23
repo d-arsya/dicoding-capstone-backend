@@ -42,6 +42,44 @@ describe('seed factories', () => {
         optionGroupIds.has(choice.groupId),
       ),
     ).toBe(true);
+
+    const ingredientIds = new Set(dataset.ingredients.map((ing) => ing.id));
+    const optionChoiceIds = new Set(dataset.optionChoices.map((c) => c.id));
+
+    expect(
+      dataset.recipeComponents.every(
+        (rc) =>
+          menuIds.has(rc.menuItemId) && ingredientIds.has(rc.ingredientId),
+      ),
+    ).toBe(true);
+    expect(
+      dataset.recipeOptionAdjustments.every(
+        (adj) =>
+          optionChoiceIds.has(adj.optionChoiceId) &&
+          ingredientIds.has(adj.ingredientId),
+      ),
+    ).toBe(true);
+    expect(
+      dataset.stockBatches.every((b) => ingredientIds.has(b.ingredientId)),
+    ).toBe(true);
+  });
+
+  it('matches full production master catalog counts', () => {
+    const dataset = createSeedDataset(context);
+    expect(dataset.categories.length).toBe(26);
+    expect(dataset.ingredients.length).toBe(106);
+    expect(dataset.menu.length).toBe(199);
+    expect(dataset.recipes.length).toBe(199);
+    expect(dataset.recipeComponents.length).toBe(1481);
+    expect(dataset.optionGroups.length).toBe(307);
+    expect(dataset.optionChoices.length).toBe(809);
+    expect(dataset.recipeOptionAdjustments.length).toBe(887);
+    expect(dataset.tables.length).toBe(19);
+    expect(dataset.purchases.length).toBe(1);
+    expect(dataset.purchaseItems.length).toBe(106);
+    expect(dataset.stockBatches.length).toBe(106);
+    expect(dataset.stockLedgerEntries.length).toBe(106);
+    expect(dataset.taxRates.length).toBe(1);
   });
 
   it('creates table QR tokens that public ordering accepts', () => {

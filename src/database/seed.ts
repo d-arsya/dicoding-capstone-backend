@@ -6,30 +6,43 @@ import {
   createDemoUsers,
   createSeedDataset,
 } from './factories/seed-factories.js';
+import { assertLocalSeedDatabase } from './seed-safety.js';
 
 const env = databaseEnvSchema.parse(process.env);
+assertLocalSeedDatabase(env.DATABASE_URL, process.env.NODE_ENV);
 
 const dataSource = new DataSource(createDatabaseOptions(env.DATABASE_URL));
 const tenantId = '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db001';
 const seed = process.env.SEED_VALUE ?? 'banyu-bening-dev';
 
-async function insertRows(
+async function insertBatch<T extends Record<string, unknown>>(
   manager: EntityManager,
   table: string,
   columns: string[],
-  rows: Array<Record<string, unknown>>,
+  rows: T[],
+  chunkSize = 100,
 ): Promise<void> {
-  for (const row of rows) {
-    const values = columns.map((column) => {
-      const property = column.replace(/_([a-z])/g, (_, letter: string) =>
-        letter.toUpperCase(),
-      );
-      return row[property];
-    });
-    await manager.query(
-      `INSERT INTO "${table}" (${columns.map((column) => `"${column}"`).join(', ')}) VALUES (${columns.map((_, index) => `$${index + 1}`).join(', ')})`,
-      values,
-    );
+  if (rows.length === 0) return;
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const chunk = rows.slice(i, i + chunkSize);
+    const valuePlaceholders: string[] = [];
+    const values: unknown[] = [];
+    let paramIndex = 1;
+
+    for (const row of chunk) {
+      const rowPlaceholders: string[] = [];
+      for (const column of columns) {
+        const property = column.replace(/_([a-z])/g, (_, letter: string) =>
+          letter.toUpperCase(),
+        );
+        values.push((row as Record<string, unknown>)[property]);
+        rowPlaceholders.push(`$${paramIndex++}`);
+      }
+      valuePlaceholders.push(`(${rowPlaceholders.join(', ')})`);
+    }
+
+    const sql = `INSERT INTO "${table}" (${columns.map((column) => `"${column}"`).join(', ')}) VALUES ${valuePlaceholders.join(', ')}`;
+    await manager.query(sql, values);
   }
 }
 
@@ -41,14 +54,15 @@ try {
        WHERE slug IN ('banyu-bening', 'banyubening')
           OR hostname IN ('banyubening.tumbass.localhost:5173', 'banyubening.tumbass.localhost', 'banyubening.tumbass.my.id')`,
     )) as Array<{ id: string }>;
-    if (tenantCandidates.length > 1)
+    if (tenantCandidates.length > 1) {
       throw new Error(
         'Seeder menemukan lebih dari satu tenant Banyu Bening; rapikan data development terlebih dahulu',
       );
+    }
     const tenant = tenantCandidates[0];
     if (!tenant) {
       await manager.query(
-        `INSERT INTO tenants (id, name, slug, hostname, status, city, timezone, qr_base_url, order_expiry_minutes, qris_storage_key, qris_payload) VALUES ($1, 'Banyu Bening Resto', 'banyu-bening', 'banyubening.tumbass.localhost:5173', 'active', 'Salatiga', 'Asia/Jakarta', 'http://www.tumbass.localhost:5173/menu', 15, NULL, NULL)`,
+        `INSERT INTO tenants (id, name, slug, hostname, status, city, timezone, qr_base_url, order_expiry_minutes, qris_storage_key, qris_payload, chatbot_enabled, chatbot_knowledge) VALUES ($1, 'Banyu Bening Resto', 'banyu-bening', 'banyubening.tumbass.localhost:5173', 'active', 'Salatiga', 'Asia/Jakarta', 'http://www.tumbass.localhost:5173/menu', 15, NULL, NULL, true, '')`,
         [tenantId],
       );
     }
@@ -65,8 +79,9 @@ try {
             existingUser.email === user.email ||
             (user.role === 'owner' && existingUser.role === 'owner'),
         )
-      )
+      ) {
         continue;
+      }
       await manager.query(
         `INSERT INTO users (id, tenant_id, email, display_name, role, status, password_hash, pin_hash, must_change_password) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (email) DO NOTHING`,
         Object.values(user),
@@ -79,10 +94,11 @@ try {
     const byRole = Object.fromEntries(
       existing.map((user) => [user.role, user.id]),
     );
-    if (!byRole.owner || !byRole.admin || !byRole.cashier)
+    if (!byRole.owner || !byRole.admin || !byRole.cashier) {
       throw new Error(
         'Seeder membutuhkan Owner, Admin, dan Cashier pada tenant banyubening',
       );
+    }
     const dataset = createSeedDataset(
       {
         tenantId: actualTenantId,
@@ -91,6 +107,17 @@ try {
         cashierId: byRole.cashier,
       },
       seed,
+    );
+
+    await manager.query(
+      `UPDATE tenants
+       SET chatbot_enabled = $2, chatbot_knowledge = $3
+       WHERE id = $1`,
+      [
+        actualTenantId,
+        dataset.tenant.chatbotEnabled,
+        dataset.tenant.chatbotKnowledge,
+      ],
     );
     const tables = [
       'auth_sessions',
@@ -123,19 +150,69 @@ try {
       'menu_items',
       'categories',
       'restaurant_tables',
+      'tax_rates',
       'integration_outbox',
     ];
-    for (const table of tables)
+    for (const table of tables) {
       await manager.query(`DELETE FROM "${table}" WHERE tenant_id = $1`, [
         actualTenantId,
       ]);
-    await insertRows(
+    }
+
+    await insertBatch(
+      manager,
+      'tax_rates',
+      [
+        'id',
+        'tenant_id',
+        'rate_bps',
+        'effective_from',
+        'cancelled_at',
+        'created_by',
+        'cancelled_by',
+        'created_at',
+      ],
+      dataset.taxRates,
+    );
+
+    await insertBatch(
+      manager,
+      'restaurant_tables',
+      [
+        'id',
+        'tenant_id',
+        'code',
+        'name',
+        'qr_token',
+        'sort_order',
+        'is_active',
+      ],
+      dataset.tables,
+    );
+
+    await insertBatch(
       manager,
       'categories',
       ['id', 'tenant_id', 'name', 'description', 'sort_order', 'is_active'],
       dataset.categories,
     );
-    await insertRows(
+
+    await insertBatch(
+      manager,
+      'ingredients',
+      [
+        'id',
+        'tenant_id',
+        'name',
+        'base_unit',
+        'requires_expiry',
+        'low_stock_threshold',
+        'is_active',
+      ],
+      dataset.ingredients,
+    );
+
+    await insertBatch(
       manager,
       'menu_items',
       [
@@ -145,13 +222,29 @@ try {
         'name',
         'description',
         'price',
+        'image_storage_key',
         'sort_order',
         'is_active',
         'is_available',
       ],
       dataset.menu,
     );
-    await insertRows(
+
+    await insertBatch(
+      manager,
+      'menu_recipes',
+      ['menu_item_id', 'revision', 'updated_by', 'tenant_id'],
+      dataset.recipes,
+    );
+
+    await insertBatch(
+      manager,
+      'menu_recipe_components',
+      ['id', 'tenant_id', 'menu_item_id', 'ingredient_id', 'quantity'],
+      dataset.recipeComponents,
+    );
+
+    await insertBatch(
       manager,
       'menu_option_groups',
       [
@@ -166,7 +259,8 @@ try {
       ],
       dataset.optionGroups,
     );
-    await insertRows(
+
+    await insertBatch(
       manager,
       'menu_option_choices',
       [
@@ -180,22 +274,109 @@ try {
       ],
       dataset.optionChoices,
     );
-    await insertRows(
+
+    await insertBatch(
       manager,
-      'restaurant_tables',
+      'menu_recipe_option_adjustments',
       [
         'id',
         'tenant_id',
-        'code',
-        'name',
-        'qr_token',
-        'sort_order',
-        'is_active',
+        'option_choice_id',
+        'ingredient_id',
+        'quantity_delta',
       ],
-      dataset.tables,
+      dataset.recipeOptionAdjustments,
     );
+
+    await insertBatch(
+      manager,
+      'purchases',
+      [
+        'id',
+        'tenant_id',
+        'status',
+        'purchased_on',
+        'supplier_name',
+        'reference_number',
+        'note',
+        'created_by',
+        'received_by',
+        'received_at',
+        'recorded_received_at',
+        'created_at',
+        'updated_at',
+      ],
+      dataset.purchases,
+    );
+
+    await insertBatch(
+      manager,
+      'purchase_items',
+      [
+        'id',
+        'tenant_id',
+        'purchase_id',
+        'ingredient_id',
+        'ingredient_name_snapshot',
+        'base_unit_snapshot',
+        'quantity',
+        'total_cost',
+        'expires_on',
+        'created_at',
+      ],
+      dataset.purchaseItems,
+    );
+
+    await insertBatch(
+      manager,
+      'stock_batches',
+      [
+        'id',
+        'tenant_id',
+        'ingredient_id',
+        'purchase_item_id',
+        'original_quantity',
+        'remaining_quantity',
+        'original_cost',
+        'remaining_cost',
+        'expires_on',
+        'received_at',
+        'created_at',
+      ],
+      dataset.stockBatches,
+    );
+
+    await insertBatch(
+      manager,
+      'stock_ledger_entries',
+      [
+        'id',
+        'tenant_id',
+        'ingredient_id',
+        'batch_id',
+        'movement_type',
+        'quantity_delta',
+        'cost_delta',
+        'source_type',
+        'source_id',
+        'actor_user_id',
+        'effective_at',
+        'recorded_at',
+      ],
+      dataset.stockLedgerEntries,
+    );
+
     console.info(
-      `Seeded ${dataset.menu.length} menu items, ${dataset.categories.length} categories, and ${dataset.tables.length} tables for tenant ${actualTenantId}`,
+      `Seeded master data for tenant ${actualTenantId}: ` +
+        `${dataset.categories.length} categories, ` +
+        `${dataset.ingredients.length} ingredients, ` +
+        `${dataset.menu.length} menu items, ` +
+        `${dataset.recipeComponents.length} recipe components, ` +
+        `${dataset.optionGroups.length} option groups, ` +
+        `${dataset.optionChoices.length} option choices, ` +
+        `${dataset.recipeOptionAdjustments.length} BOM adjustments, ` +
+        `${dataset.tables.length} tables, ` +
+        `${dataset.stockBatches.length} initial stock batches.`,
     );
   });
 } finally {
