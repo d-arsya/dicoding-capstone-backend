@@ -14,5 +14,6 @@ import { ChatbotService } from './chatbot.service.js';
   imports: [JwtModule.register({}), RestaurantModule, CatalogModule],
   controllers: [PublicChatSessionController, InternalChatbotController],
   providers: [ChatSessionService, ChatbotService, ChatbotServiceGuard],
+  exports: [ChatSessionService],
 })
 export class ChatbotModule {}

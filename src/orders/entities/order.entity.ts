@@ -80,6 +80,10 @@ export class OrderEntity extends TenantOwnedEntity {
   @Column({ name: 'source_order_id', type: 'uuid', nullable: true })
   sourceOrderId!: string | null;
 
+  /** Sesi chat asal pesanan, untuk metrik chatbot; tidak dikirim ke klien. */
+  @Column({ name: 'chat_session_id', type: 'uuid', nullable: true })
+  chatSessionId!: string | null;
+
   @Column({ type: 'enum', enum: OrderStatus, enumName: 'order_status' })
   status!: OrderStatus;
 

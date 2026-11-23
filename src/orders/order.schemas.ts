@@ -39,6 +39,8 @@ export const createOrderSchema = z.object({
   customerPhone: phoneSchema,
   paymentMethod: z.enum(['cash', 'qris']),
   items: orderItemsSchema,
+  // Token sesi chat untuk atribusi; tidak valid berarti diabaikan, bukan ditolak.
+  chatSessionToken: z.string().max(2048).optional(),
 });
 
 export const tableTokenParamsSchema = z.object({
