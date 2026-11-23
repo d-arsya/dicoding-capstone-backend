@@ -7,7 +7,7 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ChatSessionService,
   qrTokenVersion,
@@ -467,16 +467,213 @@ describe('ChatbotServiceGuard', () => {
 
       expect(fetchSpy).toHaveBeenCalledWith(
         new URL('/v1/chat/history', 'https://chat.tumbass.my.id'),
-        { headers: { Authorization: `Bearer ${token}` } },
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: expect.any(AbortSignal),
+        },
       );
       expect(result).toEqual({
         pesan: [{ peran: 'pengguna', teks: 'halo', kartu: [] }],
       });
       fetchSpy.mockRestore();
     });
+
+    it('reports an unavailable assistant when the history request times out', async () => {
+      const { service } = createService();
+      const { token } = await service.issue(QR_A, {});
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockRejectedValueOnce(
+          new DOMException('The operation timed out.', 'TimeoutError'),
+        );
+
+      await expectCode(
+        service.fetchHistory(QR_A, `Bearer ${token}`),
+        ServiceUnavailableException,
+        'UPSTREAM_UNAVAILABLE',
+      );
+      fetchSpy.mockRestore();
+    });
   });
 
   describe('streamMessage', () => {
+    const input = {
+      message: 'halo',
+      cart: [],
+      clientMessageId: '123e4567-e89b-12d3-a456-426614174000',
+    };
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    function harness() {
+      const writes: string[] = [];
+      const listeners: Record<string, () => void> = {};
+      const res = {
+        status: vi.fn(),
+        setHeader: vi.fn(),
+        flushHeaders: vi.fn(),
+        send: vi.fn(),
+        write: vi.fn((chunk: Uint8Array) => {
+          writes.push(new TextDecoder().decode(chunk));
+          return true;
+        }),
+        end: vi.fn(() => {
+          res.writableEnded = true;
+        }),
+        writableEnded: false,
+      };
+      const req = {
+        on: vi.fn((event: string, listener: () => void) => {
+          listeners[event] = listener;
+        }),
+        off: vi.fn(),
+      };
+      return { writes, listeners, res, req };
+    }
+
+    /** Meniru fetch Node: abort membatalkan permintaan maupun body yang sedang dibaca. */
+    function mockUpstream(
+      start?: (controller: ReadableStreamDefaultController<Uint8Array>) => void,
+    ) {
+      const signals: AbortSignal[] = [];
+      vi.spyOn(globalThis, 'fetch').mockImplementationOnce((_url, init) => {
+        const signal = init!.signal!;
+        signals.push(signal);
+        return new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason));
+          if (!start) return;
+          const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+              signal.addEventListener('abort', () =>
+                controller.error(signal.reason),
+              );
+              start(controller);
+            },
+          });
+          resolve(
+            new Response(body, {
+              status: 200,
+              headers: { 'Content-Type': 'text/event-stream' },
+            }),
+          );
+        });
+      });
+      return signals;
+    }
+
+    const chunk = (text: string) => new TextEncoder().encode(text);
+
+    it('fails with an unavailable assistant when upstream sends no headers', async () => {
+      const { service } = createService();
+      const { token } = await service.issue(QR_A, {});
+      const { res, req } = harness();
+      const signals = mockUpstream();
+      vi.useFakeTimers();
+
+      const result = service
+        .streamMessage(
+          QR_A,
+          `Bearer ${token}`,
+          input,
+          req as never,
+          res as never,
+        )
+        .catch((caught: unknown) => caught);
+      await vi.advanceTimersByTimeAsync(15_000);
+
+      const error = await result;
+      expect(error).toBeInstanceOf(ServiceUnavailableException);
+      expect(errorCode(error)).toBe('UPSTREAM_UNAVAILABLE');
+      expect(signals[0]!.aborted).toBe(true);
+      expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it('ends the response when upstream goes silent mid-stream', async () => {
+      const { service } = createService();
+      const { token } = await service.issue(QR_A, {});
+      const { res, req, writes } = harness();
+      const signals = mockUpstream((controller) =>
+        controller.enqueue(chunk('event: status\ndata: {}\n\n')),
+      );
+      vi.useFakeTimers();
+
+      const done = service.streamMessage(
+        QR_A,
+        `Bearer ${token}`,
+        input,
+        req as never,
+        res as never,
+      );
+      await vi.advanceTimersByTimeAsync(44_000);
+      expect(signals[0]!.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await done;
+
+      expect(signals[0]!.aborted).toBe(true);
+      expect(writes).toEqual(['event: status\ndata: {}\n\n']);
+      expect(res.end).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a stream alive while heartbeats keep arriving', async () => {
+      const { service } = createService();
+      const { token } = await service.issue(QR_A, {});
+      const { res, req, writes } = harness();
+      const signals = mockUpstream((controller) => {
+        let beats = 0;
+        const beat = () => {
+          beats += 1;
+          if (beats > 4) {
+            controller.enqueue(chunk('event: selesai\ndata: {}\n\n'));
+            controller.close();
+            return;
+          }
+          controller.enqueue(chunk(': ping\n\n'));
+          setTimeout(beat, 15_000);
+        };
+        setTimeout(beat, 15_000);
+      });
+      vi.useFakeTimers();
+
+      const done = service.streamMessage(
+        QR_A,
+        `Bearer ${token}`,
+        input,
+        req as never,
+        res as never,
+      );
+      await vi.advanceTimersByTimeAsync(75_000);
+      await done;
+
+      expect(signals[0]!.aborted).toBe(false);
+      expect(writes.at(-1)).toBe('event: selesai\ndata: {}\n\n');
+      expect(writes).toHaveLength(5);
+      expect(res.end).toHaveBeenCalledOnce();
+    });
+
+    it('cancels upstream quietly when the customer disconnects', async () => {
+      const { service } = createService();
+      const { token } = await service.issue(QR_A, {});
+      const { res, req, listeners } = harness();
+      const signals = mockUpstream();
+
+      const done = service.streamMessage(
+        QR_A,
+        `Bearer ${token}`,
+        input,
+        req as never,
+        res as never,
+      );
+      await vi.waitFor(() => expect(signals).toHaveLength(1));
+      listeners.close!();
+
+      await expect(done).resolves.toBeUndefined();
+      expect(signals[0]!.aborted).toBe(true);
+      expect(res.status).not.toHaveBeenCalled();
+    });
+
     it('pipes stream chunks from upstream to the response', async () => {
       const { service } = createService();
       const { token } = await service.issue(QR_A, {});
