@@ -1,0 +1,113 @@
+# Seluruh sistem Tumbass secara lokal: Postgres, backend Nest, layanan AI, frontend Vite.
+# Repo AI dan frontend diharapkan berada di sebelah repo ini (lihat README.md).
+#   ./generate-env.sh && docker compose up -d --build && ./seed.sh
+name: tumbass
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: banyubening
+      CHATBOT_DB_PASSWORD: ${CHATBOT_DB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./init-db:/docker-entrypoint-initdb.d:ro
+      - ../../dicoding-capstone-ai/deploy:/deploy:ro
+    ports:
+      - '5432:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d banyubening']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build:
+      context: ..
+      dockerfile: docker-local/backend.Dockerfile
+    # S3, Centrifugo, WAHA, Brevo, dan rahasia lain tetap dari .env backend.
+    env_file: ../.env
+    environment:
+      NODE_ENV: development
+      PORT: '4050'
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/banyubening
+      CHAT_SESSION_PRIVATE_KEY: ${CHAT_SESSION_PRIVATE_KEY}
+      CHAT_SESSION_PUBLIC_KEY: ${CHAT_SESSION_PUBLIC_KEY}
+      CHATBOT_SERVICE_TOKEN: ${CHATBOT_SERVICE_TOKEN}
+      # Dipanggil browser, jadi alamat host, bukan nama service.
+      CHATBOT_URL: http://ai:8000
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '4050:4050'
+      # Port frontend: frontend memakai network namespace backend (lihat service frontend).
+      - '5173:5173'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:4050/api/v1/health >/dev/null || exit 1']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # Seeder development hanya mau berjalan pada database loopback; berbagi network
+  # namespace dengan db membuat Postgres terlihat sebagai localhost. Jalankan lewat seed.sh.
+  seed:
+    profiles: [seed]
+    build:
+      context: ..
+      dockerfile: docker-local/backend.Dockerfile
+    network_mode: service:db
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/banyubening
+    command: node dist/database/seed.js
+    depends_on:
+      db:
+        condition: service_healthy
+
+  ai:
+    build: ../../dicoding-capstone-ai
+    # API key LLM dan pengaturan lain tetap dari .env layanan AI.
+    env_file: ../../dicoding-capstone-ai/.env
+    environment:
+      # Default DeepSeek (isi DEEPSEEK_API_KEY di .env AI). Ganti tanpa menyunting .env AI:
+      #   LLM_PROVIDER=groq docker compose up -d --no-deps ai   (atau fake: tanpa API key)
+      LLM_PROVIDER: ${LLM_PROVIDER:-deepseek}
+      NEST_URL: http://backend:4050
+      DATABASE_URL: postgresql://tumbass_chatbot:${CHATBOT_DB_PASSWORD}@db:5432/banyubening
+      CHAT_SESSION_PUBLIC_KEY: ${CHAT_SESSION_PUBLIC_KEY}
+      CHATBOT_SERVICE_TOKEN: ${CHATBOT_SERVICE_TOKEN}
+      CORS_ORIGINS: '["http://www.tumbass.localhost:5173"]'
+      CORS_ORIGIN_REGEX: '^http://[a-z0-9-]+\.tumbass\.localhost:5173$'
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    ports:
+      - '8000:8000'
+
+  frontend:
+    image: node:24-alpine
+    working_dir: /app
+    # Sumber di-mount supaya hot reload jalan; node_modules terpisah dari host.
+    volumes:
+      - ../../dicoding-capstone-frontend:/app
+      - frontend-node-modules:/app/node_modules
+    # Backend hanya menerima request tanpa tanda tangan ingress dari loopback saat
+    # NODE_ENV=development, jadi proxy Vite harus memanggil 127.0.0.1, bukan IP jaringan Docker.
+    network_mode: service:backend
+    environment:
+      BACKEND_ORIGIN: http://127.0.0.1:4050
+      VITE_DATA_MODE: api
+    command: sh -c "npm install -g pnpm@12.16.1 >/dev/null && pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  frontend-node-modules:
