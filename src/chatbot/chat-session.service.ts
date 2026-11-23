@@ -36,6 +36,12 @@ import {
 const RENEWAL_GRACE_SECONDS = 12 * 60 * 60;
 const CLOCK_TOLERANCE_SECONDS = 30;
 
+/** Batas menunggu header respons layanan chatbot (konteks Nest + penyimpanan, sebelum stream). */
+const CHAT_UPSTREAM_HEADER_TIMEOUT_MS = 15_000;
+/** Layanan chatbot mengirim heartbeat tiap 15 detik; 45 detik tanpa chunk berarti macet. */
+const CHAT_STREAM_IDLE_TIMEOUT_MS = 45_000;
+const CHAT_HISTORY_TIMEOUT_MS = 5_000;
+
 /** Versi QR meja: berubah saat token QR dirotasi sehingga token chat lama ikut mati. */
 export function qrTokenVersion(qrToken: string): string {
   return createHash('sha256').update(qrToken).digest('hex').slice(0, 16);
@@ -107,6 +113,7 @@ export class ChatSessionService {
     try {
       response = await fetch(new URL('/v1/chat/history', chatbotUrl), {
         headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(CHAT_HISTORY_TIMEOUT_MS),
       });
     } catch {
       throw chatbotUpstreamUnavailable();
@@ -145,6 +152,14 @@ export class ChatSessionService {
     };
     req.on('close', onClientClose);
 
+    let timedOut = false;
+    const onTimeout = () => {
+      timedOut = true;
+      abortController.abort();
+    };
+    // Satu timer untuk dua tahap: menunggu header, lalu jeda antar-chunk saat stream berjalan.
+    let timer = setTimeout(onTimeout, CHAT_UPSTREAM_HEADER_TIMEOUT_MS);
+
     let upstreamResponse: globalThis.Response;
     try {
       upstreamResponse = await fetch(new URL('/v1/chat/messages', chatbotUrl), {
@@ -158,10 +173,12 @@ export class ChatSessionService {
         signal: abortController.signal,
       });
     } catch {
+      clearTimeout(timer);
       req.off('close', onClientClose);
-      if (abortController.signal.aborted) return;
+      if (abortController.signal.aborted && !timedOut) return;
       throw chatbotUpstreamUnavailable();
     }
+    clearTimeout(timer);
 
     if (!upstreamResponse.ok || !upstreamResponse.body) {
       req.off('close', onClientClose);
@@ -182,14 +199,17 @@ export class ChatSessionService {
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
 
+    timer = setTimeout(onTimeout, CHAT_STREAM_IDLE_TIMEOUT_MS);
     try {
       for await (const chunk of upstreamResponse.body) {
         if (res.writableEnded) break;
+        timer.refresh();
         res.write(chunk);
       }
     } catch {
-      // Stream aborted or client closed
+      // Stream aborted, timed out while idle, or client closed
     } finally {
+      clearTimeout(timer);
       req.off('close', onClientClose);
       if (!res.writableEnded) {
         res.end();
