@@ -3,10 +3,12 @@ import {
   Controller,
   Get,
   Header,
+  Headers,
   HttpCode,
   Param,
   Post,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
@@ -16,17 +18,21 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
 import { SkipCsrf } from '../auth/auth.decorators.js';
 import { ApiEnvelopeResponse } from '../common/api-response.swagger.js';
 import { tableTokenParamsSchema } from '../orders/order.schemas.js';
 import { ChatSessionService } from './chat-session.service.js';
 import { ChatbotServiceGuard } from './chatbot-service.guard.js';
 import {
+  ChatHistoryResponseDto,
   ChatSessionResponseDto,
   ChatbotContextResponseDto,
 } from './chatbot-response.dto.js';
 import {
+  chatMessageInputSchema,
   chatSessionCreateSchema,
+  type ChatMessageInput,
   type ChatSessionCreateInput,
 } from './chatbot.schemas.js';
 import { ChatbotService } from './chatbot.service.js';
@@ -52,6 +58,47 @@ export class PublicChatSessionController {
     @Body({ schema: chatSessionCreateSchema }) input: ChatSessionCreateInput,
   ) {
     return this.chatSessions.issue(params.tableToken, input);
+  }
+
+  @Get(':tableToken/chat/history')
+  @SkipCsrf()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @ApiBearerAuth()
+  @ApiEnvelopeResponse(ChatHistoryResponseDto)
+  @ApiOperation({
+    operationId: 'getChatHistory',
+    summary: 'Get chat conversation history for this table session',
+  })
+  history(
+    @Param({ schema: tableTokenParamsSchema }) params: { tableToken: string },
+    @Headers('authorization') authHeader: string | undefined,
+  ) {
+    return this.chatSessions.fetchHistory(params.tableToken, authHeader);
+  }
+
+  @Post(':tableToken/chat/messages')
+  @SkipCsrf()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiBearerAuth()
+  @ApiOperation({
+    operationId: 'streamChatMessage',
+    summary: 'Send a message and stream the chatbot response via SSE',
+  })
+  async stream(
+    @Param({ schema: tableTokenParamsSchema }) params: { tableToken: string },
+    @Body({ schema: chatMessageInputSchema }) input: ChatMessageInput,
+    @Headers('authorization') authHeader: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    await this.chatSessions.streamMessage(
+      params.tableToken,
+      authHeader,
+      input,
+      req,
+      res,
+    );
   }
 }
 

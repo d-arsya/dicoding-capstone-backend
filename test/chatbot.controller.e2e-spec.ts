@@ -21,7 +21,12 @@ const SERVICE_TOKEN = 'chatbot-service-token-0123456789abcdef';
 
 describe('chatbot controllers (HTTP)', () => {
   let application: INestApplication;
-  const chatSessions = { issue: vi.fn(), resolve: vi.fn() };
+  const chatSessions = {
+    issue: vi.fn(),
+    resolve: vi.fn(),
+    fetchHistory: vi.fn(),
+    streamMessage: vi.fn(),
+  };
   const chatbotService = { getContext: vi.fn() };
 
   beforeEach(async () => {
@@ -45,9 +50,18 @@ describe('chatbot controllers (HTTP)', () => {
       token: 'jwt',
       sessionId: 'session',
       expiresAt: '2026-11-16T12:00:00.000Z',
-      chatbotUrl: 'https://chat.tumbass.my.id',
     });
     chatSessions.resolve.mockResolvedValue({ sessionId: 'session' });
+    chatSessions.fetchHistory.mockResolvedValue({ pesan: [] });
+    chatSessions.streamMessage.mockImplementation(
+      (_tableToken, _authHeader, _input, _req, res) => {
+        res.status(200);
+        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+        res.write('event: teks\ndata: {"delta":"halo"}\n\n');
+        res.end();
+        return Promise.resolve();
+      },
+    );
     chatbotService.getContext.mockResolvedValue({ bestSellers: [] });
     await application.init();
   });
@@ -64,7 +78,7 @@ describe('chatbot controllers (HTTP)', () => {
 
     expect(response.status).toBe(201);
     expect(response.headers['cache-control']).toBe('no-store');
-    expect(response.body.data.chatbotUrl).toBe('https://chat.tumbass.my.id');
+    expect(response.body.data.sessionId).toBe('session');
     expect(chatSessions.issue).toHaveBeenCalledWith(TABLE_TOKEN, {});
   });
 
@@ -76,6 +90,42 @@ describe('chatbot controllers (HTTP)', () => {
     expect(chatSessions.issue).toHaveBeenCalledWith(TABLE_TOKEN, {
       previousToken: 'old-jwt',
     });
+  });
+
+  it('forwards chat history request with authorization header', async () => {
+    const response = await request(application.getHttpServer())
+      .get(`/public/tables/${TABLE_TOKEN}/chat/history`)
+      .set('Authorization', 'Bearer jwt');
+
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body.data.pesan).toEqual([]);
+    expect(chatSessions.fetchHistory).toHaveBeenCalledWith(
+      TABLE_TOKEN,
+      'Bearer jwt',
+    );
+  });
+
+  it('streams chat messages through the session service', async () => {
+    const response = await request(application.getHttpServer())
+      .post(`/public/tables/${TABLE_TOKEN}/chat/messages`)
+      .set('Authorization', 'Bearer jwt')
+      .send({
+        message: 'halo',
+        cart: [],
+        clientMessageId: '123e4567-e89b-12d3-a456-426614174000',
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toContain('text/event-stream');
+    expect(response.text).toContain('event: teks');
+    expect(chatSessions.streamMessage).toHaveBeenCalledWith(
+      TABLE_TOKEN,
+      'Bearer jwt',
+      expect.objectContaining({ message: 'halo' }),
+      expect.anything(),
+      expect.anything(),
+    );
   });
 
   it('rejects malformed table tokens before touching the service', async () => {

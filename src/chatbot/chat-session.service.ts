@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import type { Request, Response } from 'express';
 import { DataSource } from 'typeorm';
 import type { AppEnv } from '../config/env.schema.js';
 import {
@@ -13,6 +14,7 @@ import { RestaurantTableEntity } from '../tables/entities/restaurant-table.entit
 import {
   chatbotDisabled,
   chatbotNotConfigured,
+  chatbotUpstreamUnavailable,
   chatSessionExpired,
   chatSessionInvalid,
   chatSessionRevoked,
@@ -20,6 +22,7 @@ import {
 } from './chatbot-errors.js';
 import {
   chatSessionClaimsSchema,
+  type ChatMessageInput,
   type ChatSessionCreateInput,
 } from './chatbot.schemas.js';
 import {
@@ -87,8 +90,111 @@ export class ChatSessionService {
       token,
       sessionId,
       expiresAt: new Date(exp * 1000).toISOString(),
-      chatbotUrl,
     };
+  }
+
+  async fetchHistory(tableToken: string, authHeader: string | undefined) {
+    const match = /^Bearer (\S+)$/.exec(authHeader ?? '');
+    if (!match?.[1]) throw chatSessionInvalid();
+    const token = match[1];
+    const session = await this.resolve(token);
+    if (session.table.qrToken !== tableToken) throw chatSessionRevoked();
+
+    const { chatbotUrl } = this;
+    if (!chatbotUrl) throw chatbotNotConfigured();
+
+    let response: globalThis.Response;
+    try {
+      response = await fetch(new URL('/v1/chat/history', chatbotUrl), {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      throw chatbotUpstreamUnavailable();
+    }
+
+    if (!response.ok) {
+      if (response.status === 401) throw chatSessionInvalid();
+      if (response.status === 403) throw chatbotDisabled();
+      throw chatbotUpstreamUnavailable();
+    }
+
+    return (await response.json()) as { pesan: unknown[] };
+  }
+
+  async streamMessage(
+    tableToken: string,
+    authHeader: string | undefined,
+    input: ChatMessageInput,
+    req: Request,
+    res: Response,
+  ): Promise<void> {
+    const match = /^Bearer (\S+)$/.exec(authHeader ?? '');
+    if (!match?.[1]) throw chatSessionInvalid();
+    const token = match[1];
+    const session = await this.resolve(token);
+    if (session.table.qrToken !== tableToken) throw chatSessionRevoked();
+
+    const { chatbotUrl } = this;
+    if (!chatbotUrl) throw chatbotNotConfigured();
+
+    const abortController = new AbortController();
+    const onClientClose = () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    };
+    req.on('close', onClientClose);
+
+    let upstreamResponse: globalThis.Response;
+    try {
+      upstreamResponse = await fetch(new URL('/v1/chat/messages', chatbotUrl), {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify(input),
+        signal: abortController.signal,
+      });
+    } catch {
+      req.off('close', onClientClose);
+      if (abortController.signal.aborted) return;
+      throw chatbotUpstreamUnavailable();
+    }
+
+    if (!upstreamResponse.ok || !upstreamResponse.body) {
+      req.off('close', onClientClose);
+      const contentType = upstreamResponse.headers.get('content-type') ?? '';
+      const errorText = await upstreamResponse.text();
+      res.status(upstreamResponse.status);
+      if (contentType.includes('application/json')) {
+        res.setHeader('Content-Type', 'application/json');
+      }
+      res.send(errorText);
+      return;
+    }
+
+    res.status(200);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    try {
+      for await (const chunk of upstreamResponse.body) {
+        if (res.writableEnded) break;
+        res.write(chunk);
+      }
+    } catch {
+      // Stream aborted or client closed
+    } finally {
+      req.off('close', onClientClose);
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
   }
 
   /**

@@ -141,7 +141,7 @@ describe('ChatSessionService', () => {
 
     const session = await service.issue(QR_A, {});
 
-    expect(session.chatbotUrl).toBe('https://chat.tumbass.my.id');
+    expect(session.sessionId).toBeDefined();
     const header = JSON.parse(
       Buffer.from(session.token.split('.')[0]!, 'base64url').toString(),
     ) as { alg: string };
@@ -426,5 +426,112 @@ describe('ChatbotServiceGuard', () => {
     });
     await expect(guard.canActivate(valid.context)).resolves.toBe(true);
     expect(valid.request).toHaveProperty('chatSession.tenant.id', TENANT_A);
+  });
+
+  describe('fetchHistory', () => {
+    it('rejects missing or malformed authorization header', async () => {
+      const { service } = createService();
+      await expectCode(
+        service.fetchHistory(QR_A, undefined),
+        UnauthorizedException,
+        'CHAT_SESSION_INVALID',
+      );
+    });
+
+    it('rejects a session token issued for a different table', async () => {
+      const { service } = createService();
+      const { token } = await service.issue(QR_B, {});
+      await expectCode(
+        service.fetchHistory(QR_A, `Bearer ${token}`),
+        UnauthorizedException,
+        'CHAT_SESSION_REVOKED',
+      );
+    });
+
+    it('fetches history from the upstream chatbot service', async () => {
+      const { service } = createService();
+      const { token } = await service.issue(QR_A, {});
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            pesan: [{ peran: 'pengguna', teks: 'halo', kartu: [] }],
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      );
+
+      const result = await service.fetchHistory(QR_A, `Bearer ${token}`);
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        new URL('/v1/chat/history', 'https://chat.tumbass.my.id'),
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      expect(result).toEqual({
+        pesan: [{ peran: 'pengguna', teks: 'halo', kartu: [] }],
+      });
+      fetchSpy.mockRestore();
+    });
+  });
+
+  describe('streamMessage', () => {
+    it('pipes stream chunks from upstream to the response', async () => {
+      const { service } = createService();
+      const { token } = await service.issue(QR_A, {});
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode('event: teks\ndata: {"delta":"hai"}\n\n'),
+          );
+          controller.close();
+        },
+      });
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response(stream, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        }),
+      );
+
+      const writes: string[] = [];
+      const res = {
+        status: vi.fn(),
+        setHeader: vi.fn(),
+        flushHeaders: vi.fn(),
+        write: vi.fn((chunk: Uint8Array) => {
+          writes.push(new TextDecoder().decode(chunk));
+          return true;
+        }),
+        end: vi.fn(),
+        writableEnded: false,
+      };
+      const req = {
+        on: vi.fn(),
+        off: vi.fn(),
+      };
+
+      await service.streamMessage(
+        QR_A,
+        `Bearer ${token}`,
+        {
+          message: 'halo',
+          cart: [],
+          clientMessageId: '123e4567-e89b-12d3-a456-426614174000',
+        },
+        req as never,
+        res as never,
+      );
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.setHeader).toHaveBeenCalledWith(
+        'Content-Type',
+        'text/event-stream; charset=utf-8',
+      );
+      expect(writes.join('')).toBe('event: teks\ndata: {"delta":"hai"}\n\n');
+      expect(res.end).toHaveBeenCalled();
+      fetchSpy.mockRestore();
+    });
   });
 });

@@ -53,3 +53,9 @@ export function chatSessionRevoked() {
     message: 'Sesi chat tidak berlaku lagi',
   });
 }
+export function chatbotUpstreamUnavailable() {
+  return new ServiceUnavailableException({
+    code: 'UPSTREAM_UNAVAILABLE',
+    message: 'Asisten sedang tidak tersedia',
+  });
+}

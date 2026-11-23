@@ -5,7 +5,29 @@ export class ChatSessionResponseDto {
   token!: string;
   @ApiProperty({ format: 'uuid' }) sessionId!: string;
   @ApiProperty() expiresAt!: string;
-  @ApiProperty({ format: 'uri' }) chatbotUrl!: string;
+}
+
+export class ChatHistoryMessageDto {
+  @ApiProperty({ enum: ['pengguna', 'asisten'] })
+  peran!: 'pengguna' | 'asisten';
+  @ApiProperty()
+  teks!: string;
+  @ApiProperty({
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        judul: { type: 'string' },
+        menuItemIds: { type: 'array', items: { type: 'string' } },
+      },
+    },
+  })
+  kartu!: Array<{ judul: string; menuItemIds: string[] }>;
+}
+
+export class ChatHistoryResponseDto {
+  @ApiProperty({ type: [ChatHistoryMessageDto] })
+  pesan!: ChatHistoryMessageDto[];
 }
 
 export class ChatbotOptionChoiceDto {
