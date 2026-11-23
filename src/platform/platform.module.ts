@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module.js';
 import { UserEntity } from '../auth/entities/user.entity.js';
+import { ReportingModule } from '../reporting/reporting.module.js';
 import { RestaurantConfigEntity } from '../restaurant/entities/restaurant-config.entity.js';
 import { TenancyModule } from '../tenancy/tenancy.module.js';
 import { PlatformAuditLogEntity } from './entities/platform-audit-log.entity.js';
@@ -21,6 +22,7 @@ import { PlatformService } from './platform.service.js';
     ]),
     AuthModule,
     TenancyModule,
+    ReportingModule,
   ],
   controllers: [PlatformController],
   providers: [PlatformAuthService, PlatformGuard, PlatformService],

@@ -361,6 +361,22 @@ export class PlatformService {
     });
   }
 
+  async auditAssistantView(
+    operatorEmail: string,
+    tenantId: string,
+    period: { from: string; to: string },
+    requestId: string | null,
+  ): Promise<void> {
+    await this.audit(
+      this.dataSource.manager,
+      operatorEmail,
+      'platform.assistant_usage.viewed',
+      tenantId,
+      requestId,
+      { from: period.from, to: period.to },
+    );
+  }
+
   async auditSession(
     operatorEmail: string,
     action: 'platform.login' | 'platform.logout',

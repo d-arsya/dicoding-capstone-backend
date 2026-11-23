@@ -1,11 +1,14 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
+import { ChatbotModule } from '../chatbot/chatbot.module.js';
+import { AssistantReportingService } from './assistant-reporting.service.js';
 import { ReportingController } from './reporting.controller.js';
 import { ReportingService } from './reporting.service.js';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, ChatbotModule],
   controllers: [ReportingController],
-  providers: [ReportingService],
+  providers: [ReportingService, AssistantReportingService],
+  exports: [AssistantReportingService],
 })
 export class ReportingModule {}
