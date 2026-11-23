@@ -34,6 +34,8 @@ Platform dan tenant memakai authentication boundary serta host-only cookie yang 
 
 ## Menjalankan lokal
 
+Untuk menjalankan seluruh sistem (Postgres, backend, layanan AI, frontend) di Docker, lihat [`docker-local/README.md`](docker-local/README.md).
+
 Gunakan Node.js 24 dan pnpm. Salin `.env.example` menjadi `.env.local`, lalu isi `DATABASE_URL` dengan kredensial PostgreSQL **development**. Jangan commit file ini. `CORS_ORIGINS` berisi satu atau beberapa origin frontend yang dipisahkan koma.
 
 Untuk mensimulasikan topologi production gunakan satu Vite server pada `www.tumbass.localhost:5173`, `admin.tumbass.localhost:5173`, dan `banyubening.tumbass.localhost:5173`. Proxy `/api` menandatangani dan mempertahankan host asal sebelum meneruskan request ke backend lokal.

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module.js';
+import { ChatbotModule } from '../chatbot/chatbot.module.js';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { RestaurantModule } from '../restaurant/restaurant.module.js';
 import { TablesModule } from '../tables/tables.module.js';
@@ -38,6 +39,7 @@ import { PublicOrderService } from './public-order.service.js';
 @Module({
   imports: [
     AuthModule,
+    ChatbotModule,
     CatalogModule,
     RestaurantModule,
     TablesModule,

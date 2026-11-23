@@ -36,7 +36,7 @@ services:
       CHAT_SESSION_PRIVATE_KEY: ${CHAT_SESSION_PRIVATE_KEY}
       CHAT_SESSION_PUBLIC_KEY: ${CHAT_SESSION_PUBLIC_KEY}
       CHATBOT_SERVICE_TOKEN: ${CHATBOT_SERVICE_TOKEN}
-      # Dipanggil browser, jadi alamat host, bukan nama service.
+      # Dipanggil Nest (proxy chat), jadi nama service, bukan alamat host.
       CHATBOT_URL: http://ai:8000
     depends_on:
       db:

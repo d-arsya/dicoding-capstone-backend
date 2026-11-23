@@ -1,7 +1,8 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
 import { AuthService } from '../auth/auth.service.js';
+import { ChatSessionService } from '../chatbot/chat-session.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { RestaurantConfigEntity } from '../restaurant/entities/restaurant-config.entity.js';
 import { RestaurantService } from '../restaurant/restaurant.service.js';
@@ -60,6 +61,8 @@ interface StaffOrderContext {
 
 @Injectable()
 export class PublicOrderService {
+  private readonly logger = new Logger(PublicOrderService.name);
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly restaurantService: RestaurantService,
@@ -68,6 +71,7 @@ export class PublicOrderService {
     private readonly outbox: OutboxService,
     private readonly shifts: CashierShiftService,
     private readonly ordersService: OrdersService,
+    private readonly chatSessions: ChatSessionService,
   ) {}
 
   async createPublicOrder(
@@ -216,6 +220,9 @@ export class PublicOrderService {
         if (!qris) throw qrisUnavailable();
       }
 
+      const chatSessionId = staffContext
+        ? null
+        : await this.chatSessionId(input.chatSessionToken, table);
       const order = manager.getRepository(OrderEntity).create({
         id: randomUUID(),
         tenantId: table.tenantId,
@@ -228,6 +235,7 @@ export class PublicOrderService {
         source: staffContext ? OrderSource.CASHIER : OrderSource.CUSTOMER,
         createdBy: staffContext?.actor.id ?? null,
         sourceOrderId: staffContext?.sourceOrderId ?? null,
+        chatSessionId,
         status: OrderStatus.PENDING_PAYMENT,
         paymentMethod,
         paymentStatus,
@@ -448,7 +456,27 @@ export class PublicOrderService {
     return `${invoiceDate.replaceAll('-', '')}-${counter.lastValue.toString().padStart(4, '0')}`;
   }
 
+  /** Atribusi chatbot (kontrak-chatbot.md 3.5); tidak pernah menggagalkan pesanan. */
+  private async chatSessionId(
+    token: string | undefined,
+    table: RestaurantTableEntity,
+  ): Promise<string | null> {
+    if (!token) return null;
+    const sessionId = await this.chatSessions
+      .attributableSessionId(token, table)
+      .catch(() => null);
+    if (!sessionId) {
+      this.logger.warn(
+        { tableId: table.id },
+        'Chat session token for order attribution was ignored',
+      );
+    }
+    return sessionId;
+  }
+
   private hashRequest(input: CreateOrderInput): string {
+    // chatSessionToken sengaja tidak ikut: token bisa diperpanjang di antara
+    // dua percobaan kirim pesanan yang sama.
     const normalized = {
       customerName: input.customerName ?? null,
       customerPhone: input.customerPhone,

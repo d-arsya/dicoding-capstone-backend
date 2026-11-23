@@ -231,6 +231,77 @@ describe('ChatSessionService', () => {
     );
   });
 
+  describe('attributableSessionId', () => {
+    const tableA = tables[0] as never;
+    const sign = (
+      claims: Record<string, unknown>,
+      expiresIn: number,
+      privateKey = keys.privateKey,
+    ) =>
+      new JwtService({}).signAsync(
+        {
+          sub: randomUUID(),
+          tid: TENANT_A,
+          tbl: TABLE_A,
+          qtv: qrTokenVersion(QR_A),
+          ...claims,
+        },
+        {
+          algorithm: 'ES256',
+          privateKey,
+          issuer: 'tumbass-api',
+          audience: 'tumbass-chatbot',
+          expiresIn,
+        },
+      );
+
+    it('returns the session of a token issued for this table', async () => {
+      const { service } = createService();
+      const session = await service.issue(QR_A, {});
+
+      await expect(
+        service.attributableSessionId(session.token, tableA),
+      ).resolves.toBe(session.sessionId);
+    });
+
+    it('accepts a token expired within the 12 hour grace window only', async () => {
+      const { service } = createService();
+      const recent = await sign({}, -60 * 60);
+      const stale = await sign({}, -13 * 60 * 60);
+
+      await expect(
+        service.attributableSessionId(recent, tableA),
+      ).resolves.toEqual(expect.any(String));
+      await expect(
+        service.attributableSessionId(stale, tableA),
+      ).resolves.toBeNull();
+    });
+
+    it('ignores tokens of another table, an old QR, or another key', async () => {
+      const { service } = createService();
+      const otherTable = (await service.issue(QR_B, {})).token;
+      const oldQr = await sign(
+        { qtv: qrTokenVersion('rotated'.padEnd(48, 'x')) },
+        600,
+      );
+      const forged = await sign({}, 600, otherKeys.privateKey);
+
+      for (const token of [otherTable, oldQr, forged, 'not-a-jwt']) {
+        await expect(
+          service.attributableSessionId(token, tableA),
+        ).resolves.toBeNull();
+      }
+    });
+
+    it('returns null when the chatbot is not configured', async () => {
+      const { service } = createService({ configured: false });
+
+      await expect(
+        service.attributableSessionId(await sign({}, 600), tableA),
+      ).resolves.toBeNull();
+    });
+  });
+
   it('rejects tokens signed with another key, HS256, or alg none', async () => {
     const { service } = createService();
     const claims = {

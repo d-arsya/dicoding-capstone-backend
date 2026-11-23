@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UserEntity } from '../src/auth/entities/user.entity.js';
 import { IngredientEntity } from '../src/inventory/entities/ingredient.entity.js';
 import { PurchaseEntity } from '../src/inventory/entities/purchase.entity.js';
@@ -21,7 +21,17 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 const tenantId = '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db001';
 
 describe.skipIf(!databaseUrl)('reporting service', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('reports tenant-local paid activity and current inventory safely', async () => {
+    // Stok valid dan "segera kedaluwarsa" dihitung dari hari ini; data uji di bawah
+    // memakai tanggal tetap sekitar 17-22 Nov 2026, jadi jam dibekukan di 18 Nov.
+    vi.useFakeTimers({
+      now: new Date('2026-11-18T05:00:00Z'),
+      toFake: ['Date'],
+    });
     const dataSource = await createMigrationTestDataSource(
       databaseUrl!,
       reportingMigrations,

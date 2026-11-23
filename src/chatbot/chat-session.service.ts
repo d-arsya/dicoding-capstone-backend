@@ -268,6 +268,20 @@ export class ChatSessionService {
     return claims.data;
   }
 
+  /**
+   * Id sesi chat untuk atribusi pesanan (kontrak-chatbot.md 3.5), memakai aturan
+   * yang sama dengan perpanjangan: token boleh kedaluwarsa sampai 12 jam, tetapi
+   * harus milik meja dan versi QR ini. `null` bila tidak lolos atau chatbot belum
+   * dikonfigurasi; pemanggil tidak boleh menggagalkan pesanan karenanya.
+   */
+  async attributableSessionId(
+    token: string,
+    table: RestaurantTableEntity,
+  ): Promise<string | null> {
+    if (!this.publicKey) return null;
+    return this.renewableSessionId(token, table, qrTokenVersion(table.qrToken));
+  }
+
   private async renewableSessionId(
     previousToken: string,
     table: RestaurantTableEntity,
