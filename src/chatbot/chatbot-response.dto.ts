@@ -1,4 +1,16 @@
 import { ApiProperty } from '@nestjs/swagger';
+import type {
+  HalalStatus,
+  RestaurantFacility,
+} from '../restaurant/entities/restaurant-info.entity.js';
+import {
+  ClosureDto,
+  WeeklyHoursDto,
+} from '../restaurant/restaurant-response.dto.js';
+import {
+  HALAL_STATUSES,
+  RESTAURANT_FACILITIES,
+} from '../restaurant/restaurant.schemas.js';
 
 export class ChatSessionResponseDto {
   @ApiProperty({ description: 'JWT ES256 untuk layanan chatbot' })
@@ -61,6 +73,63 @@ export class ChatbotCategoryDto {
   @ApiProperty({ type: [ChatbotMenuItemDto] }) items!: ChatbotMenuItemDto[];
 }
 
+export class ChatbotWifiDto {
+  @ApiProperty() ssid!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'null bila password disembunyikan pemilik',
+  })
+  password!: string | null;
+  @ApiProperty() passwordHidden!: boolean;
+}
+
+export class ChatbotReservationDto {
+  @ApiProperty({ type: Boolean, nullable: true }) accepted!: boolean | null;
+  @ApiProperty({ type: String, nullable: true }) contact!: string | null;
+  @ApiProperty() note!: string;
+}
+
+export class ChatbotPoliciesDto {
+  @ApiProperty({ enum: HALAL_STATUSES }) halal!: HalalStatus;
+  @ApiProperty({ type: Boolean, nullable: true }) takeaway!: boolean | null;
+  @ApiProperty({ type: Boolean, nullable: true }) outsideFood!: boolean | null;
+  @ApiProperty() note!: string;
+}
+
+export class ChatbotRestaurantInfoDto {
+  @ApiProperty({ type: WeeklyHoursDto }) weeklyHours!: WeeklyHoursDto;
+  @ApiProperty({
+    type: [ClosureDto],
+    description: 'Libur khusus 30 hari ke depan',
+  })
+  upcomingClosures!: ClosureDto[];
+  @ApiProperty({ type: ChatbotWifiDto, nullable: true })
+  wifi!: ChatbotWifiDto | null;
+  @ApiProperty({ type: ChatbotReservationDto })
+  reservation!: ChatbotReservationDto;
+  @ApiProperty({ type: ChatbotPoliciesDto }) policies!: ChatbotPoliciesDto;
+  @ApiProperty({ enum: RESTAURANT_FACILITIES, isArray: true })
+  facilities!: RestaurantFacility[];
+  @ApiProperty() facilityNote!: string;
+}
+
+export class ChatbotOpeningStatusDto {
+  @ApiProperty({ description: 'false bila jam buka belum diisi' })
+  configured!: boolean;
+  @ApiProperty({ type: Boolean, nullable: true }) isOpen!: boolean | null;
+  @ApiProperty({ example: '2026-11-23T18:30:00+07:00' }) localNow!: string;
+  @ApiProperty({ type: String, nullable: true }) closesAt!: string | null;
+  @ApiProperty({ type: String, nullable: true }) nextOpenAt!: string | null;
+  @ApiProperty({
+    type: String,
+    enum: ['closure', 'outside_hours'],
+    nullable: true,
+  })
+  reason!: 'closure' | 'outside_hours' | null;
+  @ApiProperty({ type: String, nullable: true }) closureNote!: string | null;
+}
+
 export class ChatbotTenantDto {
   @ApiProperty() name!: string;
   @ApiProperty() city!: string;
@@ -78,8 +147,12 @@ export class ChatbotTenantDto {
   paymentMethods!: Array<{ method: 'cash' | 'qris'; enabled: boolean }>;
   @ApiProperty() priceIncludesTax!: false;
   @ApiProperty({ example: 1100 }) taxRateBps!: number;
-  @ApiProperty({ description: 'Jam buka, kebijakan, dan FAQ tenant' })
+  @ApiProperty({ description: 'Catatan lain dari pemilik (teks bebas)' })
   knowledge!: string;
+  @ApiProperty({ type: ChatbotRestaurantInfoDto })
+  info!: ChatbotRestaurantInfoDto;
+  @ApiProperty({ type: ChatbotOpeningStatusDto })
+  openingStatus!: ChatbotOpeningStatusDto;
 }
 
 export class ChatbotTableDto {

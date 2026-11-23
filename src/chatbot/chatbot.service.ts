@@ -2,6 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { OrderStatus } from '../orders/entities/order.entity.js';
+import {
+  computeOpeningStatus,
+  upcomingClosures,
+} from '../restaurant/opening-status.js';
 import { RestaurantService } from '../restaurant/restaurant.service.js';
 import { restaurantNotReady } from './chatbot-errors.js';
 import type { ChatSession } from './chatbot.types.js';
@@ -13,6 +17,8 @@ const BEST_SELLER_LIMIT = 10;
 /** Ranking disimpan lebih panjang agar tetap ada kandidat setelah menu habis disaring. */
 const BEST_SELLER_RANKING_SIZE = 50;
 const BEST_SELLER_CACHE_TTL_MS = 10 * 60 * 1000;
+/** Libur yang dikirim ke chatbot; cukup untuk pertanyaan "minggu depan buka?". */
+const UPCOMING_CLOSURE_DAYS = 30;
 const SOLD_STATUSES = [
   OrderStatus.PAID,
   OrderStatus.PROCESSING,
@@ -44,8 +50,10 @@ export class ChatbotService {
         .map((item) => item.id),
     );
     const ranking = await this.bestSellerRanking(tenant.id);
+    const info = await this.restaurantService.getInfo(tenant.id);
+    const now = new Date();
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: now.toISOString(),
       tenant: {
         name: tenant.name,
         city: tenant.city,
@@ -60,6 +68,42 @@ export class ChatbotService {
         priceIncludesTax: false as const,
         taxRateBps: taxRate.rateBps,
         knowledge: tenant.chatbotKnowledge,
+        info: {
+          weeklyHours: info.weeklyHours,
+          upcomingClosures: upcomingClosures(
+            info.closures,
+            tenant.timezone,
+            now,
+            UPCOMING_CLOSURE_DAYS,
+          ),
+          // Password yang disembunyikan tidak pernah dikirim ke model (kontrak 3.4).
+          wifi: info.wifiSsid
+            ? {
+                ssid: info.wifiSsid,
+                password: info.wifiPasswordHidden ? null : info.wifiPassword,
+                passwordHidden: info.wifiPasswordHidden,
+              }
+            : null,
+          reservation: {
+            accepted: info.reservationAccepted,
+            contact: info.reservationContact,
+            note: info.reservationNote,
+          },
+          policies: {
+            halal: info.halalStatus,
+            takeaway: info.takeawayAvailable,
+            outsideFood: info.outsideFoodAllowed,
+            note: info.policyNote,
+          },
+          facilities: info.facilities,
+          facilityNote: info.facilityNote,
+        },
+        openingStatus: computeOpeningStatus(
+          info.weeklyHours,
+          info.closures,
+          tenant.timezone,
+          now,
+        ),
       },
       table: { code: table.code, name: table.name },
       categories,

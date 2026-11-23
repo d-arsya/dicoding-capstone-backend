@@ -544,9 +544,40 @@ export function createSeedDataset(
     chatbotEnabled: masterData.tenant?.chatbot_enabled ?? true,
     chatbotKnowledge: masterData.tenant?.chatbot_knowledge ?? '',
   };
+  // Info restoran untuk chatbot (kontrak-chatbot.md 3.4), sesuai contoh di backoffice.
+  const weekday = [{ open: '10:00', close: '22:00' }];
+  const weekend = [{ open: '09:00', close: '23:00' }];
+  const restaurantInfo = {
+    tenantId: context.tenantId,
+    weeklyHours: JSON.stringify({
+      mon: weekday,
+      tue: weekday,
+      wed: weekday,
+      thu: weekday,
+      fri: weekday,
+      sat: weekend,
+      sun: weekend,
+    }),
+    closures: '[]',
+    wifiSsid: 'BanyuBening-Guest',
+    wifiPassword: 'banyubening2026',
+    wifiPasswordHidden: true,
+    reservationAccepted: true,
+    reservationContact: null,
+    reservationNote:
+      'Untuk keluarga atau rombongan lebih dari 10 orang lewat WhatsApp resto; nomornya tanyakan ke kasir.',
+    halalStatus: 'yes',
+    takeawayAvailable: true,
+    outsideFoodAllowed: null,
+    policyNote: 'Biaya kemasan bawa pulang dihitung kasir.',
+    facilities: JSON.stringify(['parking', 'prayer_room', 'toilet']),
+    facilityNote: 'Area makan indoor dan outdoor.',
+    updatedBy: context.ownerId,
+  };
 
   return {
     tenant,
+    restaurantInfo,
     categories,
     ingredients,
     menu,
