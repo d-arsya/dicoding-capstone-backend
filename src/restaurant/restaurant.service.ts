@@ -17,11 +17,14 @@ import {
   TenantStatus,
 } from './entities/restaurant-config.entity.js';
 import { TaxRateEntity } from './entities/tax-rate.entity.js';
+import { RestaurantInfoEntity } from './entities/restaurant-info.entity.js';
+import { localToday } from './opening-status.js';
 import { S3StorageClient } from '../integrations/s3/s3-storage.client.js';
 import type {
   QrisImageConfirmInput,
   QrisImageUploadInput,
   RestaurantConfigPatchInput,
+  RestaurantInfoPutInput,
   TaxRateCreateInput,
 } from './restaurant.schemas.js';
 import { QrisService } from './qris.service.js';
@@ -66,6 +69,45 @@ export class RestaurantService {
       return config;
     });
     return this.toConfig(updated, await this.getCurrentTaxRate(actor.tenantId));
+  }
+
+  /** Info restoran terstruktur; nilai default "belum diisi" bila belum pernah disimpan. */
+  async getInfo(tenantId: string) {
+    const info = await this.dataSource
+      .getRepository(RestaurantInfoEntity)
+      .findOneBy({ tenantId });
+    return this.toInfo(info ?? this.emptyInfo(tenantId));
+  }
+
+  async putInfo(
+    actor: AuthenticatedUser,
+    input: RestaurantInfoPutInput,
+    requestId: string | null,
+  ) {
+    const config = await this.getConfigEntity(actor.tenantId);
+    // Libur yang sudah lewat menurut tanggal lokal tenant tidak perlu disimpan.
+    const today = localToday(new Date(), config.timezone);
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(RestaurantInfoEntity);
+      const info = repository.create({
+        ...input,
+        closures: input.closures.filter((closure) => closure.date >= today),
+        tenantId: actor.tenantId,
+        updatedBy: actor.id,
+      });
+      await repository.save(info);
+      await this.authService.writeAudit(manager, {
+        tenantId: actor.tenantId,
+        actorUserId: actor.id,
+        action: 'restaurant_info.updated',
+        targetType: 'restaurant_info',
+        targetId: actor.tenantId,
+        requestId,
+        metadata: {},
+      });
+      return info;
+    });
+    return this.toInfo(saved);
   }
 
   async createQrisImageUpload(
@@ -397,6 +439,47 @@ export class RestaurantService {
       rateBps: rate.rateBps,
       effectiveFrom: rate.effectiveFrom.toISOString(),
       cancelledAt: rate.cancelledAt?.toISOString() ?? null,
+    };
+  }
+
+  private emptyInfo(tenantId: string): RestaurantInfoEntity {
+    return Object.assign(new RestaurantInfoEntity(), {
+      tenantId,
+      weeklyHours: {},
+      closures: [],
+      wifiSsid: null,
+      wifiPassword: null,
+      wifiPasswordHidden: false,
+      reservationAccepted: null,
+      reservationContact: null,
+      reservationNote: '',
+      halalStatus: 'unknown',
+      takeawayAvailable: null,
+      outsideFoodAllowed: null,
+      policyNote: '',
+      facilities: [],
+      facilityNote: '',
+      updatedBy: null,
+    });
+  }
+
+  private toInfo(info: RestaurantInfoEntity) {
+    return {
+      weeklyHours: info.weeklyHours,
+      closures: info.closures,
+      wifiSsid: info.wifiSsid,
+      wifiPassword: info.wifiPassword,
+      wifiPasswordHidden: info.wifiPasswordHidden,
+      reservationAccepted: info.reservationAccepted,
+      reservationContact: info.reservationContact,
+      reservationNote: info.reservationNote,
+      halalStatus: info.halalStatus,
+      takeawayAvailable: info.takeawayAvailable,
+      outsideFoodAllowed: info.outsideFoodAllowed,
+      policyNote: info.policyNote,
+      facilities: info.facilities,
+      facilityNote: info.facilityNote,
+      updatedAt: info.updatedAt?.toISOString() ?? null,
     };
   }
 

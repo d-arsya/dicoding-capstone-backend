@@ -11,6 +11,7 @@ import { CreateCashierOperations20261116130000 } from '../../src/database/migrat
 import { AllowShiftIdempotencyRecords20261116150000 } from '../../src/database/migrations/20261116150000-AllowShiftIdempotencyRecords.js';
 import { CreateStockOpname20261117100000 } from '../../src/database/migrations/20261117100000-CreateStockOpname.js';
 import { AddReportingIndexes20261118100000 } from '../../src/database/migrations/20261118100000-AddReportingIndexes.js';
+import { CreateRestaurantInfo20261124100000 } from '../../src/database/migrations/20261124100000-CreateRestaurantInfo.js';
 
 export const authMigrations = [CreateAuthTables20261110120000];
 export const masterDataMigrations = [
@@ -50,6 +51,10 @@ export const stockOpnameMigrations = [
 export const reportingMigrations = [
   ...stockOpnameMigrations,
   AddReportingIndexes20261118100000,
+];
+export const restaurantInfoMigrations = [
+  ...reportingMigrations,
+  CreateRestaurantInfo20261124100000,
 ];
 
 export async function createMigrationTestDataSource(

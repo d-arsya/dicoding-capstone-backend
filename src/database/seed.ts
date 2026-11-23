@@ -151,6 +151,7 @@ try {
       'categories',
       'restaurant_tables',
       'tax_rates',
+      'restaurant_info',
       'integration_outbox',
     ];
     for (const table of tables) {
@@ -159,6 +160,29 @@ try {
       ]);
     }
 
+    await insertBatch(
+      manager,
+      'restaurant_info',
+      [
+        'tenant_id',
+        'weekly_hours',
+        'closures',
+        'wifi_ssid',
+        'wifi_password',
+        'wifi_password_hidden',
+        'reservation_accepted',
+        'reservation_contact',
+        'reservation_note',
+        'halal_status',
+        'takeaway_available',
+        'outside_food_allowed',
+        'policy_note',
+        'facilities',
+        'facility_note',
+        'updated_by',
+      ],
+      [dataset.restaurantInfo],
+    );
     await insertBatch(
       manager,
       'tax_rates',

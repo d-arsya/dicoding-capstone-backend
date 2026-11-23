@@ -1,5 +1,5 @@
 import { ServiceUnavailableException } from '@nestjs/common';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatbotService } from '../src/chatbot/chatbot.service.js';
 
 const TENANT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -23,6 +23,30 @@ function menu() {
   ];
 }
 
+function restaurantInfo(overrides: Record<string, unknown> = {}) {
+  return {
+    weeklyHours: { mon: [{ open: '10:00', close: '22:00' }] },
+    closures: [
+      { date: '2026-11-25', note: 'Renovasi' },
+      { date: '2027-03-01', note: 'Jauh di depan' },
+    ],
+    wifiSsid: 'BanyuBening-Guest',
+    wifiPassword: 'rahasia123',
+    wifiPasswordHidden: true,
+    reservationAccepted: true,
+    reservationContact: '08123',
+    reservationNote: 'minimal H-1',
+    halalStatus: 'yes',
+    takeawayAvailable: true,
+    outsideFoodAllowed: null,
+    policyNote: '',
+    facilities: ['parking'],
+    facilityNote: '',
+    updatedAt: null,
+    ...overrides,
+  };
+}
+
 function createService(orderCount: number) {
   const query = vi
     .fn()
@@ -35,10 +59,11 @@ function createService(orderCount: number) {
     ]);
   const getChatbotMenu = vi.fn().mockResolvedValue(menu());
   const getCurrentTaxRate = vi.fn().mockResolvedValue({ rateBps: 1100 });
+  const getInfo = vi.fn().mockResolvedValue(restaurantInfo());
   const service = new ChatbotService(
     { query } as never,
     { getChatbotMenu } as never,
-    { getCurrentTaxRate } as never,
+    { getCurrentTaxRate, getInfo } as never,
   );
   const session = {
     sessionId: 'session',
@@ -53,10 +78,21 @@ function createService(orderCount: number) {
     },
     table: { code: 'M01', name: 'Meja 01' },
   };
-  return { service, session, query, getChatbotMenu, getCurrentTaxRate };
+  return {
+    service,
+    session,
+    query,
+    getChatbotMenu,
+    getCurrentTaxRate,
+    getInfo,
+  };
 }
 
 describe('ChatbotService context', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('returns tenant data scoped by the session and filters best sellers by availability', async () => {
     const { service, session, query, getChatbotMenu } = createService(25);
 
@@ -96,6 +132,43 @@ describe('ChatbotService context', () => {
     await service.getContext(session as never);
 
     expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends structured info and opening status without a hidden wifi password', async () => {
+    // Senin 23 Nov 2026 18:30 WIB.
+    vi.useFakeTimers({ now: new Date('2026-11-23T11:30:00Z') });
+    const { service, session, getInfo } = createService(25);
+
+    const context = await service.getContext(session as never);
+
+    expect(getInfo).toHaveBeenCalledWith(TENANT_A);
+    expect(context.tenant.info.wifi).toEqual({
+      ssid: 'BanyuBening-Guest',
+      password: null,
+      passwordHidden: true,
+    });
+    expect(JSON.stringify(context)).not.toContain('rahasia123');
+    expect(context.tenant.info.upcomingClosures).toEqual([
+      { date: '2026-11-25', note: 'Renovasi' },
+    ]);
+    expect(context.tenant.openingStatus).toMatchObject({
+      configured: true,
+      isOpen: true,
+      closesAt: '2026-11-23T22:00:00+07:00',
+    });
+  });
+
+  it('shares a visible wifi password and omits wifi when no network is set', async () => {
+    const { service, session, getInfo } = createService(25);
+    getInfo.mockResolvedValueOnce(
+      restaurantInfo({ wifiPasswordHidden: false }),
+    );
+    const visible = await service.getContext(session as never);
+    expect(visible.tenant.info.wifi?.password).toBe('rahasia123');
+
+    getInfo.mockResolvedValueOnce(restaurantInfo({ wifiSsid: null }));
+    const none = await service.getContext(session as never);
+    expect(none.tenant.info.wifi).toBeNull();
   });
 
   it('fails clearly when the tenant tax rate is not configured', async () => {

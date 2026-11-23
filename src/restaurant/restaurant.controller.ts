@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -25,11 +26,13 @@ import {
 } from '../common/api-response.swagger.js';
 import {
   restaurantConfigPatchSchema,
+  restaurantInfoPutSchema,
   qrisImageConfirmSchema,
   qrisImageUploadSchema,
   taxRateCreateSchema,
   taxRateIdParamsSchema,
   type RestaurantConfigPatchInput,
+  type RestaurantInfoPutInput,
   type QrisImageConfirmInput,
   type QrisImageUploadInput,
   type TaxRateCreateInput,
@@ -37,6 +40,7 @@ import {
 import { RestaurantService } from './restaurant.service.js';
 import {
   RestaurantConfigResponseDto,
+  RestaurantInfoResponseDto,
   TaxRateResponseDto,
 } from './restaurant-response.dto.js';
 import { QrisImageUploadResponseDto } from './qris-response.dto.js';
@@ -72,6 +76,33 @@ export class RestaurantController {
     input: RestaurantConfigPatchInput,
   ) {
     return this.restaurantService.updateConfig(
+      actor,
+      input,
+      requestContext.getStore()?.requestId ?? null,
+    );
+  }
+
+  @Get('info')
+  @ApiEnvelopeResponse(RestaurantInfoResponseDto)
+  @ApiOperation({
+    operationId: 'getRestaurantInfo',
+    summary: 'Get structured restaurant info used by the chatbot',
+  })
+  getInfo(@CurrentUser() actor: AuthenticatedUser) {
+    return this.restaurantService.getInfo(actor.tenantId);
+  }
+
+  @Put('info')
+  @ApiEnvelopeResponse(RestaurantInfoResponseDto)
+  @ApiOperation({
+    operationId: 'putRestaurantInfo',
+    summary: 'Replace structured restaurant info used by the chatbot',
+  })
+  putInfo(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body({ schema: restaurantInfoPutSchema }) input: RestaurantInfoPutInput,
+  ) {
+    return this.restaurantService.putInfo(
       actor,
       input,
       requestContext.getStore()?.requestId ?? null,
