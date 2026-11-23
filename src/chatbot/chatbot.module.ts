@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { RestaurantModule } from '../restaurant/restaurant.module.js';
 import { ChatSessionService } from './chat-session.service.js';
+import { ChatbotMetricsClient } from './chatbot-metrics.client.js';
 import { ChatbotServiceGuard } from './chatbot-service.guard.js';
 import {
   InternalChatbotController,
@@ -13,7 +14,12 @@ import { ChatbotService } from './chatbot.service.js';
 @Module({
   imports: [JwtModule.register({}), RestaurantModule, CatalogModule],
   controllers: [PublicChatSessionController, InternalChatbotController],
-  providers: [ChatSessionService, ChatbotService, ChatbotServiceGuard],
-  exports: [ChatSessionService],
+  providers: [
+    ChatSessionService,
+    ChatbotService,
+    ChatbotServiceGuard,
+    ChatbotMetricsClient,
+  ],
+  exports: [ChatSessionService, ChatbotMetricsClient],
 })
 export class ChatbotModule {}

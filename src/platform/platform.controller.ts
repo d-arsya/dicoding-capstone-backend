@@ -21,6 +21,15 @@ import {
   ApiEnvelopeResponse,
   ApiPaginatedResponse,
 } from '../common/api-response.swagger.js';
+import {
+  PlatformAssistantTenantResponseDto,
+  PlatformAssistantUsageResponseDto,
+} from '../reporting/assistant-reporting.dto.js';
+import { AssistantReportingService } from '../reporting/assistant-reporting.service.js';
+import {
+  reportingAssistantSchema,
+  type ReportingAssistantInput,
+} from '../reporting/reporting.schemas.js';
 import { PlatformAuthService } from './platform-auth.service.js';
 import { PlatformGuard, type PlatformRequest } from './platform.guard.js';
 import {
@@ -53,6 +62,7 @@ export class PlatformController {
   constructor(
     private readonly auth: PlatformAuthService,
     private readonly platform: PlatformService,
+    private readonly assistant: AssistantReportingService,
   ) {}
 
   @Post('login')
@@ -105,6 +115,42 @@ export class PlatformController {
     @Query({ schema: platformTenantListSchema }) input: PlatformTenantListInput,
   ) {
     return this.platform.listTenants(input);
+  }
+
+  @Get('assistant-usage')
+  @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformAssistantUsageResponseDto)
+  @ApiOperation({
+    operationId: 'getPlatformAssistantUsage',
+    summary: 'Get AI assistant usage across tenants (UTC days, 30 days max)',
+  })
+  assistantUsage(
+    @Query({ schema: reportingAssistantSchema }) input: ReportingAssistantInput,
+  ) {
+    return this.assistant.platform(input);
+  }
+
+  @Get('assistant-usage/:id')
+  @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformAssistantTenantResponseDto)
+  @ApiOperation({
+    operationId: 'getPlatformAssistantTenant',
+    summary: 'Get AI assistant usage for one tenant (audited, aggregates only)',
+  })
+  async assistantTenant(
+    @Req() request: PlatformRequest,
+    @Param({ schema: platformTenantIdSchema }) params: { id: string },
+    @Query({ schema: reportingAssistantSchema }) input: ReportingAssistantInput,
+  ) {
+    const report = await this.assistant.platformTenant(params.id, input);
+    // Membuka angka satu tenant adalah aksi lintas tenant, jadi dicatat.
+    await this.platform.auditAssistantView(
+      this.operator(request),
+      params.id,
+      report.period,
+      this.requestId(),
+    );
+    return report;
   }
 
   @Get('tenants/summary')

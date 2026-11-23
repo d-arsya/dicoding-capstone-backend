@@ -575,7 +575,7 @@ export function safeReportingInteger(
   return number;
 }
 
-function formatLocalDate(date: Date, timezone: string): string {
+export function formatLocalDate(date: Date, timezone: string): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: timezone,
     year: 'numeric',
@@ -584,7 +584,7 @@ function formatLocalDate(date: Date, timezone: string): string {
   }).format(date);
 }
 
-function addDays(date: string, days: number) {
+export function addDays(date: string, days: number) {
   const value = new Date(`${date}T00:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
   return value.toISOString().slice(0, 10);

@@ -45,5 +45,26 @@ export const reportingShiftListSchema = dateRange.and(
   }),
 );
 
+/** Percakapan disimpan 30 hari, jadi rentang dasbor Asisten AI dibatasi 30 hari. */
+export const ASSISTANT_REPORT_MAX_DAYS = 30;
+
+export const reportingAssistantSchema = dateRange.superRefine(
+  (value, context) => {
+    if (!value.from || !value.to) return;
+    const days =
+      (Date.parse(`${value.to}T00:00:00Z`) -
+        Date.parse(`${value.from}T00:00:00Z`)) /
+        86_400_000 +
+      1;
+    if (days > ASSISTANT_REPORT_MAX_DAYS)
+      context.addIssue({
+        code: 'custom',
+        message: `Rentang data asisten maksimal ${ASSISTANT_REPORT_MAX_DAYS} hari`,
+        path: ['to'],
+      });
+  },
+);
+
+export type ReportingAssistantInput = z.infer<typeof reportingAssistantSchema>;
 export type ReportingOverviewInput = z.infer<typeof reportingOverviewSchema>;
 export type ReportingShiftListInput = z.infer<typeof reportingShiftListSchema>;

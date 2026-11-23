@@ -1,0 +1,415 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ChatbotMetricsClient } from '../src/chatbot/chatbot-metrics.client.js';
+import { AssistantReportingService } from '../src/reporting/assistant-reporting.service.js';
+import { reportingAssistantSchema } from '../src/reporting/reporting.schemas.js';
+
+const TENANT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const TENANT_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const URL_ = 'http://ai:8000';
+const TOKEN = 'service-token-'.padEnd(40, 'x');
+
+function totals(overrides: Record<string, number | null> = {}) {
+  return {
+    conversations: 4,
+    messages: 10,
+    quickReplyMessages: 3,
+    itemsAdded: 6,
+    failedTurns: 1,
+    abortedTurns: 0,
+    firstTextP50Ms: 2400,
+    firstTextP95Ms: 4400,
+    turnP95Ms: 7000,
+    tokensIn: 9000,
+    tokensOut: 300,
+    costUsd: 0.01,
+    ...overrides,
+  };
+}
+
+function tenantMetrics(tenantId: string, overrides = {}) {
+  return {
+    tenantId,
+    totals: totals(overrides),
+    daily: [
+      {
+        date: '2026-11-22',
+        conversations: 4,
+        messages: 10,
+        itemsAdded: 6,
+        costUsd: 0.01,
+      },
+    ],
+    hourly: Array.from({ length: 24 }, (_, hour) => (hour === 12 ? 10 : 0)),
+  };
+}
+
+function client(configured = true) {
+  const values: Record<string, string | undefined> = {
+    CHATBOT_URL: configured ? URL_ : undefined,
+    CHATBOT_SERVICE_TOKEN: configured ? TOKEN : undefined,
+  };
+  return new ChatbotMetricsClient({
+    get: (key: string) => values[key],
+  } as never);
+}
+
+describe('ChatbotMetricsClient', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('posts the range with the service token and parses tenants', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({ tenants: [tenantMetrics(TENANT_A)] }),
+      );
+
+    const result = await client().fetch({
+      from: new Date('2026-11-16T17:00:00Z'),
+      to: new Date('2026-11-23T17:00:00Z'),
+      tenants: [{ id: TENANT_A, timezone: 'Asia/Jakarta' }],
+    });
+
+    expect(result.tenants[0]?.totals.itemsAdded).toBe(6);
+    const [url, init] = fetchSpy.mock.calls[0] as [URL, RequestInit];
+    const headers = init.headers as Record<string, string>;
+    expect(url.href).toBe(`${URL_}/v1/internal/metrics`);
+    expect(headers['X-Service-Token']).toBe(TOKEN);
+    expect(JSON.parse(init.body as string)).toEqual({
+      from: '2026-11-16T17:00:00.000Z',
+      to: '2026-11-23T17:00:00.000Z',
+      tenants: [{ id: TENANT_A, timezone: 'Asia/Jakarta' }],
+      combined: false,
+    });
+    expect(result.combined).toBeNull();
+  });
+
+  it('splits more than 100 tenants and merges combined counts without percentiles', async () => {
+    const { tenantId: _ignored, ...aggregate } = tenantMetrics(TENANT_A);
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() =>
+        Promise.resolve(Response.json({ tenants: [], combined: aggregate })),
+      );
+    const tenants = Array.from({ length: 150 }, (_, i) => ({
+      id: `${i}`,
+      timezone: 'UTC',
+    }));
+
+    const result = await client().fetch({
+      from: new Date(),
+      to: new Date(),
+      tenants,
+      combined: true,
+    });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(result.combined?.totals).toMatchObject({
+      conversations: 8,
+      messages: 20,
+      firstTextP95Ms: null,
+    });
+    expect(result.combined?.daily).toEqual([
+      expect.objectContaining({ date: '2026-11-22', conversations: 8 }),
+    ]);
+    expect(result.combined?.hourly[12]).toBe(20);
+  });
+
+  it('maps unreachable, failing, or malformed upstreams to 503', async () => {
+    const range = { from: new Date(), to: new Date(), tenants: [] };
+    const cases = [
+      () => Promise.reject(new TypeError('fetch failed')),
+      () => Promise.resolve(new Response('nope', { status: 500 })),
+      () => Promise.resolve(Response.json({ tenants: [{ tenantId: 'x' }] })),
+      () => Promise.resolve(new Response('not json')),
+    ];
+    for (const respond of cases) {
+      vi.spyOn(globalThis, 'fetch').mockImplementationOnce(respond);
+      await expect(
+        client().fetch({
+          ...range,
+          tenants: [{ id: TENANT_A, timezone: 'UTC' }],
+        }),
+      ).rejects.toMatchObject({ response: { code: 'UPSTREAM_UNAVAILABLE' } });
+    }
+  });
+
+  it('reports a missing configuration', async () => {
+    await expect(
+      client(false).fetch({ from: new Date(), to: new Date(), tenants: [] }),
+    ).rejects.toMatchObject({ response: { code: 'CHATBOT_NOT_CONFIGURED' } });
+  });
+});
+
+function aggregateOf(tenantId: string) {
+  const { tenantId: _ignored, ...aggregate } = tenantMetrics(tenantId);
+  return aggregate;
+}
+
+function service(options: {
+  metrics?: unknown[];
+  combined?: unknown;
+  orderDays?: unknown[];
+  orderTotal?: number;
+  sessionsByTenant?: unknown[];
+  sessionsByDay?: unknown[];
+  tenants?: unknown[];
+  missingTenant?: boolean;
+}) {
+  const query = vi.fn((sql: string) => {
+    if (sql.includes('AS "start"'))
+      return Promise.resolve([
+        {
+          start: new Date('2026-11-16T17:00:00Z'),
+          end: new Date('2026-11-23T17:00:00Z'),
+        },
+      ]);
+    if (sql.includes('AS "key"')) {
+      if (sql.includes('"tenant_id" AS "key"'))
+        return Promise.resolve(options.sessionsByTenant ?? []);
+      if (sql.includes('NULL::text'))
+        return Promise.resolve([
+          { key: null, sessions: options.orderTotal ?? 0 },
+        ]);
+      return Promise.resolve(options.sessionsByDay ?? []);
+    }
+    if (sql.includes('GROUP BY 1'))
+      return Promise.resolve(options.orderDays ?? []);
+    return Promise.resolve([{ sessions: options.orderTotal ?? 0 }]);
+  });
+  const tenant = {
+    id: TENANT_A,
+    name: 'Banyu Bening',
+    slug: 'banyu-bening',
+    timezone: 'Asia/Jakarta',
+    chatbotEnabled: true,
+  };
+  const dataSource = {
+    query,
+    getRepository: () => ({
+      findOneBy: () => Promise.resolve(options.missingTenant ? null : tenant),
+      find: () => Promise.resolve(options.tenants ?? [tenant]),
+    }),
+  };
+  const metrics = {
+    fetch: vi.fn().mockResolvedValue({
+      tenants: options.metrics ?? [tenantMetrics(TENANT_A)],
+      combined: options.combined ?? null,
+    }),
+  };
+  return {
+    service: new AssistantReportingService(
+      dataSource as never,
+      metrics as never,
+    ),
+    metrics,
+    query,
+  };
+}
+
+describe('AssistantReportingService', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('fills every day of the range and joins order attribution', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-11-23T05:00:00Z'),
+      toFake: ['Date'],
+    });
+    const { service: subject, metrics } = service({
+      orderDays: [{ date: '2026-11-22', sessions: 2 }],
+      orderTotal: 3,
+    });
+
+    const report = await subject.owner(TENANT_A, {
+      from: '2026-11-17',
+      to: '2026-11-23',
+    });
+
+    expect(metrics.fetch).toHaveBeenCalledWith({
+      from: new Date('2026-11-16T17:00:00Z'),
+      to: new Date('2026-11-23T17:00:00Z'),
+      tenants: [{ id: TENANT_A, timezone: 'Asia/Jakarta' }],
+    });
+    expect(report.daily.map((day) => day.date)).toEqual([
+      '2026-11-17',
+      '2026-11-18',
+      '2026-11-19',
+      '2026-11-20',
+      '2026-11-21',
+      '2026-11-22',
+      '2026-11-23',
+    ]);
+    expect(report.daily[5]).toMatchObject({
+      conversations: 4,
+      itemsAdded: 6,
+      sessionsWithOrder: 2,
+    });
+    expect(report.daily[0]).toMatchObject({ conversations: 0, costUsd: 0 });
+    expect(report.totals).toMatchObject({
+      sessionsWithOrder: 3,
+      conversionBps: 7500,
+      failureBps: 1000,
+    });
+    expect(report.retentionDays).toBe(30);
+    expect(report.hourly[12]).toBe(10);
+  });
+
+  it('defaults to today and caps conversion at 100%', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-11-23T05:00:00Z'),
+      toFake: ['Date'],
+    });
+    const { service: subject } = service({ orderTotal: 9 });
+
+    const report = await subject.owner(TENANT_A, {});
+
+    expect(report.period).toEqual({
+      from: '2026-11-23',
+      to: '2026-11-23',
+      timezone: 'Asia/Jakarta',
+    });
+    expect(report.totals.conversionBps).toBe(10_000);
+  });
+
+  it('rejects ranges older than the 30 day chat retention', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-11-23T05:00:00Z'),
+      toFake: ['Date'],
+    });
+    const { service: subject } = service({});
+
+    await expect(
+      subject.owner(TENANT_A, { from: '2026-10-24', to: '2026-10-30' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      subject.owner(TENANT_A, { from: '2026-10-25', to: '2026-11-23' }),
+    ).resolves.toBeDefined();
+  });
+
+  it('sums active tenants for Platform Admin in UTC days with a previous period', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-11-23T05:00:00Z'),
+      toFake: ['Date'],
+    });
+    const tenants = [
+      { id: TENANT_A, name: 'A', slug: 'a', chatbotEnabled: true },
+      { id: TENANT_B, name: 'B', slug: 'b', chatbotEnabled: false },
+    ];
+    const { service: subject, metrics } = service({
+      tenants,
+      metrics: [tenantMetrics(TENANT_A)],
+      combined: aggregateOf(TENANT_A),
+      sessionsByTenant: [{ key: TENANT_A, sessions: 2 }],
+      sessionsByDay: [{ key: '2026-11-22', sessions: 2 }],
+      orderTotal: 2,
+    });
+
+    const report = await subject.platform({
+      from: '2026-11-17',
+      to: '2026-11-23',
+    });
+
+    expect(metrics.fetch).toHaveBeenCalledWith({
+      from: new Date('2026-11-17T00:00:00Z'),
+      to: new Date('2026-11-24T00:00:00Z'),
+      tenants: [
+        { id: TENANT_A, timezone: 'UTC' },
+        { id: TENANT_B, timezone: 'UTC' },
+      ],
+      combined: true,
+    });
+    // Periode pembanding 7 hari sebelumnya masih dalam masa simpan.
+    expect(metrics.fetch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: new Date('2026-11-10T00:00:00Z'),
+        to: new Date('2026-11-17T00:00:00Z'),
+      }),
+    );
+    expect(report.totals).toMatchObject({
+      tenants: 2,
+      tenantsWithChatbot: 1,
+      conversations: 4,
+      sessionsWithOrder: 2,
+      conversionBps: 5000,
+      firstTextP95Ms: 4400,
+    });
+    expect(report.previous).toMatchObject({
+      from: '2026-11-10',
+      to: '2026-11-16',
+      conversations: 4,
+    });
+    expect(report.daily).toHaveLength(7);
+    expect(report.daily[5]).toMatchObject({
+      date: '2026-11-22',
+      conversations: 4,
+      sessionsWithOrder: 2,
+    });
+    expect(report.hourly[12]).toBe(10);
+    expect(report.tenants[0]).toMatchObject({ sessionsWithOrder: 2 });
+    expect(report.tenants[1]).toMatchObject({
+      tenantId: TENANT_B,
+      conversations: 0,
+      conversionBps: null,
+    });
+  });
+
+  it('skips the previous period once it falls outside chat retention', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-11-23T05:00:00Z'),
+      toFake: ['Date'],
+    });
+    const { service: subject, metrics } = service({});
+
+    const report = await subject.platform({
+      from: '2026-11-04',
+      to: '2026-11-23',
+    });
+
+    expect(report.previous).toBeNull();
+    expect(metrics.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('returns one tenant in its own timezone for Platform Admin', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-11-23T05:00:00Z'),
+      toFake: ['Date'],
+    });
+    const { service: subject } = service({});
+
+    const report = await subject.platformTenant(TENANT_A, {
+      from: '2026-11-17',
+      to: '2026-11-23',
+    });
+
+    expect(report.tenant).toEqual({
+      id: TENANT_A,
+      name: 'Banyu Bening',
+      slug: 'banyu-bening',
+    });
+    expect(report.period.timezone).toBe('Asia/Jakarta');
+    await expect(
+      service({ missingTenant: true }).service.platformTenant(TENANT_B, {}),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('reportingAssistantSchema', () => {
+  it('allows at most 30 days', () => {
+    expect(
+      reportingAssistantSchema.safeParse({
+        from: '2026-10-25',
+        to: '2026-11-23',
+      }).success,
+    ).toBe(true);
+    expect(
+      reportingAssistantSchema.safeParse({
+        from: '2026-10-24',
+        to: '2026-11-23',
+      }).success,
+    ).toBe(false);
+  });
+});
