@@ -11,7 +11,25 @@ const sentimentResponseSchema = z.object({
   modelVersion: z.string().min(1).max(64),
 });
 
+const sentimentHealthSchema = z.object({
+  sentiment_ready: z.boolean().optional(),
+  sentiment_model_version: z.string().nullable().optional(),
+});
+
+const sentimentReloadSchema = z.object({
+  status: z.literal('reloaded'),
+  modelVersion: z.string().min(1).max(64),
+  source: z.string().min(1),
+});
+
 export type SentimentPrediction = z.infer<typeof sentimentResponseSchema>;
+export type SentimentReloadResult = z.infer<typeof sentimentReloadSchema>;
+
+export interface SentimentHealthStatus {
+  configured: boolean;
+  ready: boolean;
+  modelVersion: string | null;
+}
 
 export interface PredictSentimentInput {
   text: string;
@@ -60,6 +78,57 @@ export class SentimentClient {
 
     const raw: unknown = await response.json();
     const parsed = sentimentResponseSchema.safeParse(raw);
+    if (!parsed.success) throw new Error('SENTIMENT_INVALID_RESPONSE');
+    return parsed.data;
+  }
+
+  async checkHealth(): Promise<SentimentHealthStatus> {
+    const baseUrl = this.getBaseUrl();
+    if (!baseUrl || !this.getServiceToken()) {
+      return { configured: false, ready: false, modelVersion: null };
+    }
+    try {
+      const response = await fetch(`${baseUrl.replace(/\/+$/, '')}/health`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(2_000),
+      });
+      if (!response.ok) {
+        return { configured: true, ready: false, modelVersion: null };
+      }
+      const parsed = sentimentHealthSchema.safeParse(await response.json());
+      if (!parsed.success) {
+        return { configured: true, ready: false, modelVersion: null };
+      }
+      return {
+        configured: true,
+        ready: parsed.data.sentiment_ready ?? false,
+        modelVersion: parsed.data.sentiment_model_version ?? null,
+      };
+    } catch {
+      return { configured: true, ready: false, modelVersion: null };
+    }
+  }
+
+  async reload(): Promise<SentimentReloadResult> {
+    const baseUrl = this.getBaseUrl();
+    const token = this.getServiceToken();
+    if (!baseUrl || !token) throw new Error('SENTIMENT_SERVICE_DISABLED');
+
+    const response = await fetch(
+      `${baseUrl.replace(/\/+$/, '')}/v1/internal/sentiment/reload`,
+      {
+        method: 'POST',
+        headers: { 'X-Service-Token': token },
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (!response.ok) {
+      if (response.status === 503)
+        throw new Error('SENTIMENT_MODEL_UNAVAILABLE');
+      if (response.status === 401) throw new Error('SENTIMENT_UNAUTHORIZED');
+      throw new Error(`SENTIMENT_HTTP_${response.status}`);
+    }
+    const parsed = sentimentReloadSchema.safeParse(await response.json());
     if (!parsed.success) throw new Error('SENTIMENT_INVALID_RESPONSE');
     return parsed.data;
   }
