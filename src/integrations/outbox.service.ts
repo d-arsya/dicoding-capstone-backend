@@ -11,14 +11,55 @@ import {
 const LEASE_MS = 60_000;
 const MAX_ATTEMPTS = 10;
 
+export interface OutboxHandler {
+  handle(row: IntegrationOutboxEntity): Promise<void>;
+  onDeadLetter?(row: IntegrationOutboxEntity, errorCode: string): Promise<void>;
+}
+
 @Injectable()
 export class OutboxService {
   private readonly logger = new Logger(OutboxService.name);
+  private readonly handlers = new Map<string, OutboxHandler>();
 
   constructor(
     private readonly dataSource: DataSource,
     private readonly centrifugo: CentrifugoClient,
   ) {}
+
+  registerHandler(destinationChannel: string, handler: OutboxHandler): void {
+    this.handlers.set(destinationChannel, handler);
+  }
+
+  async enqueueEvent(
+    manager: EntityManager,
+    input: {
+      tenantId: string;
+      destinationChannel: string;
+      eventType: string;
+      aggregateType: string;
+      aggregateId: string;
+      payload: Record<string, unknown>;
+    },
+  ): Promise<void> {
+    const repository = manager.getRepository(IntegrationOutboxEntity);
+    await repository.save(
+      repository.create({
+        id: randomUUID(),
+        tenantId: input.tenantId,
+        destinationChannel: input.destinationChannel,
+        eventType: input.eventType,
+        aggregateType: input.aggregateType,
+        aggregateId: input.aggregateId,
+        payload: input.payload,
+        status: IntegrationOutboxStatus.PENDING,
+        attempts: 0,
+        nextAttemptAt: new Date(),
+        lockedUntil: null,
+        lastErrorCode: null,
+        deliveredAt: null,
+      }),
+    );
+  }
 
   async enqueueOrderEvent(
     manager: EntityManager,
@@ -118,11 +159,16 @@ export class OutboxService {
   }
 
   private async dispatchOne(row: IntegrationOutboxEntity): Promise<void> {
+    const handler = this.handlers.get(row.destinationChannel);
     try {
-      await this.centrifugo.publish({
-        channel: row.destinationChannel,
-        data: row.payload,
-      });
+      if (handler) {
+        await handler.handle(row);
+      } else {
+        await this.centrifugo.publish({
+          channel: row.destinationChannel,
+          data: row.payload,
+        });
+      }
       await this.dataSource.getRepository(IntegrationOutboxEntity).update(
         { tenantId: row.tenantId, id: row.id },
         {
@@ -153,9 +199,25 @@ export class OutboxService {
           lastErrorCode: errorCode,
         },
       );
+      if (terminal && handler?.onDeadLetter) {
+        try {
+          await handler.onDeadLetter(row, errorCode);
+        } catch (deadLetterError) {
+          this.logger.warn(
+            {
+              eventId: row.id,
+              errorCode:
+                deadLetterError instanceof Error
+                  ? deadLetterError.name
+                  : 'DEAD_LETTER_CALLBACK_FAILED',
+            },
+            'Outbox dead-letter callback failed',
+          );
+        }
+      }
       this.logger.warn(
         { eventId: row.id, attempts: row.attempts, errorCode },
-        'Realtime outbox delivery failed',
+        'Outbox delivery failed',
       );
     }
   }

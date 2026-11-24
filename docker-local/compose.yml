@@ -38,6 +38,8 @@ services:
       CHATBOT_SERVICE_TOKEN: ${CHATBOT_SERVICE_TOKEN}
       # Dipanggil Nest (proxy chat), jadi nama service, bukan alamat host.
       CHATBOT_URL: http://ai:8000
+      # Dipanggil Outbox Worker NestJS ke modul sentimen di layanan AI.
+      SENTIMENT_API_URL: http://ai:8000
     depends_on:
       db:
         condition: service_healthy
