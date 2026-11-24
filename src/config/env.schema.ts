@@ -116,6 +116,8 @@ export const envSchema = z
       .default(7200),
     CHATBOT_SERVICE_TOKEN: z.string().trim().min(32).optional(),
     CHATBOT_URL: z.url().optional(),
+    SENTIMENT_API_URL: z.url().optional(),
+    SENTIMENT_SERVICE_TOKEN: z.string().trim().min(32).optional(),
   })
   .superRefine((env, context) => {
     const centrifugo = [

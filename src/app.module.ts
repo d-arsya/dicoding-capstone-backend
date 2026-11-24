@@ -21,6 +21,7 @@ import { TrustedIngressMiddleware } from './tenancy/trusted-ingress.middleware.j
 import { PlatformModule } from './platform/platform.module.js';
 import { ChatbotModule } from './chatbot/chatbot.module.js';
 import { ReportingModule } from './reporting/reporting.module.js';
+import { ReviewsModule } from './reviews/reviews.module.js';
 
 @Module({
   imports: [
@@ -98,6 +99,7 @@ import { ReportingModule } from './reporting/reporting.module.js';
     InventoryModule,
     ChatbotModule,
     ReportingModule,
+    ReviewsModule,
     HealthModule,
   ],
   providers: [

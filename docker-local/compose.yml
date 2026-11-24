@@ -38,6 +38,8 @@ services:
       CHATBOT_SERVICE_TOKEN: ${CHATBOT_SERVICE_TOKEN}
       # Dipanggil Nest (proxy chat), jadi nama service, bukan alamat host.
       CHATBOT_URL: http://ai:8000
+      # Dipanggil Outbox Worker NestJS ke modul sentimen di layanan AI.
+      SENTIMENT_API_URL: http://ai:8000
     depends_on:
       db:
         condition: service_healthy
@@ -81,6 +83,10 @@ services:
       CHATBOT_SERVICE_TOKEN: ${CHATBOT_SERVICE_TOKEN}
       CORS_ORIGINS: '["http://www.tumbass.localhost:5173"]'
       CORS_ORIGIN_REGEX: '^http://[a-z0-9-]+\.tumbass\.localhost:5173$'
+      # Artefak sentimen lokal (mount volume di bawah); kosongkan jika memakai S3.
+      SENTIMENT_MODEL_PATH: ${SENTIMENT_MODEL_PATH:-/models}
+    volumes:
+      - ../../dicoding-capstone-ai/artifacts/m6-v1.0.0:/models:ro
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     depends_on:
       db:
