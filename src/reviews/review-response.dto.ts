@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ReviewAiStatus,
   ReviewSentimentLabel,
+  ReviewTag,
 } from './entities/review.entity.js';
 
 export class PublicReviewResponseDto {
@@ -13,6 +14,9 @@ export class PublicReviewResponseDto {
 
   @ApiProperty({ minimum: 1, maximum: 5 })
   rating!: number;
+
+  @ApiProperty({ enum: ReviewTag, isArray: true })
+  tags!: ReviewTag[];
 
   @ApiPropertyOptional({ type: String, nullable: true })
   comment!: string | null;
@@ -28,8 +32,17 @@ export class ReviewItemResponseDto {
   @ApiProperty()
   orderId!: string;
 
+  @ApiPropertyOptional({ type: String, nullable: true })
+  invoiceNumber!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  tableCode!: string | null;
+
   @ApiProperty({ minimum: 1, maximum: 5 })
   rating!: number;
+
+  @ApiProperty({ enum: ReviewTag, isArray: true })
+  tags!: ReviewTag[];
 
   @ApiPropertyOptional({ type: String, nullable: true })
   comment!: string | null;
@@ -80,6 +93,9 @@ export class ReviewItemResponseDto {
 export class ReviewSummaryResponseDto {
   @ApiProperty()
   totalReviews!: number;
+
+  @ApiProperty()
+  thisWeekReviews!: number;
 
   @ApiPropertyOptional({ type: Number, nullable: true })
   averageRating!: number | null;

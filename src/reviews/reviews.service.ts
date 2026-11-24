@@ -1,7 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
-import { DataSource, IsNull, Not, QueryFailedError, Repository } from 'typeorm';
+import {
+  DataSource,
+  In,
+  IsNull,
+  Not,
+  QueryFailedError,
+  Repository,
+} from 'typeorm';
 import { PaginatedResult } from '../common/api-response.js';
 import { OutboxService } from '../integrations/outbox.service.js';
 import { SentimentClient } from '../integrations/sentiment/sentiment.client.js';
@@ -83,6 +90,7 @@ export class ReviewsService {
           tenantId: order.tenantId,
           orderId: order.id,
           rating: input.rating,
+          tags: input.tags ?? [],
           comment,
           aiSentiment: null,
           aiProbPositive: null,
@@ -170,17 +178,29 @@ export class ReviewsService {
       .take(input.pageSize);
 
     const [rows, total] = await qb.getManyAndCount();
-    return new PaginatedResult(rows.map(toReviewItemDto), {
-      page: input.page,
-      limit: input.pageSize,
-      total,
-    });
+    const orderMetaMap = await this.loadOrderMeta(
+      tenantId,
+      rows.map((item) => item.orderId),
+    );
+    return new PaginatedResult(
+      rows.map((item) => toReviewItemDto(item, orderMetaMap.get(item.orderId))),
+      {
+        page: input.page,
+        limit: input.pageSize,
+        total,
+      },
+    );
   }
 
   async summary(tenantId: string): Promise<ReviewSummaryResponseDto> {
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const row = await this.reviews
       .createQueryBuilder('review')
       .select('COUNT(*)::int', 'totalReviews')
+      .addSelect(
+        'COUNT(*) FILTER (WHERE review.created_at >= :sevenDaysAgo)::int',
+        'thisWeekReviews',
+      )
       .addSelect('ROUND(AVG(review.rating)::numeric, 2)', 'averageRating')
       .addSelect(
         `COUNT(*) FILTER (WHERE COALESCE(review.manual_sentiment, review.ai_sentiment) = '${ReviewSentimentLabel.POSITIVE}')::int`,
@@ -207,8 +227,10 @@ export class ReviewsService {
         'manualLabeledCount',
       )
       .where('review.tenant_id = :tenantId', { tenantId })
+      .setParameter('sevenDaysAgo', sevenDaysAgo)
       .getRawOne<{
         totalReviews: string | number;
+        thisWeekReviews: string | number;
         averageRating: string | null;
         positiveCount: string | number;
         neutralCount: string | number;
@@ -220,6 +242,7 @@ export class ReviewsService {
 
     return {
       totalReviews: Number(row?.totalReviews ?? 0),
+      thisWeekReviews: Number(row?.thisWeekReviews ?? 0),
       averageRating:
         row?.averageRating !== null && row?.averageRating !== undefined
           ? Number(row.averageRating)
@@ -248,7 +271,8 @@ export class ReviewsService {
     review.manualLabeledBy = input.sentiment ? actorId : null;
     review.manualLabeledAt = input.sentiment ? new Date() : null;
     const saved = await this.reviews.save(review);
-    return toReviewItemDto(saved);
+    const meta = await this.loadOrderMeta(tenantId, [saved.orderId]);
+    return toReviewItemDto(saved, meta.get(saved.orderId));
   }
 
   async retrySentiment(
@@ -279,7 +303,8 @@ export class ReviewsService {
       });
       return updated;
     });
-    return toReviewItemDto(saved);
+    const meta = await this.loadOrderMeta(tenantId, [saved.orderId]);
+    return toReviewItemDto(saved, meta.get(saved.orderId));
   }
 
   async exportLabeledDataset(tenantId: string): Promise<ReviewExportRowDto[]> {
@@ -288,5 +313,30 @@ export class ReviewsService {
       order: { manualLabeledAt: 'DESC', id: 'DESC' },
     });
     return rows.map(toReviewExportRow);
+  }
+
+  private async loadOrderMeta(
+    tenantId: string,
+    orderIds: string[],
+  ): Promise<
+    Map<string, { invoiceNumber: string | null; tableCode: string | null }>
+  > {
+    const result = new Map<
+      string,
+      { invoiceNumber: string | null; tableCode: string | null }
+    >();
+    const uniqueIds = Array.from(new Set(orderIds));
+    if (!uniqueIds.length) return result;
+    const found = await this.orders.find({
+      where: { tenantId, id: In(uniqueIds) },
+      select: { id: true, invoiceNumber: true, tableCodeSnapshot: true },
+    });
+    for (const order of found) {
+      result.set(order.id, {
+        invoiceNumber: order.invoiceNumber,
+        tableCode: order.tableCodeSnapshot,
+      });
+    }
+    return result;
   }
 }

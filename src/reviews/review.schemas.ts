@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   ReviewAiStatus,
   ReviewSentimentLabel,
+  ReviewTag,
 } from './entities/review.entity.js';
 
 export const reviewOrderTokenParamsSchema = z.object({
@@ -14,6 +15,11 @@ export const reviewIdParamsSchema = z.object({
 
 export const createReviewSchema = z.object({
   rating: z.number().int().min(1).max(5),
+  tags: z
+    .array(z.nativeEnum(ReviewTag))
+    .max(6)
+    .transform((items) => Array.from(new Set(items)))
+    .default([]),
   comment: z
     .string()
     .trim()

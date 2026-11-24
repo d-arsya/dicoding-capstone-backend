@@ -5,6 +5,11 @@ import type {
   ReviewItemResponseDto,
 } from './review-response.dto.js';
 
+export interface ReviewOrderMeta {
+  invoiceNumber: string | null;
+  tableCode: string | null;
+}
+
 export function toPublicReviewDto(
   review: ReviewEntity,
 ): PublicReviewResponseDto {
@@ -12,16 +17,23 @@ export function toPublicReviewDto(
     id: review.id,
     orderId: review.orderId,
     rating: review.rating,
+    tags: review.tags ?? [],
     comment: review.comment,
     createdAt: review.createdAt.toISOString(),
   };
 }
 
-export function toReviewItemDto(review: ReviewEntity): ReviewItemResponseDto {
+export function toReviewItemDto(
+  review: ReviewEntity,
+  orderMeta?: ReviewOrderMeta,
+): ReviewItemResponseDto {
   return {
     id: review.id,
     orderId: review.orderId,
+    invoiceNumber: orderMeta?.invoiceNumber ?? null,
+    tableCode: orderMeta?.tableCode ?? null,
     rating: review.rating,
+    tags: review.tags ?? [],
     comment: review.comment,
     effectiveSentiment: review.manualSentiment ?? review.aiSentiment,
     aiSentiment: review.aiSentiment,

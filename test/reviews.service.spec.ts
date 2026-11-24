@@ -11,6 +11,7 @@ import {
   ReviewAiStatus,
   ReviewEntity,
   ReviewSentimentLabel,
+  ReviewTag,
 } from '../src/reviews/entities/review.entity.js';
 import {
   ReviewSentimentWorker,
@@ -35,6 +36,8 @@ function makeOrder(overrides: Partial<OrderEntity> = {}): OrderEntity {
     id: ORDER_A,
     tenantId: TENANT_A,
     publicToken: 'order-token-high-entropy-000001',
+    invoiceNumber: '20261124-0001',
+    tableCodeSnapshot: 'T-06',
     paymentStatus: OrderPaymentStatus.PAID,
     ...overrides,
   } as OrderEntity;
@@ -47,6 +50,7 @@ function makeReview(overrides: Partial<ReviewEntity> = {}): ReviewEntity {
     tenantId: TENANT_A,
     orderId: ORDER_A,
     rating: 5,
+    tags: [ReviewTag.TASTY],
     comment: 'Ayam bakarnya enak banget!',
     aiSentiment: ReviewSentimentLabel.POSITIVE,
     aiProbPositive: 0.96,
@@ -66,9 +70,17 @@ function makeReview(overrides: Partial<ReviewEntity> = {}): ReviewEntity {
 }
 
 describe('review schemas', () => {
-  it('validates rating bounds and trims empty comment to null', () => {
-    const parsed = createReviewSchema.parse({ rating: 5, comment: '   ' });
-    expect(parsed).toEqual({ rating: 5, comment: null });
+  it('validates rating bounds, deduplicates tags, and trims empty comment to null', () => {
+    const parsed = createReviewSchema.parse({
+      rating: 5,
+      tags: [ReviewTag.TASTY, ReviewTag.TASTY],
+      comment: '   ',
+    });
+    expect(parsed).toEqual({
+      rating: 5,
+      tags: [ReviewTag.TASTY],
+      comment: null,
+    });
     expect(() => createReviewSchema.parse({ rating: 0 })).toThrow();
     expect(() => createReviewSchema.parse({ rating: 6 })).toThrow();
     expect(
@@ -133,6 +145,7 @@ describe('ReviewsService', () => {
         async ({ where }: { where: { publicToken: string } }) =>
           storedOrders.get(where.publicToken) ?? null,
       ),
+      find: vi.fn(async () => Array.from(storedOrders.values())),
     } as unknown as Repository<OrderEntity>;
 
     const manager = {
@@ -185,11 +198,13 @@ describe('ReviewsService', () => {
 
     const created = await service.createPublicReview(order.publicToken, {
       rating: 5,
+      tags: [ReviewTag.TASTY, ReviewTag.FRIENDLY_STAFF],
       comment: 'Enak banget dan cepat!',
     });
 
     expect(created.orderId).toBe(ORDER_A);
     expect(created.rating).toBe(5);
+    expect(created.tags).toEqual([ReviewTag.TASTY, ReviewTag.FRIENDLY_STAFF]);
     const saved = storedReviews.get(created.id);
     expect(saved?.aiStatus).toBe(ReviewAiStatus.PENDING);
     expect(enqueued).toHaveLength(1);
@@ -210,6 +225,7 @@ describe('ReviewsService', () => {
 
     const created = await service.createPublicReview(order.publicToken, {
       rating: 4,
+      tags: [],
       comment: 'Lumayan enak',
     });
 
@@ -230,6 +246,7 @@ describe('ReviewsService', () => {
     await expect(
       service.createPublicReview(unpaid.publicToken, {
         rating: 5,
+        tags: [],
         comment: 'Bagus',
       }),
     ).rejects.toMatchObject({ response: { code: 'ORDER_NOT_PAID' } });
@@ -238,11 +255,13 @@ describe('ReviewsService', () => {
     storedOrders.set(paid.publicToken, paid);
     await service.createPublicReview(paid.publicToken, {
       rating: 5,
+      tags: [],
       comment: 'Mantap',
     });
     await expect(
       service.createPublicReview(paid.publicToken, {
         rating: 4,
+        tags: [],
         comment: 'Ulasan kedua',
       }),
     ).rejects.toMatchObject({ response: { code: 'REVIEW_ALREADY_EXISTS' } });

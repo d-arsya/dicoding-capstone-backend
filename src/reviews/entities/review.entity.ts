@@ -20,6 +20,15 @@ export enum ReviewAiStatus {
   FAILED = 'failed',
 }
 
+export enum ReviewTag {
+  SLOW_SERVICE = 'slow_service',
+  TASTY = 'tasty',
+  FRIENDLY_STAFF = 'friendly_staff',
+  COLD_FOOD = 'cold_food',
+  GOOD_VALUE = 'good_value',
+  COZY_PLACE = 'cozy_place',
+}
+
 const nullableNumberTransformer = {
   to: (value: number | null) => value,
   from: (value: string | number | null): number | null => {
@@ -39,6 +48,9 @@ export class ReviewEntity extends TenantOwnedEntity {
 
   @Column({ type: 'smallint' })
   rating!: number;
+
+  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+  tags!: ReviewTag[];
 
   @Column({ type: 'text', nullable: true })
   comment!: string | null;
