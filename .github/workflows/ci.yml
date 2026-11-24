@@ -120,3 +120,4 @@ jobs:
             cd /media/banyubening
             docker compose pull
             docker compose up -d --force-recreate
+            docker compose exec -t api npm run db:migrate
