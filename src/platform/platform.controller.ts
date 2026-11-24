@@ -30,6 +30,16 @@ import {
   reportingAssistantSchema,
   type ReportingAssistantInput,
 } from '../reporting/reporting.schemas.js';
+import {
+  PlatformSentimentOverviewResponseDto,
+  PlatformSentimentReloadResponseDto,
+  PlatformSentimentTenantDetailResponseDto,
+} from '../reviews/platform-sentiment.dto.js';
+import {
+  platformSentimentQuerySchema,
+  PlatformSentimentService,
+  type PlatformSentimentQueryInput,
+} from '../reviews/platform-sentiment.service.js';
 import { PlatformAuthService } from './platform-auth.service.js';
 import { PlatformGuard, type PlatformRequest } from './platform.guard.js';
 import {
@@ -63,6 +73,7 @@ export class PlatformController {
     private readonly auth: PlatformAuthService,
     private readonly platform: PlatformService,
     private readonly assistant: AssistantReportingService,
+    private readonly platformSentiment: PlatformSentimentService,
   ) {}
 
   @Post('login')
@@ -151,6 +162,65 @@ export class PlatformController {
       this.requestId(),
     );
     return report;
+  }
+
+  @Get('sentiment')
+  @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformSentimentOverviewResponseDto)
+  @ApiOperation({
+    operationId: 'getPlatformSentimentOverview',
+    summary:
+      'Get sentiment & AI model health overview across tenants (aggregates only)',
+  })
+  sentimentOverview(
+    @Query({ schema: platformSentimentQuerySchema })
+    input: PlatformSentimentQueryInput,
+  ) {
+    return this.platformSentiment.overview(input);
+  }
+
+  @Get('sentiment/:id')
+  @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformSentimentTenantDetailResponseDto)
+  @ApiOperation({
+    operationId: 'getPlatformSentimentTenant',
+    summary:
+      'Get sentiment aggregates for one tenant (audited, no comment text)',
+  })
+  async sentimentTenant(
+    @Req() request: PlatformRequest,
+    @Param({ schema: platformTenantIdSchema }) params: { id: string },
+    @Query({ schema: platformSentimentQuerySchema })
+    input: PlatformSentimentQueryInput,
+  ) {
+    const report = await this.platformSentiment.tenantDetail(params.id, input);
+    await this.platform.auditSentimentAction(
+      this.operator(request),
+      'platform.sentiment.view_tenant',
+      params.id,
+      this.requestId(),
+      { days: report.days },
+    );
+    return report;
+  }
+
+  @Post('sentiment/reload')
+  @UseGuards(PlatformGuard)
+  @ApiEnvelopeResponse(PlatformSentimentReloadResponseDto, { status: 201 })
+  @ApiOperation({
+    operationId: 'reloadPlatformSentimentModel',
+    summary: 'Trigger sentiment model hot-reload from S3 (audited)',
+  })
+  async reloadSentimentModel(@Req() request: PlatformRequest) {
+    const result = await this.platformSentiment.reloadModel();
+    await this.platform.auditSentimentAction(
+      this.operator(request),
+      'platform.sentiment.reload',
+      null,
+      this.requestId(),
+      { modelVersion: result.modelVersion, source: result.source },
+    );
+    return result;
   }
 
   @Get('tenants/summary')

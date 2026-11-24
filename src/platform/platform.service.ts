@@ -415,6 +415,23 @@ export class PlatformService {
     return hostname;
   }
 
+  async auditSentimentAction(
+    operatorEmail: string,
+    action: 'platform.sentiment.view_tenant' | 'platform.sentiment.reload',
+    targetTenantId: string | null,
+    requestId: string | null,
+    metadata: Record<string, unknown> = {},
+  ): Promise<void> {
+    await this.audit(
+      this.dataSource.manager,
+      operatorEmail,
+      action,
+      targetTenantId,
+      requestId,
+      metadata,
+    );
+  }
+
   private async audit(
     manager: EntityManager,
     operatorEmail: string,

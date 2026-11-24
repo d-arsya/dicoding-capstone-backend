@@ -5,6 +5,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { UserEntity } from '../auth/entities/user.entity.js';
 import { ReportingModule } from '../reporting/reporting.module.js';
 import { RestaurantConfigEntity } from '../restaurant/entities/restaurant-config.entity.js';
+import { ReviewsModule } from '../reviews/reviews.module.js';
 import { TenancyModule } from '../tenancy/tenancy.module.js';
 import { PlatformAuditLogEntity } from './entities/platform-audit-log.entity.js';
 import { PlatformAuthService } from './platform-auth.service.js';
@@ -23,6 +24,7 @@ import { PlatformService } from './platform.service.js';
     AuthModule,
     TenancyModule,
     ReportingModule,
+    ReviewsModule,
   ],
   controllers: [PlatformController],
   providers: [PlatformAuthService, PlatformGuard, PlatformService],
