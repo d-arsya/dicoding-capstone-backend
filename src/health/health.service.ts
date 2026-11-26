@@ -40,6 +40,7 @@ export class HealthService {
       centrifugo: getResult('centrifugo'),
       s3: getResult('s3'),
       waha: getResult('waha'),
+      ai: getResult('ai'),
     } satisfies HealthDataDto['integrations'];
   }
 }

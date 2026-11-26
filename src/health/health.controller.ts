@@ -22,4 +22,14 @@ export class HealthController {
   getHealth(): Promise<HealthDataDto> {
     return this.healthService.getHealth();
   }
+
+  @Get('ping')
+  @ApiOperation({
+    summary: 'Liveness ping shallow',
+    description:
+      'Pemeriksaan ringan untuk probe latensi tanpa dependensi eksternal.',
+  })
+  ping() {
+    return { status: 'ok', timestamp: new Date().toISOString() };
+  }
 }

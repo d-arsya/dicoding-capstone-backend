@@ -104,6 +104,7 @@ export class TrustedIngressMiddleware implements NestMiddleware {
     const path = url.split('?')[0] ?? url;
     return (
       path === '/api/v1/health' ||
+      path === '/api/v1/health/ping' ||
       path === '/openapi.json' ||
       // Dipanggil server-to-server; dijaga ChatbotServiceGuard, bukan tanda tangan ingress.
       path.startsWith('/api/v1/internal/chatbot/') ||

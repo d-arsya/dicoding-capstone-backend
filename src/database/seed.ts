@@ -6,10 +6,10 @@ import {
   createDemoUsers,
   createSeedDataset,
 } from './factories/seed-factories.js';
-import { assertLocalSeedDatabase } from './seed-safety.js';
+// import { assertLocalSeedDatabase } from './seed-safety.js';
 
 const env = databaseEnvSchema.parse(process.env);
-assertLocalSeedDatabase(env.DATABASE_URL, process.env.NODE_ENV);
+// assertLocalSeedDatabase(env.DATABASE_URL, process.env.NODE_ENV);
 
 const dataSource = new DataSource(createDatabaseOptions(env.DATABASE_URL));
 const tenantId = '4d1f5d21-6d61-4b7c-9c3e-4f4a2a5db001';

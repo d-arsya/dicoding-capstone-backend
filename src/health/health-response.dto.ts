@@ -34,6 +34,9 @@ export class IntegrationHealthMapDto {
 
   @ApiProperty({ type: IntegrationHealthDto })
   waha!: IntegrationHealthDto;
+
+  @ApiProperty({ type: IntegrationHealthDto })
+  ai!: IntegrationHealthDto;
 }
 
 export class HealthDataDto {

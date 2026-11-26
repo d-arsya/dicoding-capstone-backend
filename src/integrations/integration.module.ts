@@ -8,6 +8,7 @@ import { DatabaseHealthClient } from './database/database-health.client.js';
 import { S3StorageClient } from './s3/s3-storage.client.js';
 import { SentimentClient } from './sentiment/sentiment.client.js';
 import { WahaStatusClient } from './waha/waha-status.client.js';
+import { AiHealthClient } from './ai/ai-health.client.js';
 import { OutboxService } from './outbox.service.js';
 
 @Module({
@@ -20,6 +21,7 @@ import { OutboxService } from './outbox.service.js';
     SentimentClient,
     EmailRecipientResolver,
     WahaStatusClient,
+    AiHealthClient,
     OutboxService,
     {
       provide: IntegrationHealthService,
@@ -29,14 +31,23 @@ import { OutboxService } from './outbox.service.js';
         centrifugo: CentrifugoClient,
         s3: S3StorageClient,
         waha: WahaStatusClient,
+        ai: AiHealthClient,
       ) =>
-        new IntegrationHealthService([database, brevo, centrifugo, s3, waha]),
+        new IntegrationHealthService([
+          database,
+          brevo,
+          centrifugo,
+          s3,
+          waha,
+          ai,
+        ]),
       inject: [
         DatabaseHealthClient,
         BrevoMailer,
         CentrifugoClient,
         S3StorageClient,
         WahaStatusClient,
+        AiHealthClient,
       ],
     },
   ],
@@ -49,6 +60,7 @@ import { OutboxService } from './outbox.service.js';
     SentimentClient,
     EmailRecipientResolver,
     WahaStatusClient,
+    AiHealthClient,
     OutboxService,
   ],
 })

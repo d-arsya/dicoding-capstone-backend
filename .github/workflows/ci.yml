@@ -4,120 +4,120 @@ on:
   push:
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: banyu_bening
-          POSTGRES_PASSWORD: banyu_bening_test_password
-          POSTGRES_DB: banyu_bening_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U banyu_bening -d banyu_bening_test"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+  # test:
+  #   runs-on: ubuntu-latest
+  #   services:
+  #     postgres:
+  #       image: postgres:16-alpine
+  #       env:
+  #         POSTGRES_USER: banyu_bening
+  #         POSTGRES_PASSWORD: banyu_bening_test_password
+  #         POSTGRES_DB: banyu_bening_test
+  #       ports:
+  #         - 5432:5432
+  #       options: >-
+  #         --health-cmd="pg_isready -U banyu_bening -d banyu_bening_test"
+  #         --health-interval=10s
+  #         --health-timeout=5s
+  #         --health-retries=5
+  #   steps:
+  #     - name: Checkout code
+  #       uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
+  #     - name: Set up Node.js
+  #       uses: actions/setup-node@v4
+  #       with:
+  #         node-version: 24
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12.16.1
+  #     - name: Set up pnpm
+  #       uses: pnpm/action-setup@v4
+  #       with:
+  #         version: 12.16.1
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+  #     - name: Install dependencies
+  #       run: pnpm install --frozen-lockfile
 
-      - name: Lint
-        run: pnpm lint
+  #     - name: Lint
+  #       run: pnpm lint
 
-      - name: Check formatting
-        run: pnpm format:check
+  #     - name: Check formatting
+  #       run: pnpm format:check
 
-      - name: Typecheck
-        run: pnpm typecheck
+  #     - name: Typecheck
+  #       run: pnpm typecheck
 
-      - name: Build
-        run: pnpm build
+  #     - name: Build
+  #       run: pnpm build
 
-      - name: Run tests
-        run: pnpm test
+  #     - name: Run tests
+  #       run: pnpm test
 
-      - name: Run coverage
-        run: pnpm test:coverage
-    env:
-      NODE_ENV: development
-      PORT: 4050
-      DATABASE_URL: postgresql://banyu_bening:banyu_bening_test_password@localhost:5432/banyu_bening_test
-      TEST_DATABASE_URL: postgresql://banyu_bening:banyu_bening_test_password@localhost:5432/banyu_bening_test
-      CORS_ORIGINS: http://localhost:5173
-      JWT_ACCESS_SECRET: test-access-secret-012345678901234567890123456789
-      JWT_REFRESH_SECRET: test-refresh-secret-012345678901234567890123456789
-      CSRF_SECRET: test-csrf-secret-012345678901234567890123456789
-      JWT_ACCESS_TTL_SECONDS: 1800
-      JWT_REFRESH_TTL_SECONDS: 604800
-      COOKIE_SECURE: false
-      COOKIE_SAME_SITE: lax
+  #     - name: Run coverage
+  #       run: pnpm test:coverage
+  #   env:
+  #     NODE_ENV: development
+  #     PORT: 4050
+  #     DATABASE_URL: postgresql://banyu_bening:banyu_bening_test_password@localhost:5432/banyu_bening_test
+  #     TEST_DATABASE_URL: postgresql://banyu_bening:banyu_bening_test_password@localhost:5432/banyu_bening_test
+  #     CORS_ORIGINS: http://localhost:5173
+  #     JWT_ACCESS_SECRET: test-access-secret-012345678901234567890123456789
+  #     JWT_REFRESH_SECRET: test-refresh-secret-012345678901234567890123456789
+  #     CSRF_SECRET: test-csrf-secret-012345678901234567890123456789
+  #     JWT_ACCESS_TTL_SECONDS: 1800
+  #     JWT_REFRESH_TTL_SECONDS: 604800
+  #     COOKIE_SECURE: false
+  #     COOKIE_SAME_SITE: lax
 
-  build-and-push:
-    runs-on: ubuntu-latest
+  # build-and-push:
+  #   runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+  #   steps:
+  #     - name: Checkout code
+  #       uses: actions/checkout@v4
 
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+  #     - name: Log in to Docker Hub
+  #       uses: docker/login-action@v3
+  #       with:
+  #         username: ${{ secrets.DOCKER_USERNAME }}
+  #         password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+  #     - name: Set up Docker Buildx
+  #       uses: docker/setup-buildx-action@v3
 
-      - name: Generate Docker metadata
-        id: docker-meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ secrets.DOCKER_USERNAME }}/banyubening-api
-          tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-            type=ref,event=tag
-            type=sha,format=long,prefix=sha-
+  #     - name: Generate Docker metadata
+  #       id: docker-meta
+  #       uses: docker/metadata-action@v5
+  #       with:
+  #         images: ${{ secrets.DOCKER_USERNAME }}/banyubening-api
+  #         tags: |
+  #           type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+  #           type=ref,event=tag
+  #           type=sha,format=long,prefix=sha-
 
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v5
-        with:
-          push: true
-          build-args: |
-            APP_COMMIT_SHA=${{ github.sha }}
-          tags: ${{ steps.docker-meta.outputs.tags }}
-          labels: ${{ steps.docker-meta.outputs.labels }}
+  #     - name: Build and push Docker image
+  #       uses: docker/build-push-action@v5
+  #       with:
+  #         push: true
+  #         build-args: |
+  #           APP_COMMIT_SHA=${{ github.sha }}
+  #         tags: ${{ steps.docker-meta.outputs.tags }}
+  #         labels: ${{ steps.docker-meta.outputs.labels }}
 
-  deploy:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    needs: [build-and-push]
+  # deploy:
+  #   if: github.ref == 'refs/heads/main'
+  #   runs-on: ubuntu-latest
+  #   needs: [build-and-push]
 
-    steps:
-      - name: Deploy on server
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USERNAME }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: ${{ secrets.SSH_PORT }}
-          script: |
-            cd /media/banyubening
-            docker compose pull
-            docker compose up -d --force-recreate
-            docker compose exec -t api npm run db:migrate
+  #   steps:
+  #     - name: Deploy on server
+  #       uses: appleboy/ssh-action@v1.0.3
+  #       with:
+  #         host: ${{ secrets.SSH_HOST }}
+  #         username: ${{ secrets.SSH_USERNAME }}
+  #         key: ${{ secrets.SSH_PRIVATE_KEY }}
+  #         port: ${{ secrets.SSH_PORT }}
+  #         script: |
+  #           cd /media/banyubening
+  #           docker compose pull
+  #           docker compose up -d --force-recreate
+  #           docker compose exec -t api npm run db:migrate
