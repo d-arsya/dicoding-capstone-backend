@@ -8,15 +8,19 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { AuthService } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { PaginatedResult } from '../common/api-response.js';
 import { maskKey } from '../common/mask-key.js';
 import {
+  MidtransCredentialMode,
+  QrisMode,
   RestaurantConfigEntity,
   TenantStatus,
 } from './entities/restaurant-config.entity.js';
+import type { AppEnv } from '../config/env.schema.js';
 import { TaxRateEntity } from './entities/tax-rate.entity.js';
 import { RestaurantInfoEntity } from './entities/restaurant-info.entity.js';
 import { TenantPayoutEntity } from '../platform/entities/tenant-payout.entity.js';
@@ -43,6 +47,7 @@ export class RestaurantService {
     private readonly authService: AuthService,
     private readonly storage: S3StorageClient,
     private readonly qrisService: QrisService,
+    private readonly config: ConfigService<AppEnv, true>,
   ) {}
 
   async getConfig(tenantId: string) {
@@ -284,6 +289,16 @@ export class RestaurantService {
     }
   }
 
+  isQrisEnabled(config: RestaurantConfigEntity): boolean {
+    if (config.qrisMode === QrisMode.MANUAL_PROOF) {
+      return Boolean(config.qrisStorageKey && config.qrisPayload);
+    }
+    if (config.midtransCredentialMode === MidtransCredentialMode.CUSTOM) {
+      return Boolean(config.midtransServerKey);
+    }
+    return Boolean(this.config.get('MIDTRANS_SERVER_KEY'));
+  }
+
   async listTaxRates(tenantId: string, page: number, limit: number) {
     const repository = this.dataSource.getRepository(TaxRateEntity);
     const [rates, total] = await repository.findAndCount({
@@ -421,11 +436,15 @@ export class RestaurantService {
 
     let totalGrossSales = 0;
     let totalMdrDeducted = 0;
+    let totalProviderMdr = 0;
+    let totalCustomerFees = 0;
 
     for (const p of payments) {
       totalGrossSales += p.amount;
-      if (p.mdrFeeAmount === 0) {
-        totalMdrDeducted += Math.round(p.amount * 0.007);
+      totalProviderMdr += p.providerMdrAmount;
+      totalCustomerFees += p.customerFeeAmount;
+      if (p.mdrHandling === 'absorb') {
+        totalMdrDeducted += p.providerMdrAmount;
       }
     }
 
@@ -472,6 +491,8 @@ export class RestaurantService {
     return {
       summary: {
         totalGrossSales,
+        totalProviderMdr,
+        totalCustomerFees,
         totalMdrDeducted,
         totalNetPayable,
         totalPaidOut,

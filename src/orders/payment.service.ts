@@ -22,7 +22,7 @@ import {
   OrderStatusHistoryEntity,
 } from './entities/order-status-history.entity.js';
 import { CashierShiftEntity } from './entities/cashier-shift.entity.js';
-import { PaymentEntity } from './entities/payment.entity.js';
+import { PaymentEntity, PaymentProvider } from './entities/payment.entity.js';
 import type {
   OrderTransitionInput,
   ProofAcceptInput,
@@ -389,6 +389,7 @@ export class PaymentService {
     orderId: string,
     transactionId: string,
     status: 'settlement' | 'capture' | 'expire',
+    chargedAmount: number,
     requestId: string | null,
   ) {
     return this.dataSource.transaction(async (manager) => {
@@ -403,6 +404,15 @@ export class PaymentService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!payment) return { handled: false, reason: 'payment_not_found' };
+
+      if (
+        payment.paymentProvider !== PaymentProvider.MIDTRANS ||
+        payment.chargedAmount !== chargedAmount ||
+        (payment.providerTransactionId !== null &&
+          payment.providerTransactionId !== transactionId)
+      ) {
+        return { handled: false, reason: 'payment_mismatch' };
+      }
 
       payment.providerTransactionId = transactionId;
       payment.providerStatus = status;

@@ -8,7 +8,12 @@ import {
 import { DataSource } from 'typeorm';
 import { requestContext } from '../../observability/request-context.js';
 import { OrderEntity } from '../../orders/entities/order.entity.js';
+import {
+  PaymentEntity,
+  PaymentProvider,
+} from '../../orders/entities/payment.entity.js';
 import { PaymentService } from '../../orders/payment.service.js';
+import { parseProviderRupiah } from '../../orders/qris-mdr.js';
 import {
   MidtransCredentialMode,
   RestaurantConfigEntity,
@@ -19,8 +24,8 @@ import type {
   MidtransChargeResponse,
   MidtransCredentialOverride,
   MidtransCredentials,
-  MidtransNotificationPayload,
 } from './midtrans.types.js';
+import type { MidtransNotificationPayload } from './midtrans.schemas.js';
 
 @Injectable()
 export class MidtransService {
@@ -67,6 +72,16 @@ export class MidtransService {
       );
       // Return 200 so Midtrans stops retrying non-existent orders
       return { success: false, message: 'Order not found' };
+    }
+
+    const payment = await this.dataSource
+      .getRepository(PaymentEntity)
+      .findOne({ where: { tenantId: order.tenantId, orderId: order.id } });
+    if (!payment || payment.paymentProvider !== PaymentProvider.MIDTRANS) {
+      throw new BadRequestException({
+        code: 'MIDTRANS_PAYMENT_MISMATCH',
+        message: 'Pembayaran Midtrans tidak cocok dengan pesanan',
+      });
     }
 
     const tenantConfig = await this.dataSource
@@ -157,6 +172,22 @@ export class MidtransService {
       });
     }
 
+    const trustedAmount = parseProviderRupiah(trustedStatus.grossAmount);
+    if (
+      trustedStatus.paymentType !== 'qris' ||
+      trustedAmount !== payment.chargedAmount ||
+      (payment.providerTransactionId !== null &&
+        payment.providerTransactionId !== trustedStatus.transactionId)
+    ) {
+      this.logger.warn(
+        `Midtrans payment mismatch for order_id=${payload.order_id}`,
+      );
+      throw new BadRequestException({
+        code: 'MIDTRANS_PAYMENT_MISMATCH',
+        message: 'Nominal atau identitas pembayaran Midtrans tidak cocok',
+      });
+    }
+
     const txStatus = trustedStatus.transactionStatus;
     let mappedStatus: 'settlement' | 'capture' | 'expire' | null = null;
 
@@ -177,6 +208,7 @@ export class MidtransService {
       order.id,
       trustedStatus.transactionId,
       mappedStatus,
+      trustedAmount,
       requestId,
     );
 

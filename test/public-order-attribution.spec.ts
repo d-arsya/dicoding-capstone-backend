@@ -16,6 +16,7 @@ function service(attributableSessionId: ReturnType<typeof vi.fn>) {
     unused,
     unused,
     { attributableSessionId } as never,
+    unused,
   );
   return instance as unknown as {
     chatSessionId: (

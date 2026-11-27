@@ -130,6 +130,8 @@ export class TenantPayoutItemResponseDto {
 
 export class TenantPayoutSummaryResponseDto {
   @ApiProperty({ example: 10000000 }) totalGrossSales!: number;
+  @ApiProperty({ example: 70000 }) totalProviderMdr!: number;
+  @ApiProperty({ example: 35000 }) totalCustomerFees!: number;
   @ApiProperty({ example: 70000 }) totalMdrDeducted!: number;
   @ApiProperty({ example: 9930000 }) totalNetPayable!: number;
   @ApiProperty({ example: 5000000 }) totalPaidOut!: number;

@@ -14,6 +14,8 @@ import { MenuOptionGroupEntity } from './entities/menu-option-group.entity.js';
 import { RestaurantTableEntity } from '../tables/entities/restaurant-table.entity.js';
 import { toMenuItem } from './catalog-helpers.js';
 import { groupBy, toCategory } from './catalog-mappers.js';
+import { QrisMode } from '../restaurant/entities/restaurant-config.entity.js';
+import { QRIS_MDR_RATE_BPS } from '../orders/qris-mdr.js';
 
 @Injectable()
 export class CatalogService {
@@ -41,7 +43,11 @@ export class CatalogService {
         code: 'RESTAURANT_NOT_READY',
         message: 'Konfigurasi pajak restoran belum siap',
       });
-    const qris = await this.restaurantService.getQrisInstruction(config, 900);
+    const qris =
+      config.qrisMode === QrisMode.MANUAL_PROOF
+        ? await this.restaurantService.getQrisInstruction(config, 900)
+        : null;
+    const qrisEnabled = this.restaurantService.isQrisEnabled(config);
     const {
       categories,
       itemsByCategory,
@@ -58,8 +64,24 @@ export class CatalogService {
       qrBaseUrl: config.qrBaseUrl,
       priceIncludesTax: false as const,
       paymentMethods: [
-        { method: 'cash' as const, enabled: true },
-        { method: 'qris' as const, enabled: Boolean(qris) },
+        {
+          method: 'cash' as const,
+          enabled: true,
+          qrisMode: null,
+          mdrHandling: null,
+          mdrRateBps: 0,
+        },
+        {
+          method: 'qris' as const,
+          enabled: qrisEnabled,
+          qrisMode: config.qrisMode,
+          mdrHandling:
+            config.qrisMode === QrisMode.MIDTRANS
+              ? config.qrisMdrHandling
+              : null,
+          mdrRateBps:
+            config.qrisMode === QrisMode.MIDTRANS ? QRIS_MDR_RATE_BPS : 0,
+        },
       ],
       qris,
       taxRate: {

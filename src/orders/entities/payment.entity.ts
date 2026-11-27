@@ -6,6 +6,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { safeIntegerTransformer } from '../../common/safe-integer.transformer.js';
+import { QrisMdrHandling } from '../../restaurant/entities/restaurant-config.entity.js';
 import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 import { OrderPaymentMethod, OrderPaymentStatus } from './order.entity.js';
 
@@ -102,12 +103,42 @@ export class PaymentEntity extends TenantOwnedEntity {
   providerStatus!: string | null;
 
   @Column({
-    name: 'mdr_fee_amount',
+    name: 'mdr_rate_bps',
+    type: 'integer',
+    default: 0,
+  })
+  mdrRateBps!: number;
+
+  @Column({
+    name: 'mdr_handling',
+    type: 'varchar',
+    length: 32,
+    default: QrisMdrHandling.ABSORB,
+  })
+  mdrHandling!: QrisMdrHandling;
+
+  @Column({
+    name: 'charged_amount',
+    type: 'bigint',
+    transformer: safeIntegerTransformer,
+  })
+  chargedAmount!: number;
+
+  @Column({
+    name: 'customer_fee_amount',
     type: 'bigint',
     transformer: safeIntegerTransformer,
     default: 0,
   })
-  mdrFeeAmount!: number;
+  customerFeeAmount!: number;
+
+  @Column({
+    name: 'provider_mdr_amount',
+    type: 'bigint',
+    transformer: safeIntegerTransformer,
+    default: 0,
+  })
+  providerMdrAmount!: number;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

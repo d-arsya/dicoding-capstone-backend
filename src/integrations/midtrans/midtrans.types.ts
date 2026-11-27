@@ -51,19 +51,6 @@ export interface MidtransChargeResponse {
   qrString?: string | undefined;
 }
 
-export interface MidtransNotificationPayload {
-  order_id: string;
-  status_code: string;
-  gross_amount: string;
-  signature_key: string;
-  transaction_status: string;
-  transaction_id: string;
-  payment_type?: string;
-  fraud_status?: string;
-  settlement_time?: string;
-  custom_field1?: string;
-}
-
 /**
  * Response from GET /v2/{order_id}/status.
  * Used to verify webhook authenticity per Midtrans best practice.

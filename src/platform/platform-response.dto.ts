@@ -99,6 +99,12 @@ export class PlatformTenantSettlementSummaryResponseDto {
   totalGrossSales!: number;
 
   @ApiProperty({ example: 70000 })
+  totalProviderMdr!: number;
+
+  @ApiProperty({ example: 35000 })
+  totalCustomerFees!: number;
+
+  @ApiProperty({ example: 70000 })
   totalMdrDeducted!: number;
 
   @ApiProperty({ example: 9930000 })

@@ -587,11 +587,15 @@ export class PlatformService {
 
     let totalGrossSales = 0;
     let totalMdrDeducted = 0;
+    let totalProviderMdr = 0;
+    let totalCustomerFees = 0;
 
     for (const p of payments) {
       totalGrossSales += p.amount;
-      if (p.mdrFeeAmount === 0) {
-        totalMdrDeducted += Math.round(p.amount * 0.007);
+      totalProviderMdr += p.providerMdrAmount;
+      totalCustomerFees += p.customerFeeAmount;
+      if (p.mdrHandling === 'absorb') {
+        totalMdrDeducted += p.providerMdrAmount;
       }
     }
 
@@ -606,6 +610,8 @@ export class PlatformService {
 
     return {
       totalGrossSales,
+      totalProviderMdr,
+      totalCustomerFees,
       totalMdrDeducted,
       totalNetPayable,
       totalPaidOut,

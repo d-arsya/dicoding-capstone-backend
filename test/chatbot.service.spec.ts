@@ -60,10 +60,11 @@ function createService(orderCount: number) {
   const getChatbotMenu = vi.fn().mockResolvedValue(menu());
   const getCurrentTaxRate = vi.fn().mockResolvedValue({ rateBps: 1100 });
   const getInfo = vi.fn().mockResolvedValue(restaurantInfo());
+  const isQrisEnabled = vi.fn().mockReturnValue(false);
   const service = new ChatbotService(
     { query } as never,
     { getChatbotMenu } as never,
-    { getCurrentTaxRate, getInfo } as never,
+    { getCurrentTaxRate, getInfo, isQrisEnabled } as never,
   );
   const session = {
     sessionId: 'session',

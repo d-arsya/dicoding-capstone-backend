@@ -107,7 +107,7 @@ export class MidtransClient {
 
     if (!response.ok) {
       this.logger.error(
-        `Midtrans charge failed for ${params.orderId}: ${responseText}`,
+        `Midtrans charge failed for ${params.orderId} with status ${response.status}`,
       );
       const code = (body.status_code as string | undefined) || response.status;
       const message =
@@ -214,7 +214,7 @@ export class MidtransClient {
 
     if (!response.ok) {
       this.logger.error(
-        `Midtrans status check failed for ${orderIdOrTransactionId}: ${responseText}`,
+        `Midtrans status check failed for ${orderIdOrTransactionId} with status ${response.status}`,
       );
       const code = (body.status_code as string | undefined) || response.status;
       const message =
