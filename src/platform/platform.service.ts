@@ -16,7 +16,14 @@ import {
   TenantStatus,
 } from '../restaurant/entities/restaurant-config.entity.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
+import { S3StorageClient } from '../integrations/s3/s3-storage.client.js';
+import {
+  PaymentEntity,
+  PaymentProvider,
+} from '../orders/entities/payment.entity.js';
+import { OrderPaymentStatus } from '../orders/entities/order.entity.js';
 import { PlatformAuditLogEntity } from './entities/platform-audit-log.entity.js';
+import { TenantPayoutEntity } from './entities/tenant-payout.entity.js';
 import type {
   PlatformTenantCreateInput,
   PlatformTenantActivityListInput,
@@ -24,6 +31,8 @@ import type {
   PlatformTenantOwnerResetCredentialsInput,
   PlatformTenantOwnerUpdateInput,
   PlatformTenantUpdateInput,
+  PlatformTenantPayoutCreateInput,
+  PlatformTenantPayoutListQueryInput,
 } from './platform.schemas.js';
 
 @Injectable()
@@ -33,6 +42,7 @@ export class PlatformService {
     private readonly auth: AuthService,
     private readonly tenancy: TenancyService,
     private readonly config: ConfigService<AppEnv, true>,
+    private readonly s3: S3StorageClient,
   ) {}
 
   async listTenants(input: PlatformTenantListInput) {
@@ -560,5 +570,146 @@ export class PlatformService {
       code: 'TENANT_OWNER_NOT_FOUND',
       message: 'Owner tenant tidak ditemukan',
     });
+  }
+
+  async getTenantSettlementSummary(tenantId: string) {
+    await this.assertTenantExists(this.dataSource.manager, tenantId);
+
+    const payments = await this.dataSource
+      .getRepository(PaymentEntity)
+      .createQueryBuilder('p')
+      .where('p.tenant_id = :tenantId', { tenantId })
+      .andWhere('p.payment_provider = :provider', {
+        provider: PaymentProvider.MIDTRANS,
+      })
+      .andWhere('p.status = :status', { status: OrderPaymentStatus.PAID })
+      .getMany();
+
+    let totalGrossSales = 0;
+    let totalMdrDeducted = 0;
+    let totalProviderMdr = 0;
+    let totalCustomerFees = 0;
+
+    for (const p of payments) {
+      totalGrossSales += p.amount;
+      totalProviderMdr += p.providerMdrAmount;
+      totalCustomerFees += p.customerFeeAmount;
+      if (p.mdrHandling === 'absorb') {
+        totalMdrDeducted += p.providerMdrAmount;
+      }
+    }
+
+    const totalNetPayable = Math.max(0, totalGrossSales - totalMdrDeducted);
+
+    const payouts = await this.dataSource
+      .getRepository(TenantPayoutEntity)
+      .find({ where: { tenantId } });
+
+    const totalPaidOut = payouts.reduce((sum, p) => sum + p.totalDeducted, 0);
+    const remainingPayableBalance = Math.max(0, totalNetPayable - totalPaidOut);
+
+    return {
+      totalGrossSales,
+      totalProviderMdr,
+      totalCustomerFees,
+      totalMdrDeducted,
+      totalNetPayable,
+      totalPaidOut,
+      remainingPayableBalance,
+    };
+  }
+
+  async recordTenantPayout(
+    operatorEmail: string,
+    tenantId: string,
+    input: PlatformTenantPayoutCreateInput,
+    requestId: string | null,
+  ) {
+    await this.assertTenantExists(this.dataSource.manager, tenantId);
+    const totalDeducted = input.transferAmount + input.disbursementFee;
+
+    const payout = this.dataSource.getRepository(TenantPayoutEntity).create({
+      id: randomUUID(),
+      tenantId,
+      transferAmount: input.transferAmount,
+      disbursementFee: input.disbursementFee,
+      totalDeducted,
+      transferDate: input.transferDate,
+      proofStorageKey: input.proofStorageKey,
+      bankName: input.bankName,
+      accountNumber: input.accountNumber,
+      accountHolderName: input.accountHolderName,
+      referenceNumber: input.referenceNumber || null,
+      notes: input.notes || null,
+      createdBy: randomUUID(),
+    });
+
+    await this.dataSource.getRepository(TenantPayoutEntity).save(payout);
+
+    await this.audit(
+      this.dataSource.manager,
+      operatorEmail,
+      'tenant.payout_recorded',
+      tenantId,
+      requestId,
+      {
+        payoutId: payout.id,
+        transferAmount: payout.transferAmount,
+        disbursementFee: payout.disbursementFee,
+        totalDeducted: payout.totalDeducted,
+      },
+    );
+
+    return this.toPayoutDto(payout);
+  }
+
+  async listTenantPayouts(
+    tenantId: string,
+    input: PlatformTenantPayoutListQueryInput,
+  ) {
+    await this.assertTenantExists(this.dataSource.manager, tenantId);
+    const repository = this.dataSource.getRepository(TenantPayoutEntity);
+    const [payouts, total] = await repository.findAndCount({
+      where: { tenantId },
+      order: { transferDate: 'DESC', createdAt: 'DESC' },
+      skip: (input.page - 1) * input.limit,
+      take: input.limit,
+    });
+
+    const items = await Promise.all(payouts.map((p) => this.toPayoutDto(p)));
+
+    return new PaginatedResult(items, {
+      page: input.page,
+      limit: input.limit,
+      total,
+    });
+  }
+
+  private async toPayoutDto(payout: TenantPayoutEntity) {
+    let proofUrl = '';
+    try {
+      proofUrl = await this.s3.createDownloadUrl({
+        key: payout.proofStorageKey,
+        expiresInSeconds: 3600,
+      });
+    } catch {
+      proofUrl = '';
+    }
+
+    return {
+      id: payout.id,
+      tenantId: payout.tenantId,
+      transferAmount: payout.transferAmount,
+      disbursementFee: payout.disbursementFee,
+      totalDeducted: payout.totalDeducted,
+      transferDate: payout.transferDate,
+      proofUrl,
+      bankName: payout.bankName,
+      accountNumber: payout.accountNumber,
+      accountHolderName: payout.accountHolderName,
+      referenceNumber: payout.referenceNumber,
+      notes: payout.notes,
+      createdAt: payout.createdAt.toISOString(),
+    };
   }
 }

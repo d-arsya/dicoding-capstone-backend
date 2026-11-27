@@ -118,6 +118,13 @@ export const envSchema = z
     CHATBOT_URL: z.url().optional(),
     SENTIMENT_API_URL: z.url().optional(),
     SENTIMENT_SERVICE_TOKEN: z.string().trim().min(32).optional(),
+    PAYMENT_CUSTOM_FIELD_URL: z.url().optional(),
+    MIDTRANS_CLIENT_KEY: z.string().trim().min(1).optional(),
+    MIDTRANS_SERVER_KEY: z.string().trim().min(1).optional(),
+    MIDTRANS_IS_PRODUCTION: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
   })
   .superRefine((env, context) => {
     const centrifugo = [

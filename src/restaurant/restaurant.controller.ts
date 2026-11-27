@@ -42,6 +42,7 @@ import {
   RestaurantConfigResponseDto,
   RestaurantInfoResponseDto,
   TaxRateResponseDto,
+  TenantPayoutsOverviewResponseDto,
 } from './restaurant-response.dto.js';
 import { QrisImageUploadResponseDto } from './qris-response.dto.js';
 import { ActionResultDto } from '../common/api-response.dto.js';
@@ -209,5 +210,16 @@ export class RestaurantController {
       params.id,
       requestContext.getStore()?.requestId ?? null,
     );
+  }
+
+  @Get('payouts')
+  @ApiEnvelopeResponse(TenantPayoutsOverviewResponseDto)
+  @ApiOperation({
+    operationId: 'getTenantPayouts',
+    summary:
+      'Melihat ringkasan penyelesaian dan riwayat transfer dana (Payouts)',
+  })
+  getPayouts(@CurrentUser() actor: AuthenticatedUser) {
+    return this.restaurantService.getTenantPayouts(actor.tenantId);
   }
 }

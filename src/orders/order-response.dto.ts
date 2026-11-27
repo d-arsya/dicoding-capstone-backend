@@ -23,6 +23,25 @@ export class OrderItemResponseDto {
   options!: OrderOptionResponseDto[];
 }
 
+export class OrderPaymentSummaryResponseDto {
+  @ApiProperty({ enum: ['manual', 'midtrans'] }) provider!: string;
+  @ApiProperty({
+    enum: ['manual_proof', 'midtrans'],
+    nullable: true,
+  })
+  qrisMode!: string | null;
+  @ApiProperty({
+    enum: ['absorb', 'pass_to_customer'],
+    nullable: true,
+  })
+  mdrHandling!: string | null;
+  @ApiProperty({ example: 70 }) mdrRateBps!: number;
+  @ApiProperty({ example: 100000 }) baseAmount!: number;
+  @ApiProperty({ example: 705 }) customerFeeAmount!: number;
+  @ApiProperty({ example: 100705 }) chargedAmount!: number;
+  @ApiProperty({ example: 705 }) providerMdrAmount!: number;
+}
+
 export class OrderResponseDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() trackingToken!: string;
@@ -67,6 +86,8 @@ export class OrderResponseDto {
   @ApiProperty({ type: [OrderItemResponseDto] }) items!: OrderItemResponseDto[];
   @ApiProperty({ type: QrisInstructionResponseDto, nullable: true })
   qris!: QrisInstructionResponseDto | null;
+  @ApiProperty({ type: OrderPaymentSummaryResponseDto })
+  payment!: OrderPaymentSummaryResponseDto;
   @ApiProperty({ type: [PaymentProofResponseDto] })
   proofAttempts!: PaymentProofResponseDto[];
   @ApiProperty()

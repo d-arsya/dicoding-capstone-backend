@@ -15,8 +15,8 @@ import { restaurantNotReady } from './payment-errors.js';
 export async function consumeInventory(
   manager: EntityManager,
   order: OrderEntity,
-  user: AuthenticatedUser,
-  requestId: string | null,
+  user?: AuthenticatedUser | null,
+  requestId?: string | null,
 ) {
   const items = await manager.getRepository(OrderItemEntity).find({
     where: { tenantId: order.tenantId, orderId: order.id },
@@ -110,8 +110,8 @@ export async function consumeInventory(
         costDelta: -Number(batchCost),
         sourceType: 'order',
         sourceId: order.id,
-        actorUserId: user.id,
-        requestId,
+        actorUserId: user?.id ?? null,
+        requestId: requestId ?? null,
         effectiveAt: new Date(),
       });
       allocated += quantity;

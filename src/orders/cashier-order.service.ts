@@ -208,6 +208,7 @@ export class CashierOrderService {
       order,
       snapshots,
       null,
+      payment,
       await publicProofAttempts(
         this.dataSource.manager,
         actor.tenantId,

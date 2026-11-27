@@ -7,6 +7,10 @@ import {
   type OrderSource,
 } from './entities/order.entity.js';
 import { restaurantNotReady } from './order-errors.js';
+import {
+  PaymentProvider,
+  type PaymentEntity,
+} from './entities/payment.entity.js';
 
 export interface ItemSnapshot {
   id: string;
@@ -50,10 +54,22 @@ export interface OrderData {
   createdAt: string;
   items: ItemSnapshot[];
   qris: {
+    mode: string;
     qrisUrl: string;
     expiresAt: string;
     payload: string;
+    mdrFee?: number | null;
   } | null;
+  payment: {
+    provider: PaymentProvider;
+    qrisMode: 'manual_proof' | 'midtrans' | null;
+    mdrHandling: 'absorb' | 'pass_to_customer' | null;
+    mdrRateBps: number;
+    baseAmount: number;
+    customerFeeAmount: number;
+    chargedAmount: number;
+    providerMdrAmount: number;
+  };
   actualHpp: number | null;
   hppComplete: boolean | null;
   proofAttempts: Array<{
@@ -71,6 +87,7 @@ export function toOrderData(
   order: OrderEntity,
   items: ItemSnapshot[],
   qris: OrderData['qris'],
+  payment: PaymentEntity | null,
   proofAttempts: OrderData['proofAttempts'] = [],
 ): OrderData {
   return {
@@ -95,6 +112,7 @@ export function toOrderData(
     createdAt: order.createdAt.toISOString(),
     items,
     qris,
+    payment: paymentSummary(order, payment),
     proofAttempts,
     canResubmitPaymentProof:
       order.paymentMethod === OrderPaymentMethod.QRIS &&
@@ -103,6 +121,31 @@ export function toOrderData(
         order.paymentStatus,
       ) &&
       proofAttempts.length < 3,
+  };
+}
+
+function paymentSummary(
+  order: OrderEntity,
+  payment: PaymentEntity | null,
+): OrderData['payment'] {
+  const provider = payment?.paymentProvider ?? PaymentProvider.MANUAL;
+  return {
+    provider,
+    qrisMode:
+      order.paymentMethod === OrderPaymentMethod.QRIS
+        ? provider === PaymentProvider.MIDTRANS
+          ? 'midtrans'
+          : 'manual_proof'
+        : null,
+    mdrHandling:
+      provider === PaymentProvider.MIDTRANS
+        ? (payment?.mdrHandling ?? 'absorb')
+        : null,
+    mdrRateBps: payment?.mdrRateBps ?? 0,
+    baseAmount: payment?.amount ?? order.grandTotal,
+    customerFeeAmount: payment?.customerFeeAmount ?? 0,
+    chargedAmount: payment?.chargedAmount ?? order.grandTotal,
+    providerMdrAmount: payment?.providerMdrAmount ?? 0,
   };
 }
 

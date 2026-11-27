@@ -4,7 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource, IsNull, type EntityManager } from 'typeorm';
 import { AuthService } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { CentrifugoClient } from '../integrations/centrifugo/centrifugo.client.js';
@@ -21,7 +21,8 @@ import {
   OrderHistoryActor,
   OrderStatusHistoryEntity,
 } from './entities/order-status-history.entity.js';
-import { PaymentEntity } from './entities/payment.entity.js';
+import { CashierShiftEntity } from './entities/cashier-shift.entity.js';
+import { PaymentEntity, PaymentProvider } from './entities/payment.entity.js';
 import type {
   OrderTransitionInput,
   ProofAcceptInput,
@@ -311,10 +312,10 @@ export class PaymentService {
     manager: EntityManager,
     order: OrderEntity,
     payment: PaymentEntity,
-    user: AuthenticatedUser,
+    user: AuthenticatedUser | null,
     requestId: string | null,
     externalReference: string | null,
-    shiftId: string,
+    shiftId: string | null,
   ) {
     const hpp = await consumeInventory(manager, order, user, requestId);
     order.status = OrderStatus.PAID;
@@ -322,10 +323,10 @@ export class PaymentService {
     order.actualHpp = hpp.actualHpp;
     order.hppComplete = hpp.complete;
     order.paidAt = new Date();
-    order.paidBy = user.id;
+    order.paidBy = user?.id ?? null;
     const previousPaymentStatus = payment.status;
     payment.status = OrderPaymentStatus.PAID;
-    payment.verifiedBy = user.id;
+    payment.verifiedBy = user?.id ?? null;
     payment.verifiedAt = new Date();
     payment.externalVerificationConfirmed =
       payment.method === OrderPaymentMethod.QRIS;
@@ -337,8 +338,8 @@ export class PaymentService {
       manager,
       payment,
       OrderPaymentStatus.PAID,
-      'staff',
-      user.id,
+      user ? 'staff' : 'system',
+      user?.id ?? null,
       requestId,
       'paid',
       previousPaymentStatus,
@@ -349,24 +350,26 @@ export class PaymentService {
       orderId: order.id,
       fromStatus: OrderStatus.PENDING_PAYMENT,
       toStatus: OrderStatus.PAID,
-      actorKind: OrderHistoryActor.STAFF,
-      actorUserId: user.id,
+      actorKind: user ? OrderHistoryActor.STAFF : OrderHistoryActor.SYSTEM,
+      actorUserId: user?.id ?? null,
       reason: null,
       requestId,
     });
-    await this.authService.writeAudit(manager, {
-      tenantId: order.tenantId,
-      actorUserId: user.id,
-      action: 'payment.paid',
-      targetType: 'order',
-      targetId: order.id,
-      requestId,
-      metadata: {
-        paymentMethod: payment.method,
-        hppComplete: hpp.complete,
-        shortageCount: hpp.shortageCount,
-      },
-    });
+    if (user) {
+      await this.authService.writeAudit(manager, {
+        tenantId: order.tenantId,
+        actorUserId: user.id,
+        action: 'payment.paid',
+        targetType: 'order',
+        targetId: order.id,
+        requestId,
+        metadata: {
+          paymentMethod: payment.method,
+          hppComplete: hpp.complete,
+          shortageCount: hpp.shortageCount,
+        },
+      });
+    }
     await this.outbox.enqueueOrderEvent(manager, {
       tenantId: order.tenantId,
       orderId: order.id,
@@ -380,5 +383,109 @@ export class PaymentService {
       actualHpp: order.actualHpp,
       hppComplete: order.hppComplete,
     };
+  }
+
+  async settleMidtransWebhook(
+    orderId: string,
+    transactionId: string,
+    status: 'settlement' | 'capture' | 'expire',
+    chargedAmount: number,
+    requestId: string | null,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const order = await manager.getRepository(OrderEntity).findOne({
+        where: { id: orderId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!order) return { handled: false, reason: 'order_not_found' };
+
+      const payment = await manager.getRepository(PaymentEntity).findOne({
+        where: { tenantId: order.tenantId, orderId: order.id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!payment) return { handled: false, reason: 'payment_not_found' };
+
+      if (
+        payment.paymentProvider !== PaymentProvider.MIDTRANS ||
+        payment.chargedAmount !== chargedAmount ||
+        (payment.providerTransactionId !== null &&
+          payment.providerTransactionId !== transactionId)
+      ) {
+        return { handled: false, reason: 'payment_mismatch' };
+      }
+
+      payment.providerTransactionId = transactionId;
+      payment.providerStatus = status;
+
+      if (status === 'settlement' || status === 'capture') {
+        if (order.status === OrderStatus.PAID) {
+          await manager.getRepository(PaymentEntity).save(payment);
+          return { handled: true, alreadyPaid: true };
+        }
+        if (order.status !== OrderStatus.PENDING_PAYMENT) {
+          await manager.getRepository(PaymentEntity).save(payment);
+          return { handled: false, reason: `order_status_${order.status}` };
+        }
+
+        const openShift = await manager
+          .getRepository(CashierShiftEntity)
+          .findOne({
+            where: { tenantId: order.tenantId, closedAt: IsNull() },
+            order: { openedAt: 'DESC' },
+          });
+
+        const result = await this.consumeAndMarkPaid(
+          manager,
+          order,
+          payment,
+          null,
+          requestId,
+          transactionId,
+          openShift?.id ?? null,
+        );
+
+        return { handled: true, result };
+      } else if (status === 'expire') {
+        if (order.status === OrderStatus.PENDING_PAYMENT) {
+          const previousPaymentStatus = payment.status;
+          order.status = OrderStatus.EXPIRED;
+          order.paymentStatus = OrderPaymentStatus.EXPIRED;
+          payment.status = OrderPaymentStatus.EXPIRED;
+          await manager.getRepository(OrderEntity).save(order);
+          await manager.getRepository(PaymentEntity).save(payment);
+          await manager.getRepository(OrderStatusHistoryEntity).save({
+            id: randomUUID(),
+            tenantId: order.tenantId,
+            orderId: order.id,
+            fromStatus: OrderStatus.PENDING_PAYMENT,
+            toStatus: OrderStatus.EXPIRED,
+            actorKind: OrderHistoryActor.SYSTEM,
+            actorUserId: null,
+            reason: 'midtrans_expired',
+            requestId,
+          });
+          await setPaymentStatus(
+            manager,
+            payment,
+            OrderPaymentStatus.EXPIRED,
+            'system',
+            null,
+            requestId,
+            'midtrans_expired',
+            previousPaymentStatus,
+          );
+          await this.outbox.enqueueOrderEvent(manager, {
+            tenantId: order.tenantId,
+            orderId: order.id,
+            eventType: 'order.expired',
+            updatedAt: order.updatedAt,
+          });
+        }
+        return { handled: true, expired: true };
+      }
+
+      await manager.getRepository(PaymentEntity).save(payment);
+      return { handled: true, status };
+    });
   }
 }

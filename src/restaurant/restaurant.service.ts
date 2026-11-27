@@ -8,16 +8,27 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { AuthService } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { PaginatedResult } from '../common/api-response.js';
+import { maskKey } from '../common/mask-key.js';
 import {
+  MidtransCredentialMode,
+  QrisMode,
   RestaurantConfigEntity,
   TenantStatus,
 } from './entities/restaurant-config.entity.js';
+import type { AppEnv } from '../config/env.schema.js';
 import { TaxRateEntity } from './entities/tax-rate.entity.js';
 import { RestaurantInfoEntity } from './entities/restaurant-info.entity.js';
+import { TenantPayoutEntity } from '../platform/entities/tenant-payout.entity.js';
+import {
+  PaymentEntity,
+  PaymentProvider,
+} from '../orders/entities/payment.entity.js';
+import { OrderPaymentStatus } from '../orders/entities/order.entity.js';
 import { localToday } from './opening-status.js';
 import { S3StorageClient } from '../integrations/s3/s3-storage.client.js';
 import type {
@@ -36,6 +47,7 @@ export class RestaurantService {
     private readonly authService: AuthService,
     private readonly storage: S3StorageClient,
     private readonly qrisService: QrisService,
+    private readonly config: ConfigService<AppEnv, true>,
   ) {}
 
   async getConfig(tenantId: string) {
@@ -55,7 +67,14 @@ export class RestaurantService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!config) throw this.notReady();
-      Object.assign(config, input);
+      const patchData = { ...input };
+      if (patchData.midtransServerKey !== undefined) {
+        if (patchData.midtransServerKey && patchData.midtransServerKey.trim()) {
+          config.midtransServerKey = patchData.midtransServerKey.trim();
+        }
+        delete patchData.midtransServerKey;
+      }
+      Object.assign(config, patchData);
       await repository.save(config);
       await this.authService.writeAudit(manager, {
         tenantId: actor.tenantId,
@@ -256,16 +275,28 @@ export class RestaurantService {
     if (!config.qrisStorageKey || !config.qrisPayload) return null;
     try {
       return {
+        mode: 'manual_proof',
         qrisUrl: await this.storage.createDownloadUrl({
           key: config.qrisStorageKey,
           expiresInSeconds,
         }),
         expiresAt: new Date(Date.now() + expiresInSeconds * 1000).toISOString(),
         payload: config.qrisPayload,
+        mdrFee: null,
       };
     } catch {
       return null;
     }
+  }
+
+  isQrisEnabled(config: RestaurantConfigEntity): boolean {
+    if (config.qrisMode === QrisMode.MANUAL_PROOF) {
+      return Boolean(config.qrisStorageKey && config.qrisPayload);
+    }
+    if (config.midtransCredentialMode === MidtransCredentialMode.CUSTOM) {
+      return Boolean(config.midtransServerKey);
+    }
+    return Boolean(this.config.get('MIDTRANS_SERVER_KEY'));
   }
 
   async listTaxRates(tenantId: string, page: number, limit: number) {
@@ -392,6 +423,85 @@ export class RestaurantService {
       .getOne();
   }
 
+  async getTenantPayouts(tenantId: string) {
+    const payments = await this.dataSource
+      .getRepository(PaymentEntity)
+      .createQueryBuilder('p')
+      .where('p.tenant_id = :tenantId', { tenantId })
+      .andWhere('p.payment_provider = :provider', {
+        provider: PaymentProvider.MIDTRANS,
+      })
+      .andWhere('p.status = :status', { status: OrderPaymentStatus.PAID })
+      .getMany();
+
+    let totalGrossSales = 0;
+    let totalMdrDeducted = 0;
+    let totalProviderMdr = 0;
+    let totalCustomerFees = 0;
+
+    for (const p of payments) {
+      totalGrossSales += p.amount;
+      totalProviderMdr += p.providerMdrAmount;
+      totalCustomerFees += p.customerFeeAmount;
+      if (p.mdrHandling === 'absorb') {
+        totalMdrDeducted += p.providerMdrAmount;
+      }
+    }
+
+    const totalNetPayable = Math.max(0, totalGrossSales - totalMdrDeducted);
+
+    const payouts = await this.dataSource
+      .getRepository(TenantPayoutEntity)
+      .find({
+        where: { tenantId },
+        order: { transferDate: 'DESC', createdAt: 'DESC' },
+      });
+
+    const totalPaidOut = payouts.reduce((sum, p) => sum + p.totalDeducted, 0);
+    const remainingPayableBalance = Math.max(0, totalNetPayable - totalPaidOut);
+
+    const payoutItems = await Promise.all(
+      payouts.map(async (payout) => {
+        let proofUrl = '';
+        try {
+          proofUrl = await this.storage.createDownloadUrl({
+            key: payout.proofStorageKey,
+            expiresInSeconds: 3600,
+          });
+        } catch {
+          proofUrl = '';
+        }
+        return {
+          id: payout.id,
+          transferAmount: payout.transferAmount,
+          disbursementFee: payout.disbursementFee,
+          totalDeducted: payout.totalDeducted,
+          transferDate: payout.transferDate,
+          proofUrl,
+          bankName: payout.bankName,
+          accountNumber: payout.accountNumber,
+          accountHolderName: payout.accountHolderName,
+          referenceNumber: payout.referenceNumber,
+          notes: payout.notes,
+          createdAt: payout.createdAt.toISOString(),
+        };
+      }),
+    );
+
+    return {
+      summary: {
+        totalGrossSales,
+        totalProviderMdr,
+        totalCustomerFees,
+        totalMdrDeducted,
+        totalNetPayable,
+        totalPaidOut,
+        remainingPayableBalance,
+      },
+      payouts: payoutItems,
+    };
+  }
+
   async getConfigEntity(tenantId: string): Promise<RestaurantConfigEntity> {
     const config = await this.dataSource
       .getRepository(RestaurantConfigEntity)
@@ -426,6 +536,12 @@ export class RestaurantService {
       orderExpiryMinutes: config.orderExpiryMinutes,
       chatbotEnabled: config.chatbotEnabled,
       chatbotKnowledge: config.chatbotKnowledge,
+      qrisMode: config.qrisMode,
+      midtransCredentialMode: config.midtransCredentialMode,
+      midtransServerKeyMasked: maskKey(config.midtransServerKey),
+      midtransClientKey: config.midtransClientKey,
+      midtransIsProduction: config.midtransIsProduction,
+      qrisMdrHandling: config.qrisMdrHandling,
       qris: await this.getQrisInstruction(config),
       activeTaxRate: rate ? this.toTaxRate(rate) : null,
       createdAt: config.createdAt.toISOString(),

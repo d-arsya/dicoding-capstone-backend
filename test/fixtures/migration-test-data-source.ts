@@ -13,6 +13,10 @@ import { CreateStockOpname20261117100000 } from '../../src/database/migrations/2
 import { AddReportingIndexes20261118100000 } from '../../src/database/migrations/20261118100000-AddReportingIndexes.js';
 import { CreateRestaurantInfo20261124100000 } from '../../src/database/migrations/20261124100000-CreateRestaurantInfo.js';
 import { AddOrderChatSession20261125100000 } from '../../src/database/migrations/20261125100000-AddOrderChatSession.js';
+import { CreateCustomerReviews20261126100000 } from '../../src/database/migrations/20261126100000-CreateCustomerReviews.js';
+import { AddTenantMidtransAndPayouts20261127100000 } from '../../src/database/migrations/20261127100000-AddTenantMidtransAndPayouts.js';
+import { AllowCustomerQrisPendingPayment20261127133000 } from '../../src/database/migrations/20261127133000-AllowCustomerQrisPendingPayment.js';
+import { AddPaymentMdrSnapshots20261127150000 } from '../../src/database/migrations/20261127150000-AddPaymentMdrSnapshots.js';
 
 export const authMigrations = [CreateAuthTables20261110120000];
 export const masterDataMigrations = [
@@ -60,6 +64,13 @@ export const restaurantInfoMigrations = [
 export const orderChatSessionMigrations = [
   ...restaurantInfoMigrations,
   AddOrderChatSession20261125100000,
+];
+export const midtransMigrations = [
+  ...orderChatSessionMigrations,
+  CreateCustomerReviews20261126100000,
+  AddTenantMidtransAndPayouts20261127100000,
+  AllowCustomerQrisPendingPayment20261127133000,
+  AddPaymentMdrSnapshots20261127150000,
 ];
 
 export async function createMigrationTestDataSource(

@@ -4,15 +4,21 @@ import { DataSource, type EntityManager } from 'typeorm';
 import { AuthService } from '../auth/auth.service.js';
 import { ChatSessionService } from '../chatbot/chat-session.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
-import { RestaurantConfigEntity } from '../restaurant/entities/restaurant-config.entity.js';
+import {
+  MidtransCredentialMode,
+  QrisMdrHandling,
+  QrisMode,
+  RestaurantConfigEntity,
+} from '../restaurant/entities/restaurant-config.entity.js';
 import { RestaurantService } from '../restaurant/restaurant.service.js';
 import { TaxRateEntity } from '../restaurant/entities/tax-rate.entity.js';
 import { RestaurantTableEntity } from '../tables/entities/restaurant-table.entity.js';
 import { OutboxService } from '../integrations/outbox.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
+import { MidtransClient } from '../integrations/midtrans/midtrans.client.js';
 import { IdempotencyRecordEntity } from './entities/idempotency-record.entity.js';
 import { InvoiceCounterEntity } from './entities/invoice-counter.entity.js';
-import { PaymentEntity } from './entities/payment.entity.js';
+import { PaymentEntity, PaymentProvider } from './entities/payment.entity.js';
 import { PaymentStatusHistoryEntity } from './entities/payment-status-history.entity.js';
 import {
   OrderEntity,
@@ -29,6 +35,11 @@ import {
 } from './entities/order-status-history.entity.js';
 import type { CreateOrderInput } from './order.schemas.js';
 import { roundHalfUp } from './order-calculation.js';
+import {
+  calculateQrisPaymentAmounts,
+  parseProviderRupiah,
+  QRIS_MDR_RATE_BPS,
+} from './qris-mdr.js';
 import { CashierShiftService } from './cashier-shift.service.js';
 import {
   orderNotFound,
@@ -72,6 +83,7 @@ export class PublicOrderService {
     private readonly shifts: CashierShiftService,
     private readonly ordersService: OrdersService,
     private readonly chatSessions: ChatSessionService,
+    private readonly midtrans: MidtransClient,
   ) {}
 
   async createPublicOrder(
@@ -207,24 +219,138 @@ export class PublicOrderService {
       );
       const publicToken = randomBytes(32).toString('base64url');
       const paymentMethod = input.paymentMethod as OrderPaymentMethod;
+      const isMidtrans =
+        paymentMethod === OrderPaymentMethod.QRIS &&
+        config.qrisMode === QrisMode.MIDTRANS &&
+        !staffContext;
+
+      const paymentAmounts = isMidtrans
+        ? calculateQrisPaymentAmounts(grandTotalNumber, config.qrisMdrHandling)
+        : {
+            baseAmount: grandTotalNumber,
+            chargedAmount: grandTotalNumber,
+            customerFeeAmount: 0,
+            providerMdrAmount: 0,
+          };
+
       const paymentStatus =
-        paymentMethod === OrderPaymentMethod.QRIS && !staffContext
+        paymentMethod === OrderPaymentMethod.QRIS &&
+        !staffContext &&
+        !isMidtrans
           ? OrderPaymentStatus.PENDING_PROOF
           : OrderPaymentStatus.PENDING_PAYMENT;
+
+      const orderId = randomUUID();
       let qris = null;
+      let midtransTxId: string | null = null;
+      let midtransQrUrl: string | null = null;
+      let midtransQrPayload: string | null = null;
+
       if (paymentMethod === OrderPaymentMethod.QRIS) {
-        qris = await this.restaurantService.getQrisInstruction(
-          config,
-          QRIS_URL_TTL_SECONDS,
-        );
-        if (!qris) throw qrisUnavailable();
+        if (isMidtrans) {
+          const credentials = this.midtrans.resolveCredentials(
+            config.midtransCredentialMode === MidtransCredentialMode.CUSTOM
+              ? {
+                  serverKey: config.midtransServerKey || undefined,
+                  clientKey: config.midtransClientKey || undefined,
+                  isProduction: config.midtransIsProduction,
+                }
+              : null,
+          );
+          const midtransItems = snapshots.map((s) => ({
+            id: s.id.slice(0, 50),
+            price: s.unitPrice + s.optionPriceDelta,
+            quantity: s.quantity,
+            name: s.menuName.slice(0, 50),
+          }));
+          if (taxNumber > 0) {
+            midtransItems.push({
+              id: 'TAX',
+              price: taxNumber,
+              quantity: 1,
+              name: 'Pajak Restoran (PB1)',
+            });
+          }
+          if (paymentAmounts.customerFeeAmount > 0) {
+            midtransItems.push({
+              id: 'MDR-FEE',
+              price: paymentAmounts.customerFeeAmount,
+              quantity: 1,
+              name: 'Biaya Layanan QRIS',
+            });
+          }
+
+          let chargeRes;
+          try {
+            chargeRes = await this.midtrans.chargeQris(credentials, {
+              orderId,
+              grossAmount: paymentAmounts.chargedAmount,
+              items: midtransItems,
+              customer: {
+                firstName: input.customerName || 'Pelanggan',
+                phone: input.customerPhone,
+              },
+            });
+          } catch (error) {
+            this.logger.error('Failed to charge Midtrans QRIS', error);
+            throw qrisUnavailable();
+          }
+
+          if (
+            chargeRes.orderId !== orderId ||
+            chargeRes.paymentType !== 'qris' ||
+            parseProviderRupiah(chargeRes.grossAmount) !==
+              paymentAmounts.chargedAmount ||
+            !chargeRes.transactionId
+          ) {
+            this.logger.error(
+              `Midtrans charge response mismatch for order ${orderId}`,
+            );
+            throw qrisUnavailable();
+          }
+
+          midtransTxId = chargeRes.transactionId;
+          const qrAction = chargeRes.actions?.find(
+            (a) =>
+              a.name === 'generate-qr-code' || a.name === 'generate-qr-code-v2',
+          );
+          midtransQrUrl = qrAction?.url || null;
+          midtransQrPayload = chargeRes.qrString || null;
+
+          const expiryDate = new Date(
+            now.getTime() + config.orderExpiryMinutes * 60_000,
+          );
+          qris = {
+            mode: 'midtrans',
+            qrisUrl: midtransQrUrl || '',
+            payload: midtransQrPayload || '',
+            expiresAt: expiryDate.toISOString(),
+            mdrFee:
+              paymentAmounts.customerFeeAmount > 0
+                ? paymentAmounts.customerFeeAmount
+                : null,
+          };
+        } else {
+          const manualQris = await this.restaurantService.getQrisInstruction(
+            config,
+            QRIS_URL_TTL_SECONDS,
+          );
+          if (!manualQris) throw qrisUnavailable();
+          qris = {
+            mode: 'manual_proof',
+            qrisUrl: manualQris.qrisUrl,
+            payload: manualQris.payload,
+            expiresAt: manualQris.expiresAt,
+            mdrFee: null,
+          };
+        }
       }
 
       const chatSessionId = staffContext
         ? null
         : await this.chatSessionId(input.chatSessionToken, table);
       const order = manager.getRepository(OrderEntity).create({
-        id: randomUUID(),
+        id: orderId,
         tenantId: table.tenantId,
         tableId: table.id,
         tableCodeSnapshot: table.code,
@@ -264,6 +390,20 @@ export class PublicOrderService {
         method: paymentMethod,
         status: paymentStatus,
         amount: grandTotalNumber,
+        paymentProvider: isMidtrans
+          ? PaymentProvider.MIDTRANS
+          : PaymentProvider.MANUAL,
+        providerTransactionId: midtransTxId,
+        providerQrUrl: midtransQrUrl,
+        providerQrPayload: midtransQrPayload,
+        providerStatus: isMidtrans ? 'pending' : null,
+        mdrRateBps: isMidtrans ? QRIS_MDR_RATE_BPS : 0,
+        mdrHandling: isMidtrans
+          ? config.qrisMdrHandling
+          : QrisMdrHandling.ABSORB,
+        chargedAmount: paymentAmounts.chargedAmount,
+        customerFeeAmount: paymentAmounts.customerFeeAmount,
+        providerMdrAmount: paymentAmounts.providerMdrAmount,
         verifiedBy: null,
         verifiedAt: null,
         externalVerificationConfirmed: false,
@@ -368,7 +508,7 @@ export class PublicOrderService {
         updatedAt: order.updatedAt,
       });
 
-      const data = toOrderData(order, snapshots, qris);
+      const data = toOrderData(order, snapshots, qris, payment);
       await manager.getRepository(IdempotencyRecordEntity).save({
         id: randomUUID(),
         tenantId: table.tenantId,
@@ -414,20 +554,45 @@ export class PublicOrderService {
         refreshed.tenantId,
         refreshed.id,
       );
-      const qris =
+      const payment = await manager
+        .getRepository(PaymentEntity)
+        .findOneBy({ tenantId: refreshed.tenantId, orderId: refreshed.id });
+      let qris = null;
+      if (
         refreshed.paymentMethod === OrderPaymentMethod.QRIS &&
         refreshed.status === OrderStatus.PENDING_PAYMENT
-          ? await this.restaurantService.getQrisInstruction(
-              await this.restaurantService.getConfigEntity(refreshed.tenantId),
-              QRIS_URL_TTL_SECONDS,
-            )
-          : null;
+      ) {
+        if (payment?.paymentProvider === PaymentProvider.MIDTRANS) {
+          qris = {
+            mode: 'midtrans',
+            qrisUrl: payment.providerQrUrl || '',
+            payload: payment.providerQrPayload || '',
+            expiresAt: refreshed.expiresAt.toISOString(),
+            mdrFee:
+              payment.customerFeeAmount > 0 ? payment.customerFeeAmount : null,
+          };
+        } else {
+          const manualQris = await this.restaurantService.getQrisInstruction(
+            await this.restaurantService.getConfigEntity(refreshed.tenantId),
+            QRIS_URL_TTL_SECONDS,
+          );
+          if (manualQris) {
+            qris = {
+              mode: 'manual_proof',
+              qrisUrl: manualQris.qrisUrl,
+              payload: manualQris.payload,
+              expiresAt: manualQris.expiresAt,
+              mdrFee: null,
+            };
+          }
+        }
+      }
       const proofAttempts = await publicProofAttempts(
         manager,
         refreshed.tenantId,
         refreshed.id,
       );
-      return toOrderData(refreshed, snapshots, qris, proofAttempts);
+      return toOrderData(refreshed, snapshots, qris, payment, proofAttempts);
     });
   }
 

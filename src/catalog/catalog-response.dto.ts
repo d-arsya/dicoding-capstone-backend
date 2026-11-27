@@ -69,6 +69,22 @@ export class PublicCatalogCategoryResponseDto extends CategoryResponseDto {
   items!: MenuItemResponseDto[];
 }
 
+export class PublicPaymentMethodResponseDto {
+  @ApiProperty({ enum: ['cash', 'qris'] }) method!: 'cash' | 'qris';
+  @ApiProperty() enabled!: boolean;
+  @ApiProperty({
+    enum: ['manual_proof', 'midtrans'],
+    nullable: true,
+  })
+  qrisMode!: 'manual_proof' | 'midtrans' | null;
+  @ApiProperty({
+    enum: ['absorb', 'pass_to_customer'],
+    nullable: true,
+  })
+  mdrHandling!: 'absorb' | 'pass_to_customer' | null;
+  @ApiProperty({ example: 70 }) mdrRateBps!: number;
+}
+
 export class PublicCatalogResponseDto {
   @ApiProperty() generatedAt!: string;
   @ApiProperty({ format: 'uuid' }) restaurantId!: string;
@@ -77,17 +93,8 @@ export class PublicCatalogResponseDto {
   @ApiProperty() timezone!: string;
   @ApiProperty({ format: 'uri' }) qrBaseUrl!: string;
   @ApiProperty() priceIncludesTax!: false;
-  @ApiProperty({
-    type: 'array',
-    items: {
-      type: 'object',
-      properties: {
-        method: { type: 'string', enum: ['cash', 'qris'] },
-        enabled: { type: 'boolean' },
-      },
-    },
-  })
-  paymentMethods!: Array<{ method: 'cash' | 'qris'; enabled: boolean }>;
+  @ApiProperty({ type: [PublicPaymentMethodResponseDto] })
+  paymentMethods!: PublicPaymentMethodResponseDto[];
   @ApiProperty({ type: QrisInstructionResponseDto, nullable: true })
   qris!: QrisInstructionResponseDto | null;
   @ApiProperty({ type: [PublicCatalogCategoryResponseDto] })

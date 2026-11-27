@@ -72,6 +72,25 @@ export const platformTenantActivityListSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(10),
 });
 
+export const platformTenantPayoutCreateSchema = z.object({
+  transferAmount: z.number().int().positive(),
+  disbursementFee: z.number().int().min(0).default(0),
+  transferDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal harus YYYY-MM-DD'),
+  proofStorageKey: z.string().trim().min(1).max(255),
+  bankName: z.string().trim().min(1).max(50),
+  accountNumber: z.string().trim().min(1).max(50),
+  accountHolderName: z.string().trim().min(1).max(120),
+  referenceNumber: z.string().trim().max(100).optional(),
+  notes: z.string().trim().max(1000).optional(),
+});
+
+export const platformTenantPayoutListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 export const platformTenantIdSchema = z.object({ id: z.uuid() });
 
 export type PlatformLoginInput = z.infer<typeof platformLoginSchema>;
@@ -90,4 +109,10 @@ export type PlatformTenantOwnerResetCredentialsInput = z.infer<
 >;
 export type PlatformTenantActivityListInput = z.infer<
   typeof platformTenantActivityListSchema
+>;
+export type PlatformTenantPayoutCreateInput = z.infer<
+  typeof platformTenantPayoutCreateSchema
+>;
+export type PlatformTenantPayoutListQueryInput = z.infer<
+  typeof platformTenantPayoutListQuerySchema
 >;

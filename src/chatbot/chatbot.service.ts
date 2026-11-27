@@ -62,7 +62,7 @@ export class ChatbotService {
           { method: 'cash' as const, enabled: true },
           {
             method: 'qris' as const,
-            enabled: Boolean(tenant.qrisStorageKey && tenant.qrisPayload),
+            enabled: this.restaurantService.isQrisEnabled(tenant),
           },
         ],
         priceIncludesTax: false as const,

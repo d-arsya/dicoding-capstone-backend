@@ -76,6 +76,6 @@ import { PublicOrderService } from './public-order.service.js';
     PaymentProofService,
     CashierShiftService,
   ],
-  exports: [OrdersService, CashierShiftService],
+  exports: [OrdersService, CashierShiftService, PaymentService],
 })
 export class OrdersModule {}

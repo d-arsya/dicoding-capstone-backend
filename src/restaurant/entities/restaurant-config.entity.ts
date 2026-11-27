@@ -13,6 +13,21 @@ export enum TenantStatus {
   INACTIVE = 'inactive',
 }
 
+export enum QrisMode {
+  MANUAL_PROOF = 'manual_proof',
+  MIDTRANS = 'midtrans',
+}
+
+export enum MidtransCredentialMode {
+  PLATFORM = 'platform',
+  CUSTOM = 'custom',
+}
+
+export enum QrisMdrHandling {
+  ABSORB = 'absorb',
+  PASS_TO_CUSTOMER = 'pass_to_customer',
+}
+
 @Entity({ name: 'tenants' })
 @Index('uq_tenants_slug', ['slug'], { unique: true })
 @Index('uq_tenants_hostname', ['hostname'], { unique: true })
@@ -60,6 +75,53 @@ export class RestaurantConfigEntity {
 
   @Column({ name: 'chatbot_knowledge', type: 'text', default: '' })
   chatbotKnowledge!: string;
+
+  @Column({
+    name: 'qris_mode',
+    type: 'varchar',
+    length: 32,
+    default: QrisMode.MANUAL_PROOF,
+  })
+  qrisMode!: QrisMode;
+
+  @Column({
+    name: 'midtrans_credential_mode',
+    type: 'varchar',
+    length: 32,
+    default: MidtransCredentialMode.PLATFORM,
+  })
+  midtransCredentialMode!: MidtransCredentialMode;
+
+  @Column({
+    name: 'midtrans_server_key',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  midtransServerKey!: string | null;
+
+  @Column({
+    name: 'midtrans_client_key',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  midtransClientKey!: string | null;
+
+  @Column({
+    name: 'midtrans_is_production',
+    type: 'boolean',
+    default: false,
+  })
+  midtransIsProduction!: boolean;
+
+  @Column({
+    name: 'qris_mdr_handling',
+    type: 'varchar',
+    length: 32,
+    default: QrisMdrHandling.ABSORB,
+  })
+  qrisMdrHandling!: QrisMdrHandling;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
