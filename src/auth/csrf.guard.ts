@@ -17,10 +17,10 @@ export class CsrfGuard implements CanActivate {
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
+    const req = context.switchToHttp().getRequest<Request>();
     if (
-      ['GET', 'HEAD', 'OPTIONS'].includes(
-        context.switchToHttp().getRequest<Request>().method,
-      )
+      ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ||
+      req.path?.startsWith('/api/v1/webhooks/')
     ) {
       return true;
     }

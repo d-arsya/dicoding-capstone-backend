@@ -9,6 +9,11 @@ import { safeIntegerTransformer } from '../../common/safe-integer.transformer.js
 import { TenantOwnedEntity } from '../../tenancy/tenant-owned.entity.js';
 import { OrderPaymentMethod, OrderPaymentStatus } from './order.entity.js';
 
+export enum PaymentProvider {
+  MANUAL = 'manual',
+  MIDTRANS = 'midtrans',
+}
+
 @Entity({ name: 'payments' })
 export class PaymentEntity extends TenantOwnedEntity {
   @PrimaryColumn('uuid')
@@ -57,6 +62,52 @@ export class PaymentEntity extends TenantOwnedEntity {
     nullable: true,
   })
   externalReference!: string | null;
+
+  @Column({
+    name: 'payment_provider',
+    type: 'varchar',
+    length: 32,
+    default: PaymentProvider.MANUAL,
+  })
+  paymentProvider!: PaymentProvider;
+
+  @Column({
+    name: 'provider_transaction_id',
+    type: 'varchar',
+    length: 120,
+    nullable: true,
+  })
+  providerTransactionId!: string | null;
+
+  @Column({
+    name: 'provider_qr_url',
+    type: 'text',
+    nullable: true,
+  })
+  providerQrUrl!: string | null;
+
+  @Column({
+    name: 'provider_qr_payload',
+    type: 'text',
+    nullable: true,
+  })
+  providerQrPayload!: string | null;
+
+  @Column({
+    name: 'provider_status',
+    type: 'varchar',
+    length: 50,
+    nullable: true,
+  })
+  providerStatus!: string | null;
+
+  @Column({
+    name: 'mdr_fee_amount',
+    type: 'bigint',
+    transformer: safeIntegerTransformer,
+    default: 0,
+  })
+  mdrFeeAmount!: number;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

@@ -50,9 +50,11 @@ export interface OrderData {
   createdAt: string;
   items: ItemSnapshot[];
   qris: {
+    mode: string;
     qrisUrl: string;
     expiresAt: string;
     payload: string;
+    mdrFee?: number | null;
   } | null;
   actualHpp: number | null;
   hppComplete: boolean | null;

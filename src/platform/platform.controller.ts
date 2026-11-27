@@ -51,6 +51,8 @@ import {
   platformTenantOwnerResetCredentialsSchema,
   platformTenantOwnerUpdateSchema,
   platformTenantUpdateSchema,
+  platformTenantPayoutCreateSchema,
+  platformTenantPayoutListQuerySchema,
   type PlatformLoginInput,
   type PlatformTenantActivityListInput,
   type PlatformTenantCreateInput,
@@ -58,11 +60,15 @@ import {
   type PlatformTenantOwnerResetCredentialsInput,
   type PlatformTenantOwnerUpdateInput,
   type PlatformTenantUpdateInput,
+  type PlatformTenantPayoutCreateInput,
+  type PlatformTenantPayoutListQueryInput,
 } from './platform.schemas.js';
 import { PlatformService } from './platform.service.js';
 import {
   PlatformTenantActivityResponseDto,
+  PlatformTenantPayoutResponseDto,
   PlatformTenantResponseDto,
+  PlatformTenantSettlementSummaryResponseDto,
   PlatformTenantSummaryResponseDto,
 } from './platform-response.dto.js';
 
@@ -351,6 +357,51 @@ export class PlatformController {
         message: 'Login Platform Admin hanya tersedia pada hostname platform',
       });
     }
+  }
+
+  @Get('tenants/:id/settlements')
+  @UseGuards(PlatformGuard)
+  @ApiOperation({
+    summary: 'Ringkasan saldo payable & settlement Midtrans platform',
+  })
+  @ApiEnvelopeResponse(PlatformTenantSettlementSummaryResponseDto)
+  async getTenantSettlements(@Param('id') id: string) {
+    const valid = platformTenantIdSchema.parse({ id });
+    return this.platform.getTenantSettlementSummary(valid.id);
+  }
+
+  @Post('tenants/:id/payouts')
+  @UseGuards(PlatformGuard)
+  @ApiOperation({
+    summary: 'Mencatat payout manual dan bukti transfer ke tenant',
+  })
+  @ApiEnvelopeResponse(PlatformTenantPayoutResponseDto)
+  async recordPayout(
+    @Param('id') id: string,
+    @Body() body: PlatformTenantPayoutCreateInput,
+    @Req() req: PlatformRequest,
+  ) {
+    const validId = platformTenantIdSchema.parse({ id });
+    const validInput = platformTenantPayoutCreateSchema.parse(body);
+    return this.platform.recordTenantPayout(
+      this.operator(req),
+      validId.id,
+      validInput,
+      this.requestId(),
+    );
+  }
+
+  @Get('tenants/:id/payouts')
+  @UseGuards(PlatformGuard)
+  @ApiOperation({ summary: 'Riwayat payout manual tenant' })
+  @ApiPaginatedResponse(PlatformTenantPayoutResponseDto)
+  async listPayouts(
+    @Param('id') id: string,
+    @Query() query: PlatformTenantPayoutListQueryInput,
+  ) {
+    const validId = platformTenantIdSchema.parse({ id });
+    const validQuery = platformTenantPayoutListQuerySchema.parse(query);
+    return this.platform.listTenantPayouts(validId.id, validQuery);
   }
 
   private assertOrigin(request: TenancyRequest): void {

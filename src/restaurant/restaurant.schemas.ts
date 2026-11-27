@@ -35,6 +35,12 @@ export const restaurantConfigPatchSchema = z
     orderExpiryMinutes: orderExpiryMinutesSchema.optional(),
     chatbotEnabled: z.boolean().optional(),
     chatbotKnowledge: z.string().trim().max(4000).optional(),
+    qrisMode: z.enum(['manual_proof', 'midtrans']).optional(),
+    midtransCredentialMode: z.enum(['platform', 'custom']).optional(),
+    midtransServerKey: z.string().trim().max(255).nullable().optional(),
+    midtransClientKey: z.string().trim().max(255).nullable().optional(),
+    midtransIsProduction: z.boolean().optional(),
+    qrisMdrHandling: z.enum(['absorb', 'pass_to_customer']).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, 'Isi minimal satu kolom');
 

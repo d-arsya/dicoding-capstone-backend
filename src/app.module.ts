@@ -22,6 +22,8 @@ import { PlatformModule } from './platform/platform.module.js';
 import { ChatbotModule } from './chatbot/chatbot.module.js';
 import { ReportingModule } from './reporting/reporting.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
+import { MidtransModule } from './integrations/midtrans/midtrans.module.js';
+import { WebhooksModule } from './webhooks/webhooks.module.js';
 
 @Module({
   imports: [
@@ -101,6 +103,8 @@ import { ReviewsModule } from './reviews/reviews.module.js';
     ReportingModule,
     ReviewsModule,
     HealthModule,
+    MidtransModule,
+    WebhooksModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

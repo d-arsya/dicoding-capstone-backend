@@ -9,6 +9,7 @@ import { S3StorageClient } from './s3/s3-storage.client.js';
 import { SentimentClient } from './sentiment/sentiment.client.js';
 import { WahaStatusClient } from './waha/waha-status.client.js';
 import { AiHealthClient } from './ai/ai-health.client.js';
+import { MidtransClient } from './midtrans/midtrans.client.js';
 import { OutboxService } from './outbox.service.js';
 
 @Module({
@@ -19,6 +20,7 @@ import { OutboxService } from './outbox.service.js';
     CentrifugoClient,
     S3StorageClient,
     SentimentClient,
+    MidtransClient,
     EmailRecipientResolver,
     WahaStatusClient,
     AiHealthClient,
@@ -58,6 +60,7 @@ import { OutboxService } from './outbox.service.js';
     CentrifugoClient,
     S3StorageClient,
     SentimentClient,
+    MidtransClient,
     EmailRecipientResolver,
     WahaStatusClient,
     AiHealthClient,

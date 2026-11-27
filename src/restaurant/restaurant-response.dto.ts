@@ -26,6 +26,21 @@ export class RestaurantConfigResponseDto {
   orderExpiryMinutes!: number;
   @ApiProperty() chatbotEnabled!: boolean;
   @ApiProperty({ maxLength: 4000 }) chatbotKnowledge!: string;
+  @ApiProperty({ enum: ['manual_proof', 'midtrans'], default: 'manual_proof' })
+  qrisMode!: string;
+  @ApiProperty({ enum: ['platform', 'custom'], default: 'platform' })
+  midtransCredentialMode!: string;
+  @ApiProperty({ type: String, nullable: true })
+  midtransServerKeyMasked!: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  midtransClientKey!: string | null;
+  @ApiProperty({ default: false })
+  midtransIsProduction!: boolean;
+  @ApiProperty({
+    enum: ['absorb', 'pass_to_customer'],
+    default: 'absorb',
+  })
+  qrisMdrHandling!: string;
   @ApiProperty({ type: QrisInstructionResponseDto, nullable: true })
   qris!: QrisInstructionResponseDto | null;
   @ApiProperty({ type: TaxRateResponseDto, nullable: true })
@@ -95,4 +110,36 @@ export class RestaurantInfoResponseDto {
 export class TaxRateListResponseDto {
   @ApiProperty({ type: [TaxRateResponseDto] }) data!: TaxRateResponseDto[];
   @ApiProperty({ type: ApiMetaDto }) meta!: ApiMetaDto;
+}
+
+export class TenantPayoutItemResponseDto {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ example: 1000000 }) transferAmount!: number;
+  @ApiProperty({ example: 2500 }) disbursementFee!: number;
+  @ApiProperty({ example: 1002500 }) totalDeducted!: number;
+  @ApiProperty({ example: '2026-11-27' }) transferDate!: string;
+  @ApiProperty() proofUrl!: string;
+  @ApiProperty({ example: 'BCA' }) bankName!: string;
+  @ApiProperty({ example: '1234567890' }) accountNumber!: string;
+  @ApiProperty({ example: 'Banyu Bening' }) accountHolderName!: string;
+  @ApiProperty({ type: String, nullable: true }) referenceNumber!:
+    string | null;
+  @ApiProperty({ type: String, nullable: true }) notes!: string | null;
+  @ApiProperty({ format: 'date-time' }) createdAt!: string;
+}
+
+export class TenantPayoutSummaryResponseDto {
+  @ApiProperty({ example: 10000000 }) totalGrossSales!: number;
+  @ApiProperty({ example: 70000 }) totalMdrDeducted!: number;
+  @ApiProperty({ example: 9930000 }) totalNetPayable!: number;
+  @ApiProperty({ example: 5000000 }) totalPaidOut!: number;
+  @ApiProperty({ example: 4930000 }) remainingPayableBalance!: number;
+}
+
+export class TenantPayoutsOverviewResponseDto {
+  @ApiProperty({ type: TenantPayoutSummaryResponseDto })
+  summary!: TenantPayoutSummaryResponseDto;
+
+  @ApiProperty({ type: [TenantPayoutItemResponseDto] })
+  payouts!: TenantPayoutItemResponseDto[];
 }
