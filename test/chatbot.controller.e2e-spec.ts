@@ -54,7 +54,11 @@ describe('chatbot controllers (HTTP)', () => {
       sessionId: 'session',
       expiresAt: '2026-11-16T12:00:00.000Z',
     });
-    chatSessions.resolve.mockResolvedValue({ sessionId: 'session' });
+    chatSessions.resolve.mockResolvedValue({
+      sessionId: 'session',
+      tenant: { id: 'tenant' },
+      table: { id: 'table' },
+    });
     chatSessions.fetchHistory.mockResolvedValue({ pesan: [] });
     chatSessions.streamMessage.mockImplementation(
       (_tableToken, _authHeader, _input, _req, res) => {
@@ -162,6 +166,8 @@ describe('chatbot controllers (HTTP)', () => {
     expect(chatSessions.resolve).toHaveBeenCalledWith('jwt');
     expect(chatbotService.getContext).toHaveBeenCalledWith({
       sessionId: 'session',
+      tenant: { id: 'tenant' },
+      table: { id: 'table' },
     });
   });
 
@@ -180,7 +186,7 @@ describe('chatbot controllers (HTTP)', () => {
     expect(response.status).toBe(201);
     expect(response.body.data).toEqual({ created: 1 });
     expect(complaints.report).toHaveBeenCalledWith(
-      { sessionId: 'session' },
+      { tenantId: 'tenant', tableId: 'table', sessionId: 'session' },
       {
         clientMessageId,
         complaints: [{ category: 'lama', summary: 'telp 081**** lama' }],

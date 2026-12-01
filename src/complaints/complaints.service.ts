@@ -1,10 +1,9 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
-import type { ChatSession } from '../chatbot/chatbot.types.js';
 import { PaginatedResult } from '../common/api-response.js';
 import { RestaurantConfigEntity } from '../restaurant/entities/restaurant-config.entity.js';
-import { addDays, formatLocalDate } from '../reporting/reporting.service.js';
+import { addDays, formatLocalDate } from '../common/local-date.js';
 import { complaintNotFound } from './complaint-errors.js';
 import type {
   ComplaintCategoryCountsDto,
@@ -20,6 +19,16 @@ import {
   ChatComplaintCategory,
   ChatComplaintStatus,
 } from './entities/chat-complaint.entity.js';
+
+/**
+ * Asal keluhan dari token sesi chat yang sudah diverifikasi (bukan dari isi permintaan).
+ * Didefinisikan di sini agar modul keluhan tidak bergantung balik ke modul chatbot.
+ */
+export type ComplaintSource = {
+  tenantId: string;
+  tableId: string;
+  sessionId: string;
+};
 
 /** Keluhan lebih tua dari ini tidak lagi muncul di layar kasir (tetap ada di riwayat). */
 export const ACTIVE_WINDOW_HOURS = 24;
@@ -56,7 +65,7 @@ export class ComplaintsService {
   constructor(private readonly dataSource: DataSource) {}
 
   /** Idempoten per (sesi, clientMessageId, urutan): coba ulang tidak menggandakan notifikasi. */
-  async report(session: ChatSession, input: ReportComplaintsInput) {
+  async report(source: ComplaintSource, input: ReportComplaintsInput) {
     let created = 0;
     for (const [position, complaint] of input.complaints.entries()) {
       const rows = (await this.dataSource.query(
@@ -68,9 +77,9 @@ export class ComplaintsService {
          RETURNING "id"`,
         [
           randomUUID(),
-          session.tenant.id,
-          session.table.id,
-          session.sessionId,
+          source.tenantId,
+          source.tableId,
+          source.sessionId,
           input.clientMessageId,
           position,
           complaint.category,
@@ -82,8 +91,8 @@ export class ComplaintsService {
     // Tanpa ringkasan: isi keluhan tidak masuk log.
     this.logger.log({
       msg: 'chat_complaint_reported',
-      tenantId: session.tenant.id,
-      tableId: session.table.id,
+      tenantId: source.tenantId,
+      tableId: source.tableId,
       categories: input.complaints.map((complaint) => complaint.category),
       created,
     });

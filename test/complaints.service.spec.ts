@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { ROLES_KEY } from '../src/auth/auth.decorators.js';
 import { UserRole } from '../src/auth/auth.types.js';
-import type { ChatSession } from '../src/chatbot/chatbot.types.js';
 import {
   cleanSummary,
   listComplaintsSchema,
@@ -105,11 +104,7 @@ describe.skipIf(!databaseUrl)('complaints service (Postgres)', () => {
       );
 
       const service = new ComplaintsService(dataSource);
-      const session = {
-        sessionId: randomUUID(),
-        tenant: { id: tenantId },
-        table: { id: tableId },
-      } as ChatSession;
+      const session = { tenantId, tableId, sessionId: randomUUID() };
       const input = {
         clientMessageId: randomUUID(),
         complaints: [
@@ -124,10 +119,10 @@ describe.skipIf(!databaseUrl)('complaints service (Postgres)', () => {
       expect(await service.report(session, input)).toEqual({ created: 0 });
       await service.report(
         {
+          tenantId: otherTenantId,
+          tableId: otherTableId,
           sessionId: randomUUID(),
-          tenant: { id: otherTenantId },
-          table: { id: otherTableId },
-        } as ChatSession,
+        },
         { clientMessageId: randomUUID(), complaints: input.complaints },
       );
 

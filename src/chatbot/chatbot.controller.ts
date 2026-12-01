@@ -146,6 +146,14 @@ export class InternalChatbotController {
     @Body({ schema: reportComplaintsSchema }) input: ReportComplaintsInput,
   ) {
     // Tenant dan meja dari token sesi, bukan dari isi permintaan.
-    return this.complaints.report(request.chatSession as ChatSession, input);
+    const session = request.chatSession as ChatSession;
+    return this.complaints.report(
+      {
+        tenantId: session.tenant.id,
+        tableId: session.table.id,
+        sessionId: session.sessionId,
+      },
+      input,
+    );
   }
 }
