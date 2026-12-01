@@ -85,8 +85,13 @@ services:
       CORS_ORIGIN_REGEX: '^http://[a-z0-9-]+\.tumbass\.localhost:5173$'
       # Artefak sentimen lokal (mount volume di bawah); kosongkan jika memakai S3.
       SENTIMENT_MODEL_PATH: ${SENTIMENT_MODEL_PATH:-/models}
+      # Model intent lokal (scripts/train_intent.py); kosongkan untuk aturan + LLM saja.
+      INTENT_MODEL_PATH: ${INTENT_MODEL_PATH:-/intent-model}
+      # Lokal: endpoint keluhan Nest selalu ada, jadi tool keluhan langsung aktif.
+      COMPLAINTS_ENABLED: ${COMPLAINTS_ENABLED:-true}
     volumes:
       - ../../dicoding-capstone-ai/artifacts/m6-v1.0.0:/models:ro
+      - ../../dicoding-capstone-ai/artifacts/intent-v1.1.0:/intent-model:ro
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     depends_on:
       db:

@@ -72,6 +72,7 @@ export class AssistantReportingService {
       from: start,
       to: end,
       tenants: [{ id: tenantId, timezone: tenant.timezone }],
+      includeSessions: true,
     });
     const orderDays = (await this.dataSource.query(
       `SELECT to_char(("created_at" AT TIME ZONE $4)::date, 'YYYY-MM-DD') AS "date",
@@ -99,8 +100,37 @@ export class AssistantReportingService {
       totals: withOrders(metrics?.totals ?? emptyTotals(), sessions),
       daily: fillDays(range, metrics, orderDays),
       hourly: metrics?.hourly ?? emptyHours(),
-      intents: intentReport(range, metrics?.intents ?? null, intentHealth),
+      intents: intentReport(
+        range,
+        metrics?.intents ?? null,
+        intentHealth,
+        await this.menuSessionsWithOrder(
+          tenantId,
+          metrics?.intents?.menuQuestionSessions?.sessionIds ?? [],
+          start,
+          end,
+        ),
+      ),
     };
+  }
+
+  /** Sesi yang bertanya menu lalu berakhir dengan pesanan (orders.chat_session_id). */
+  private async menuSessionsWithOrder(
+    tenantId: string,
+    sessionIds: string[],
+    start: Date,
+    end: Date,
+  ): Promise<number> {
+    if (!sessionIds.length) return 0;
+    const [{ sessions }] = (await this.dataSource.query(
+      `SELECT count(DISTINCT "chat_session_id")::int AS "sessions"
+       FROM "orders"
+       WHERE "tenant_id" = $1 AND "chat_session_id" = ANY($2::uuid[])
+         AND "status" <> ALL($5::order_status[])
+         AND "created_at" >= $3 AND "created_at" < $4`,
+      [tenantId, sessionIds, start, end, EXCLUDED_ORDER_STATUSES],
+    )) as [{ sessions: number }];
+    return sessions;
   }
 
   /**
@@ -168,7 +198,7 @@ export class AssistantReportingService {
       },
       daily: current.daily,
       hourly: current.hourly,
-      intents: intentReport(range, current.intents, true),
+      intents: intentReport(range, current.intents, true, null),
       complaints: complaints.summary,
       tenants: current.rows.map((row) => ({
         ...row,
@@ -356,9 +386,11 @@ function intentReport(
   range: Range,
   intents: ChatbotIntents | null,
   includeHealth: boolean,
+  menuSessionsWithOrder: number | null,
 ) {
   if (!intents) return null;
   const byDay = new Map(intents.byDay.map((day) => [day.date, day.counts]));
+  const menu = intents.menuQuestionSessions;
   return {
     version: intents.version,
     beta: intents.beta,
@@ -367,6 +399,19 @@ function intentReport(
       date,
       counts: byDay.get(date) ?? emptyIntentCounts(),
     })),
+    byIntentAny: intents.byIntentAny,
+    infoTopics: intents.infoTopics,
+    unanswered: intents.unanswered,
+    // Id sesi tidak diteruskan ke klien; hanya jumlahnya.
+    menuQuestions: menu && {
+      sessions: menu.count,
+      truncated: menu.truncated,
+      withOrder: menuSessionsWithOrder,
+      conversionBps:
+        menuSessionsWithOrder === null
+          ? null
+          : ratioBps(menuSessionsWithOrder, menu.count),
+    },
     ...(includeHealth ? { health: intents.health } : {}),
   };
 }

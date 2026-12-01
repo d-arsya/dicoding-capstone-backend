@@ -80,6 +80,33 @@ export class AssistantIntentHealthDto {
   costUsd!: number;
 }
 
+export class AssistantUnansweredDto {
+  @ApiProperty() total!: number;
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'number' },
+    description:
+      'Per topik info restoran, atau per label untuk pertanyaan lain',
+  })
+  byKey!: Record<string, number>;
+}
+
+export class AssistantMenuQuestionsDto {
+  @ApiProperty({ description: 'Sesi dengan minimal satu pertanyaan menu' })
+  sessions!: number;
+  @ApiProperty({ description: 'Jumlah dipotong di 5000 sesi' })
+  truncated!: boolean;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Sesi itu yang berakhir dengan pesanan; null di laporan agregat',
+  })
+  withOrder!: number | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'Basis poin' })
+  conversionBps!: number | null;
+}
+
 export class AssistantIntentsDto {
   @ApiProperty({ example: 'v1' }) version!: string;
   @ApiProperty({ description: 'Tampilkan tanda beta sampai validasi selesai' })
@@ -88,6 +115,26 @@ export class AssistantIntentsDto {
   byIntent!: AssistantIntentCountsDto;
   @ApiProperty({ type: [AssistantIntentDayDto] })
   daily!: AssistantIntentDayDto[];
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'number' },
+    nullable: true,
+    description:
+      'Pesan yang memuat label ini sebagai label utama atau label kedua',
+  })
+  byIntentAny!: Record<string, number> | null;
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'number' },
+    nullable: true,
+    description:
+      'Topik pertanyaan info restoran: jam_buka, wifi, pembayaran, reservasi, promo, fasilitas, kebijakan, lokasi, lainnya',
+  })
+  infoTopics!: Record<string, number> | null;
+  @ApiProperty({ type: AssistantUnansweredDto, nullable: true })
+  unanswered!: AssistantUnansweredDto | null;
+  @ApiProperty({ type: AssistantMenuQuestionsDto, nullable: true })
+  menuQuestions!: AssistantMenuQuestionsDto | null;
   @ApiProperty({
     type: AssistantIntentHealthDto,
     required: false,

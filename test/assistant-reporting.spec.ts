@@ -55,6 +55,14 @@ function intents() {
       tokensOut: 20,
       costUsd: 0.0001,
     },
+    byIntentAny: { pemesanan: 6, keluhan: 1, info_resto: 1 },
+    infoTopics: { wifi: 1, promo: 0 },
+    unanswered: { total: 1, byKey: { wifi: 1 } },
+    menuQuestionSessions: {
+      count: 4,
+      truncated: false,
+      sessionIds: ['s1', 's2', 's3', 's4'],
+    },
   };
 }
 
@@ -114,6 +122,7 @@ describe('ChatbotMetricsClient', () => {
       to: '2026-11-23T17:00:00.000Z',
       tenants: [{ id: TENANT_A, timezone: 'Asia/Jakarta' }],
       combined: false,
+      includeSessions: false,
     });
     expect(result.combined).toBeNull();
   });
@@ -182,6 +191,12 @@ describe('ChatbotMetricsClient', () => {
     ]);
     expect(merged.combined?.intents?.health.bySource.llm).toBe(2);
     expect(merged.combined?.intents?.health.modelConfidence[9]).toBe(4);
+    expect(merged.combined?.intents?.infoTopics).toEqual({ wifi: 2, promo: 0 });
+    expect(merged.combined?.intents?.menuQuestionSessions).toEqual({
+      count: 8,
+      truncated: false,
+      sessionIds: null,
+    });
 
     vi.restoreAllMocks();
     vi.spyOn(globalThis, 'fetch')
@@ -254,8 +269,13 @@ function service(options: {
   tenants?: unknown[];
   missingTenant?: boolean;
   complaints?: unknown[];
+  menuSessionsWithOrder?: number;
 }) {
-  const query = vi.fn((sql: string) => {
+  const query = vi.fn((sql: string, _params?: unknown[]) => {
+    if (sql.includes('"chat_session_id" = ANY'))
+      return Promise.resolve([
+        { sessions: options.menuSessionsWithOrder ?? 0 },
+      ]);
     if (sql.includes('"chat_complaints"'))
       return Promise.resolve(options.complaints ?? []);
     if (sql.includes('AS "start"'))
@@ -318,9 +338,14 @@ describe('AssistantReportingService', () => {
       now: new Date('2026-11-23T05:00:00Z'),
       toFake: ['Date'],
     });
-    const { service: subject, metrics } = service({
+    const {
+      service: subject,
+      metrics,
+      query,
+    } = service({
       orderDays: [{ date: '2026-11-22', sessions: 2 }],
       orderTotal: 3,
+      menuSessionsWithOrder: 1,
     });
 
     const report = await subject.owner(TENANT_A, {
@@ -332,6 +357,7 @@ describe('AssistantReportingService', () => {
       from: new Date('2026-11-16T17:00:00Z'),
       to: new Date('2026-11-23T17:00:00Z'),
       tenants: [{ id: TENANT_A, timezone: 'Asia/Jakarta' }],
+      includeSessions: true,
     });
     expect(report.daily.map((day) => day.date)).toEqual([
       '2026-11-17',
@@ -362,6 +388,21 @@ describe('AssistantReportingService', () => {
     expect(report.intents?.daily[5]?.counts.pemesanan).toBe(5);
     expect(report.intents?.daily[0]?.counts.pemesanan).toBe(0);
     expect(report.intents).not.toHaveProperty('health');
+    // Sesi bertanya menu dicocokkan dengan pesanan; id sesi tidak sampai ke klien.
+    expect(report.intents?.menuQuestions).toEqual({
+      sessions: 4,
+      truncated: false,
+      withOrder: 1,
+      conversionBps: 2500,
+    });
+    expect(JSON.stringify(report)).not.toContain('s1');
+    expect(report.intents?.infoTopics).toEqual({ wifi: 1, promo: 0 });
+    expect(report.intents?.unanswered?.total).toBe(1);
+    expect(report.intents?.byIntentAny?.pemesanan).toBe(6);
+    const menuQuery = query.mock.calls.find(([sql]) =>
+      sql.includes('"chat_session_id" = ANY'),
+    );
+    expect(menuQuery?.[1]?.[1]).toEqual(['s1', 's2', 's3', 's4']);
   });
 
   it('passes the beta flag from the AI service, defaulting to beta', async () => {
@@ -504,6 +545,7 @@ describe('AssistantReportingService', () => {
     expect(report.hourly[12]).toBe(10);
     expect(report.tenants[0]).toMatchObject({ sessionsWithOrder: 2 });
     expect(report.intents?.health?.llmChecked).toBe(1);
+    expect(report.intents?.menuQuestions?.withOrder).toBeNull();
     expect(report.complaints).toEqual({
       total: 3,
       active: 1,

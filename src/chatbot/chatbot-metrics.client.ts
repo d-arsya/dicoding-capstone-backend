@@ -63,6 +63,11 @@ const intentHealthSchema = z.object({
   costUsd: z.number(),
 });
 
+/** Bagian yang ditambahkan layanan AI setelah rilis pertama label intent. */
+const countsRecordSchema = z.record(z.string(), z.number().int());
+const optional = <T extends z.ZodType>(schema: T) =>
+  schema.nullish().transform((value) => value ?? null);
+
 const intentsSchema = z.object({
   version: z.string(),
   // Dilepas layanan AI (INTENT_BETA) setelah validasi Fase V; versi lama tidak mengirimnya.
@@ -70,6 +75,19 @@ const intentsSchema = z.object({
   byIntent: intentCountsSchema,
   byDay: z.array(z.object({ date: z.string(), counts: intentCountsSchema })),
   health: intentHealthSchema,
+  // Label utama atau label kedua (mis. keluhan + pemesanan).
+  byIntentAny: optional(countsRecordSchema),
+  infoTopics: optional(countsRecordSchema),
+  unanswered: optional(
+    z.object({ total: z.number().int(), byKey: countsRecordSchema }),
+  ),
+  menuQuestionSessions: optional(
+    z.object({
+      count: z.number().int(),
+      truncated: z.boolean(),
+      sessionIds: z.array(z.string()).nullable(),
+    }),
+  ),
 });
 
 const aggregateSchema = z.object({
@@ -122,6 +140,8 @@ export class ChatbotMetricsClient {
     tenants: Array<{ id: string; timezone: string }>;
     /** Agregat gabungan; semua tenant harus memakai zona waktu yang sama. */
     combined?: boolean;
+    /** Id sesi yang bertanya menu, untuk dicocokkan dengan pesanan. */
+    includeSessions?: boolean;
   }): Promise<ChatbotMetrics> {
     const { chatbotUrl, serviceToken } = this;
     if (!chatbotUrl || !serviceToken) throw chatbotNotConfigured();
@@ -133,6 +153,7 @@ export class ChatbotMetricsClient {
         to: input.to.toISOString(),
         tenants: input.tenants.slice(i, i + METRICS_MAX_TENANTS),
         combined: input.combined ?? false,
+        includeSessions: input.includeSessions ?? false,
       });
       tenants.push(...result.tenants);
       if (result.combined) parts.push(result.combined);
@@ -237,6 +258,19 @@ function mergeIntents(
       day.date,
       addCounts(byDay.get(day.date) ?? emptyIntentCounts(), day.counts),
     );
+  const sumRecords = (
+    pick: (part: ChatbotIntents) => Record<string, number> | null,
+  ) => {
+    const records = intents.map(pick);
+    if (records.some((record) => record === null)) return null;
+    const total: Record<string, number> = {};
+    for (const record of records as Array<Record<string, number>>)
+      for (const [key, value] of Object.entries(record))
+        total[key] = (total[key] ?? 0) + value;
+    return total;
+  };
+  const unanswered = intents.map((part) => part.unanswered);
+  const menu = intents.map((part) => part.menuQuestionSessions);
   const health = intents.map((part) => part.health);
   const sum = (pick: (h: ChatbotIntents['health']) => number) =>
     health.reduce((total, item) => total + pick(item), 0);
@@ -265,5 +299,24 @@ function mergeIntents(
       tokensOut: sum((h) => h.tokensOut),
       costUsd: sum((h) => h.costUsd),
     },
+    byIntentAny: sumRecords((part) => part.byIntentAny),
+    infoTopics: sumRecords((part) => part.infoTopics),
+    unanswered: unanswered.some((part) => part === null)
+      ? null
+      : {
+          total: unanswered.reduce(
+            (total, part) => total + (part?.total ?? 0),
+            0,
+          ),
+          byKey: sumRecords((part) => part.unanswered?.byKey ?? null) ?? {},
+        },
+    // Potongan > 100 tenant: hanya jumlah; id sesi tidak digabung.
+    menuQuestionSessions: menu.some((part) => part === null)
+      ? null
+      : {
+          count: menu.reduce((total, part) => total + (part?.count ?? 0), 0),
+          truncated: menu.some((part) => part?.truncated),
+          sessionIds: null,
+        },
   };
 }
