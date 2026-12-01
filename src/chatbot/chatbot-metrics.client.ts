@@ -26,6 +26,50 @@ const totalsSchema = z.object({
   costUsd: z.number(),
 });
 
+/** Label intent v1 (kontrak-chatbot.md 5.8) plus pesan yang belum berlabel. */
+export const INTENT_KEYS = [
+  'pemesanan',
+  'tanya_menu',
+  'info_resto',
+  'keluhan',
+  'sapaan_penutup',
+  'di_luar_topik',
+  'belum_berlabel',
+] as const;
+export type IntentKey = (typeof INTENT_KEYS)[number];
+
+const intentCountsSchema = z.object({
+  pemesanan: z.number().int(),
+  tanya_menu: z.number().int(),
+  info_resto: z.number().int(),
+  keluhan: z.number().int(),
+  sapaan_penutup: z.number().int(),
+  di_luar_topik: z.number().int(),
+  belum_berlabel: z.number().int(),
+});
+
+/** Kesehatan model intent: hanya untuk Platform Admin, tidak diteruskan ke tenant. */
+const intentHealthSchema = z.object({
+  bySource: z.object({
+    aturan: z.number().int(),
+    model: z.number().int(),
+    llm: z.number().int(),
+  }),
+  modelConfidence: z.array(z.number().int()).length(10),
+  llmChecked: z.number().int(),
+  modelLlmDisagreed: z.number().int(),
+  tokensIn: z.number().int(),
+  tokensOut: z.number().int(),
+  costUsd: z.number(),
+});
+
+const intentsSchema = z.object({
+  version: z.string(),
+  byIntent: intentCountsSchema,
+  byDay: z.array(z.object({ date: z.string(), counts: intentCountsSchema })),
+  health: intentHealthSchema,
+});
+
 const aggregateSchema = z.object({
   totals: totalsSchema,
   daily: z.array(
@@ -38,6 +82,8 @@ const aggregateSchema = z.object({
     }),
   ),
   hourly: z.array(z.number().int()).length(24),
+  // Layanan AI sebelum label intent (migrasi 0003) tidak mengirim bagian ini.
+  intents: intentsSchema.nullish().transform((value) => value ?? null),
 });
 
 const tenantMetricsSchema = aggregateSchema.extend({ tenantId: z.string() });
@@ -51,6 +97,8 @@ export type ChatbotAggregate = z.infer<typeof aggregateSchema>;
 export type ChatbotTenantMetrics = z.infer<typeof tenantMetricsSchema>;
 export type ChatbotMetricTotals = z.infer<typeof totalsSchema>;
 export type ChatbotMetrics = z.infer<typeof metricsResponseSchema>;
+export type ChatbotIntents = z.infer<typeof intentsSchema>;
+export type IntentCounts = z.infer<typeof intentCountsSchema>;
 
 /**
  * Agregat pemakaian chatbot dari layanan AI (tanpa isi percakapan). Dipanggil
@@ -161,5 +209,58 @@ function mergeAggregates(parts: ChatbotAggregate[]): ChatbotAggregate | null {
     hourly: Array.from({ length: 24 }, (_, hour) =>
       parts.reduce((total, part) => total + (part.hourly[hour] ?? 0), 0),
     ),
+    intents: mergeIntents(parts.map((part) => part.intents)),
+  };
+}
+
+export function emptyIntentCounts(): IntentCounts {
+  return Object.fromEntries(INTENT_KEYS.map((key) => [key, 0])) as IntentCounts;
+}
+
+function addCounts(a: IntentCounts, b: IntentCounts): IntentCounts {
+  return Object.fromEntries(
+    INTENT_KEYS.map((key) => [key, a[key] + b[key]]),
+  ) as IntentCounts;
+}
+
+/** Null bila ada potongan tanpa label intent: jumlah sebagian akan menyesatkan. */
+function mergeIntents(
+  parts: Array<ChatbotIntents | null>,
+): ChatbotIntents | null {
+  if (parts.some((part) => part === null)) return null;
+  const intents = parts as ChatbotIntents[];
+  const byDay = new Map<string, IntentCounts>();
+  for (const day of intents.flatMap((part) => part.byDay))
+    byDay.set(
+      day.date,
+      addCounts(byDay.get(day.date) ?? emptyIntentCounts(), day.counts),
+    );
+  const health = intents.map((part) => part.health);
+  const sum = (pick: (h: ChatbotIntents['health']) => number) =>
+    health.reduce((total, item) => total + pick(item), 0);
+  return {
+    version: intents[0]?.version ?? 'v1',
+    byIntent: intents.reduce(
+      (total, part) => addCounts(total, part.byIntent),
+      emptyIntentCounts(),
+    ),
+    byDay: [...byDay.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, counts]) => ({ date, counts })),
+    health: {
+      bySource: {
+        aturan: sum((h) => h.bySource.aturan),
+        model: sum((h) => h.bySource.model),
+        llm: sum((h) => h.bySource.llm),
+      },
+      modelConfidence: Array.from({ length: 10 }, (_, bucket) =>
+        sum((h) => h.modelConfidence[bucket] ?? 0),
+      ),
+      llmChecked: sum((h) => h.llmChecked),
+      modelLlmDisagreed: sum((h) => h.modelLlmDisagreed),
+      tokensIn: sum((h) => h.tokensIn),
+      tokensOut: sum((h) => h.tokensOut),
+      costUsd: sum((h) => h.costUsd),
+    },
   };
 }

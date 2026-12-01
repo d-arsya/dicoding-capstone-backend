@@ -27,6 +27,36 @@ function totals(overrides: Record<string, number | null> = {}) {
   };
 }
 
+function intentCounts(overrides: Record<string, number> = {}) {
+  return {
+    pemesanan: 5,
+    tanya_menu: 2,
+    info_resto: 1,
+    keluhan: 1,
+    sapaan_penutup: 1,
+    di_luar_topik: 0,
+    belum_berlabel: 0,
+    ...overrides,
+  };
+}
+
+function intents() {
+  return {
+    version: 'v1',
+    byIntent: intentCounts(),
+    byDay: [{ date: '2026-11-22', counts: intentCounts() }],
+    health: {
+      bySource: { aturan: 6, model: 3, llm: 1 },
+      modelConfidence: [0, 0, 0, 0, 0, 0, 0, 1, 0, 2],
+      llmChecked: 1,
+      modelLlmDisagreed: 1,
+      tokensIn: 500,
+      tokensOut: 20,
+      costUsd: 0.0001,
+    },
+  };
+}
+
 function tenantMetrics(tenantId: string, overrides = {}) {
   return {
     tenantId,
@@ -41,6 +71,7 @@ function tenantMetrics(tenantId: string, overrides = {}) {
       },
     ],
     hourly: Array.from({ length: 24 }, (_, hour) => (hour === 12 ? 10 : 0)),
+    intents: intents(),
   };
 }
 
@@ -115,6 +146,70 @@ describe('ChatbotMetricsClient', () => {
       expect.objectContaining({ date: '2026-11-22', conversations: 8 }),
     ]);
     expect(result.combined?.hourly[12]).toBe(20);
+  });
+
+  it('merges intent counts across chunks and treats a missing part as unknown', async () => {
+    const { tenantId: _ignored, ...aggregate } = tenantMetrics(TENANT_A);
+    const { intents: _none, ...withoutIntents } = aggregate;
+    const tenants = Array.from({ length: 150 }, (_, i) => ({
+      id: `${i}`,
+      timezone: 'UTC',
+    }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(Response.json({ tenants: [], combined: aggregate })),
+    );
+
+    const merged = await client().fetch({
+      from: new Date(),
+      to: new Date(),
+      tenants,
+      combined: true,
+    });
+
+    expect(merged.combined?.intents?.byIntent.pemesanan).toBe(10);
+    expect(merged.combined?.intents?.byDay).toEqual([
+      {
+        date: '2026-11-22',
+        counts: intentCounts({
+          pemesanan: 10,
+          tanya_menu: 4,
+          info_resto: 2,
+          keluhan: 2,
+          sapaan_penutup: 2,
+        }),
+      },
+    ]);
+    expect(merged.combined?.intents?.health.bySource.llm).toBe(2);
+    expect(merged.combined?.intents?.health.modelConfidence[9]).toBe(4);
+
+    vi.restoreAllMocks();
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({ tenants: [], combined: aggregate }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ tenants: [], combined: withoutIntents }),
+      );
+    const partial = await client().fetch({
+      from: new Date(),
+      to: new Date(),
+      tenants,
+      combined: true,
+    });
+    expect(partial.combined?.intents).toBeNull();
+  });
+
+  it('accepts an older AI service without intent labels', async () => {
+    const { intents: _none, ...older } = tenantMetrics(TENANT_A);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      Response.json({ tenants: [older] }),
+    );
+    const result = await client().fetch({
+      from: new Date(),
+      to: new Date(),
+      tenants: [{ id: TENANT_A, timezone: 'UTC' }],
+    });
+    expect(result.tenants[0]?.intents).toBeNull();
   });
 
   it('maps unreachable, failing, or malformed upstreams to 503', async () => {
@@ -256,6 +351,28 @@ describe('AssistantReportingService', () => {
     });
     expect(report.retentionDays).toBe(30);
     expect(report.hourly[12]).toBe(10);
+    // Owner dan Admin tenant: distribusi label bertanda beta, tanpa kesehatan model.
+    expect(report.intents).toMatchObject({ version: 'v1', beta: true });
+    expect(report.intents?.byIntent.keluhan).toBe(1);
+    expect(report.intents?.daily).toHaveLength(7);
+    expect(report.intents?.daily[5]?.counts.pemesanan).toBe(5);
+    expect(report.intents?.daily[0]?.counts.pemesanan).toBe(0);
+    expect(report.intents).not.toHaveProperty('health');
+  });
+
+  it('returns null intents when the AI service has no labels yet', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-11-23T05:00:00Z'),
+      toFake: ['Date'],
+    });
+    const { intents: _none, ...older } = tenantMetrics(TENANT_A);
+    const { service: subject } = service({
+      metrics: [{ ...older, intents: null }],
+    });
+
+    const report = await subject.owner(TENANT_A, {});
+
+    expect(report.intents).toBeNull();
   });
 
   it('defaults to today and caps conversion at 100%', async () => {
@@ -350,6 +467,8 @@ describe('AssistantReportingService', () => {
     });
     expect(report.hourly[12]).toBe(10);
     expect(report.tenants[0]).toMatchObject({ sessionsWithOrder: 2 });
+    expect(report.intents?.health?.llmChecked).toBe(1);
+    expect(report.intents?.daily).toHaveLength(7);
     expect(report.tenants[1]).toMatchObject({
       tenantId: TENANT_B,
       conversations: 0,
@@ -391,6 +510,11 @@ describe('AssistantReportingService', () => {
       slug: 'banyu-bening',
     });
     expect(report.period.timezone).toBe('Asia/Jakarta');
+    expect(report.intents?.health?.bySource).toEqual({
+      aturan: 6,
+      model: 3,
+      llm: 1,
+    });
     await expect(
       service({ missingTenant: true }).service.platformTenant(TENANT_B, {}),
     ).rejects.toBeInstanceOf(NotFoundException);

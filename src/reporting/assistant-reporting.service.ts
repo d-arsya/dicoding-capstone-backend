@@ -6,7 +6,9 @@ import {
 import { DataSource } from 'typeorm';
 import {
   ChatbotMetricsClient,
+  emptyIntentCounts,
   type ChatbotAggregate,
+  type ChatbotIntents,
   type ChatbotMetricTotals,
 } from '../chatbot/chatbot-metrics.client.js';
 import { OrderStatus } from '../orders/entities/order.entity.js';
@@ -36,7 +38,15 @@ export class AssistantReportingService {
     private readonly metrics: ChatbotMetricsClient,
   ) {}
 
-  async owner(tenantId: string, input: ReportingAssistantInput) {
+  /**
+   * `intentHealth` hanya untuk Platform Admin: Owner dan Admin tenant menerima
+   * distribusi label saja, tanpa metrik kesehatan model (kontrak-chatbot.md 5.8).
+   */
+  async owner(
+    tenantId: string,
+    input: ReportingAssistantInput,
+    { intentHealth = false }: { intentHealth?: boolean } = {},
+  ) {
     const tenant = await this.dataSource
       .getRepository(RestaurantConfigEntity)
       .findOneBy({ id: tenantId });
@@ -88,6 +98,7 @@ export class AssistantReportingService {
       totals: withOrders(metrics?.totals ?? emptyTotals(), sessions),
       daily: fillDays(range, metrics, orderDays),
       hourly: metrics?.hourly ?? emptyHours(),
+      intents: intentReport(range, metrics?.intents ?? null, intentHealth),
     };
   }
 
@@ -106,7 +117,7 @@ export class AssistantReportingService {
       });
     return {
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
-      ...(await this.owner(tenantId, input)),
+      ...(await this.owner(tenantId, input, { intentHealth: true })),
     };
   }
 
@@ -155,6 +166,7 @@ export class AssistantReportingService {
       },
       daily: current.daily,
       hourly: current.hourly,
+      intents: intentReport(range, current.intents, true),
       tenants: current.rows,
     };
   }
@@ -221,6 +233,7 @@ export class AssistantReportingService {
         })),
       ),
       hourly: metrics.combined?.hourly ?? emptyHours(),
+      intents: metrics.combined?.intents ?? null,
     };
   }
 
@@ -282,6 +295,29 @@ function fillDays(
     costUsd: daily.get(date)?.costUsd ?? 0,
     sessionsWithOrder: ordered.get(date) ?? 0,
   }));
+}
+
+/**
+ * Distribusi label intent (beta) dengan semua tanggal rentang terisi. Null bila
+ * layanan AI belum mengirim label, agar dasbor tidak menampilkan angka nol palsu.
+ */
+function intentReport(
+  range: Range,
+  intents: ChatbotIntents | null,
+  includeHealth: boolean,
+) {
+  if (!intents) return null;
+  const byDay = new Map(intents.byDay.map((day) => [day.date, day.counts]));
+  return {
+    version: intents.version,
+    beta: true,
+    byIntent: intents.byIntent,
+    daily: dates(range).map((date) => ({
+      date,
+      counts: byDay.get(date) ?? emptyIntentCounts(),
+    })),
+    ...(includeHealth ? { health: intents.health } : {}),
+  };
 }
 
 function emptyTotals(): ChatbotMetricTotals {

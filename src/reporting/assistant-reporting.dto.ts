@@ -39,6 +39,63 @@ export class AssistantReportDayDto {
   @ApiProperty() sessionsWithOrder!: number;
 }
 
+export class AssistantIntentCountsDto {
+  @ApiProperty() pemesanan!: number;
+  @ApiProperty() tanya_menu!: number;
+  @ApiProperty() info_resto!: number;
+  @ApiProperty() keluhan!: number;
+  @ApiProperty() sapaan_penutup!: number;
+  @ApiProperty() di_luar_topik!: number;
+  @ApiProperty({ description: 'Pesan pelanggan yang belum diberi label' })
+  belum_berlabel!: number;
+}
+
+export class AssistantIntentDayDto {
+  @ApiProperty({ example: '2026-11-23' }) date!: string;
+  @ApiProperty({ type: AssistantIntentCountsDto })
+  counts!: AssistantIntentCountsDto;
+}
+
+export class AssistantIntentSourceDto {
+  @ApiProperty({ description: 'Dari tool yang dipanggil asisten' })
+  aturan!: number;
+  @ApiProperty() model!: number;
+  @ApiProperty() llm!: number;
+}
+
+export class AssistantIntentHealthDto {
+  @ApiProperty({ type: AssistantIntentSourceDto })
+  bySource!: AssistantIntentSourceDto;
+  @ApiProperty({
+    type: [Number],
+    description: 'Pesan berlabel model per kelompok keyakinan 0-0,1 ... 0,9-1',
+  })
+  modelConfidence!: number[];
+  @ApiProperty({ description: 'Contoh antrean yang punya label model dan LLM' })
+  llmChecked!: number;
+  @ApiProperty() modelLlmDisagreed!: number;
+  @ApiProperty() tokensIn!: number;
+  @ApiProperty() tokensOut!: number;
+  @ApiProperty({ description: 'Biaya pelabelan, terpisah dari biaya chat' })
+  costUsd!: number;
+}
+
+export class AssistantIntentsDto {
+  @ApiProperty({ example: 'v1' }) version!: string;
+  @ApiProperty({ description: 'Tampilkan tanda beta sampai validasi selesai' })
+  beta!: boolean;
+  @ApiProperty({ type: AssistantIntentCountsDto })
+  byIntent!: AssistantIntentCountsDto;
+  @ApiProperty({ type: [AssistantIntentDayDto] })
+  daily!: AssistantIntentDayDto[];
+  @ApiProperty({
+    type: AssistantIntentHealthDto,
+    required: false,
+    description: 'Hanya pada endpoint Platform Admin',
+  })
+  health?: AssistantIntentHealthDto;
+}
+
 export class ReportingAssistantResponseDto {
   @ApiProperty({ type: AssistantReportPeriodDto })
   period!: AssistantReportPeriodDto;
@@ -53,6 +110,13 @@ export class ReportingAssistantResponseDto {
     description: 'Pesan pelanggan per jam lokal (24 nilai)',
   })
   hourly!: number[];
+  @ApiProperty({
+    type: AssistantIntentsDto,
+    nullable: true,
+    description:
+      'Distribusi intent (beta); null bila layanan AI belum mengirim',
+  })
+  intents!: AssistantIntentsDto | null;
 }
 
 export class PlatformAssistantTenantDto extends AssistantReportTotalsDto {
@@ -96,6 +160,8 @@ export class PlatformAssistantUsageResponseDto {
   daily!: AssistantReportDayDto[];
   @ApiProperty({ type: [Number], description: 'Pesan per jam UTC (24 nilai)' })
   hourly!: number[];
+  @ApiProperty({ type: AssistantIntentsDto, nullable: true })
+  intents!: AssistantIntentsDto | null;
   @ApiProperty({ type: [PlatformAssistantTenantDto] })
   tenants!: PlatformAssistantTenantDto[];
 }
