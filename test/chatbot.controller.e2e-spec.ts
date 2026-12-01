@@ -15,6 +15,7 @@ import {
 import { ChatbotService } from '../src/chatbot/chatbot.service.js';
 import { ApiExceptionFilter } from '../src/common/api-exception.filter.js';
 import { ApiResponseInterceptor } from '../src/common/api-response.interceptor.js';
+import { ComplaintsService } from '../src/complaints/complaints.service.js';
 
 const TABLE_TOKEN = 'table-token'.padEnd(48, 't');
 const SERVICE_TOKEN = 'chatbot-service-token-0123456789abcdef';
@@ -28,6 +29,7 @@ describe('chatbot controllers (HTTP)', () => {
     streamMessage: vi.fn(),
   };
   const chatbotService = { getContext: vi.fn() };
+  const complaints = { report: vi.fn() };
 
   beforeEach(async () => {
     const module = await Test.createTestingModule({
@@ -36,6 +38,7 @@ describe('chatbot controllers (HTTP)', () => {
         ChatbotServiceGuard,
         { provide: ChatSessionService, useValue: chatSessions },
         { provide: ChatbotService, useValue: chatbotService },
+        { provide: ComplaintsService, useValue: complaints },
         {
           provide: ConfigService,
           useValue: { get: () => SERVICE_TOKEN },
@@ -51,7 +54,11 @@ describe('chatbot controllers (HTTP)', () => {
       sessionId: 'session',
       expiresAt: '2026-11-16T12:00:00.000Z',
     });
-    chatSessions.resolve.mockResolvedValue({ sessionId: 'session' });
+    chatSessions.resolve.mockResolvedValue({
+      sessionId: 'session',
+      tenant: { id: 'tenant' },
+      table: { id: 'table' },
+    });
     chatSessions.fetchHistory.mockResolvedValue({ pesan: [] });
     chatSessions.streamMessage.mockImplementation(
       (_tableToken, _authHeader, _input, _req, res) => {
@@ -63,6 +70,7 @@ describe('chatbot controllers (HTTP)', () => {
       },
     );
     chatbotService.getContext.mockResolvedValue({ bestSellers: [] });
+    complaints.report.mockResolvedValue({ created: 1 });
     await application.init();
   });
 
@@ -158,6 +166,50 @@ describe('chatbot controllers (HTTP)', () => {
     expect(chatSessions.resolve).toHaveBeenCalledWith('jwt');
     expect(chatbotService.getContext).toHaveBeenCalledWith({
       sessionId: 'session',
+      tenant: { id: 'tenant' },
+      table: { id: 'table' },
     });
+  });
+
+  it('records complaints for the session from the token, not the body', async () => {
+    const clientMessageId = '7b0b1c1e-2f0a-4c7e-9a43-0f3f3e3a1c01';
+    const response = await request(application.getHttpServer())
+      .post('/internal/chatbot/complaints')
+      .set('X-Service-Token', SERVICE_TOKEN)
+      .set('Authorization', 'Bearer jwt')
+      .send({
+        clientMessageId,
+        tenantId: 'ignored',
+        complaints: [{ category: 'lama', summary: ' telp 081234567890 lama ' }],
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.data).toEqual({ created: 1 });
+    expect(complaints.report).toHaveBeenCalledWith(
+      { tenantId: 'tenant', tableId: 'table', sessionId: 'session' },
+      {
+        clientMessageId,
+        complaints: [{ category: 'lama', summary: 'telp 081**** lama' }],
+      },
+    );
+  });
+
+  it('rejects complaints without the service token or with unknown categories', async () => {
+    const unauthorized = await request(application.getHttpServer())
+      .post('/internal/chatbot/complaints')
+      .set('Authorization', 'Bearer jwt')
+      .send({ clientMessageId: 'x', complaints: [] });
+    expect(unauthorized.status).toBe(401);
+
+    const invalid = await request(application.getHttpServer())
+      .post('/internal/chatbot/complaints')
+      .set('X-Service-Token', SERVICE_TOKEN)
+      .set('Authorization', 'Bearer jwt')
+      .send({
+        clientMessageId: '7b0b1c1e-2f0a-4c7e-9a43-0f3f3e3a1c01',
+        complaints: [{ category: 'kompensasi', summary: 'diskon' }],
+      });
+    expect(invalid.status).toBe(400);
+    expect(complaints.report).not.toHaveBeenCalled();
   });
 });

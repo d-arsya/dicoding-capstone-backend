@@ -6,9 +6,12 @@ import {
 import { DataSource } from 'typeorm';
 import {
   ChatbotMetricsClient,
+  emptyIntentCounts,
   type ChatbotAggregate,
+  type ChatbotIntents,
   type ChatbotMetricTotals,
 } from '../chatbot/chatbot-metrics.client.js';
+import { ChatComplaintCategory } from '../complaints/entities/chat-complaint.entity.js';
 import { OrderStatus } from '../orders/entities/order.entity.js';
 import {
   RestaurantConfigEntity,
@@ -36,7 +39,15 @@ export class AssistantReportingService {
     private readonly metrics: ChatbotMetricsClient,
   ) {}
 
-  async owner(tenantId: string, input: ReportingAssistantInput) {
+  /**
+   * `intentHealth` hanya untuk Platform Admin: Owner dan Admin tenant menerima
+   * distribusi label saja, tanpa metrik kesehatan model (kontrak-chatbot.md 5.8).
+   */
+  async owner(
+    tenantId: string,
+    input: ReportingAssistantInput,
+    { intentHealth = false }: { intentHealth?: boolean } = {},
+  ) {
     const tenant = await this.dataSource
       .getRepository(RestaurantConfigEntity)
       .findOneBy({ id: tenantId });
@@ -61,6 +72,7 @@ export class AssistantReportingService {
       from: start,
       to: end,
       tenants: [{ id: tenantId, timezone: tenant.timezone }],
+      includeSessions: true,
     });
     const orderDays = (await this.dataSource.query(
       `SELECT to_char(("created_at" AT TIME ZONE $4)::date, 'YYYY-MM-DD') AS "date",
@@ -88,7 +100,37 @@ export class AssistantReportingService {
       totals: withOrders(metrics?.totals ?? emptyTotals(), sessions),
       daily: fillDays(range, metrics, orderDays),
       hourly: metrics?.hourly ?? emptyHours(),
+      intents: intentReport(
+        range,
+        metrics?.intents ?? null,
+        intentHealth,
+        await this.menuSessionsWithOrder(
+          tenantId,
+          metrics?.intents?.menuQuestionSessions?.sessionIds ?? [],
+          start,
+          end,
+        ),
+      ),
     };
+  }
+
+  /** Sesi yang bertanya menu lalu berakhir dengan pesanan (orders.chat_session_id). */
+  private async menuSessionsWithOrder(
+    tenantId: string,
+    sessionIds: string[],
+    start: Date,
+    end: Date,
+  ): Promise<number> {
+    if (!sessionIds.length) return 0;
+    const [{ sessions }] = (await this.dataSource.query(
+      `SELECT count(DISTINCT "chat_session_id")::int AS "sessions"
+       FROM "orders"
+       WHERE "tenant_id" = $1 AND "chat_session_id" = ANY($2::uuid[])
+         AND "status" <> ALL($5::order_status[])
+         AND "created_at" >= $3 AND "created_at" < $4`,
+      [tenantId, sessionIds, start, end, EXCLUDED_ORDER_STATUSES],
+    )) as [{ sessions: number }];
+    return sessions;
   }
 
   /**
@@ -106,7 +148,7 @@ export class AssistantReportingService {
       });
     return {
       tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug },
-      ...(await this.owner(tenantId, input)),
+      ...(await this.owner(tenantId, input, { intentHealth: true })),
     };
   }
 
@@ -121,6 +163,7 @@ export class AssistantReportingService {
         order: { name: 'ASC' },
       });
     const current = await this.platformWindow(range, tenants);
+    const complaints = await this.platformComplaints(range, tenants);
 
     // Pembanding hanya bila datanya masih tersimpan (rentang <= 15 hari).
     const length = dates(range).length;
@@ -155,7 +198,12 @@ export class AssistantReportingService {
       },
       daily: current.daily,
       hourly: current.hourly,
-      tenants: current.rows,
+      intents: intentReport(range, current.intents, true, null),
+      complaints: complaints.summary,
+      tenants: current.rows.map((row) => ({
+        ...row,
+        complaints: complaints.byTenant.get(row.tenantId) ?? 0,
+      })),
     };
   }
 
@@ -221,7 +269,53 @@ export class AssistantReportingService {
         })),
       ),
       hourly: metrics.combined?.hourly ?? emptyHours(),
+      intents: metrics.combined?.intents ?? null,
     };
+  }
+
+  /**
+   * Keluhan chat untuk Platform Admin: hanya angka per kategori dan per tenant,
+   * tanpa ringkasan (rencana-intent.md 3.1, akses keluhan). Hari dalam UTC.
+   */
+  private async platformComplaints(
+    range: Range,
+    tenants: RestaurantConfigEntity[],
+  ) {
+    const byCategory = Object.fromEntries(
+      Object.values(ChatComplaintCategory).map((category) => [category, 0]),
+    ) as Record<ChatComplaintCategory, number>;
+    const byTenant = new Map<string, number>();
+    const ids = tenants.map((tenant) => tenant.id);
+    const rows = ids.length
+      ? ((await this.dataSource.query(
+          `SELECT "tenant_id"::text AS "tenantId", "category",
+                  count(*)::int AS "total",
+                  count(*) FILTER (WHERE "status" = 'baru')::int AS "active"
+           FROM "chat_complaints"
+           WHERE "tenant_id" = ANY($1::uuid[])
+             AND "created_at" >= $2 AND "created_at" < $3
+           GROUP BY 1, 2`,
+          [
+            ids,
+            new Date(`${range.from}T00:00:00Z`),
+            new Date(`${addDays(range.to, 1)}T00:00:00Z`),
+          ],
+        )) as Array<{
+          tenantId: string;
+          category: ChatComplaintCategory;
+          total: number;
+          active: number;
+        }>)
+      : [];
+    let total = 0;
+    let active = 0;
+    for (const row of rows) {
+      byCategory[row.category] += row.total;
+      byTenant.set(row.tenantId, (byTenant.get(row.tenantId) ?? 0) + row.total);
+      total += row.total;
+      active += row.active;
+    }
+    return { summary: { total, active, byCategory }, byTenant };
   }
 
   /** Jumlah sesi chat berbeda yang berakhir dengan pesanan, dikelompokkan bila diminta. */
@@ -282,6 +376,44 @@ function fillDays(
     costUsd: daily.get(date)?.costUsd ?? 0,
     sessionsWithOrder: ordered.get(date) ?? 0,
   }));
+}
+
+/**
+ * Distribusi label intent (beta) dengan semua tanggal rentang terisi. Null bila
+ * layanan AI belum mengirim label, agar dasbor tidak menampilkan angka nol palsu.
+ */
+function intentReport(
+  range: Range,
+  intents: ChatbotIntents | null,
+  includeHealth: boolean,
+  menuSessionsWithOrder: number | null,
+) {
+  if (!intents) return null;
+  const byDay = new Map(intents.byDay.map((day) => [day.date, day.counts]));
+  const menu = intents.menuQuestionSessions;
+  return {
+    version: intents.version,
+    beta: intents.beta,
+    byIntent: intents.byIntent,
+    daily: dates(range).map((date) => ({
+      date,
+      counts: byDay.get(date) ?? emptyIntentCounts(),
+    })),
+    byIntentAny: intents.byIntentAny,
+    infoTopics: intents.infoTopics,
+    unanswered: intents.unanswered,
+    // Id sesi tidak diteruskan ke klien; hanya jumlahnya.
+    menuQuestions: menu && {
+      sessions: menu.count,
+      truncated: menu.truncated,
+      withOrder: menuSessionsWithOrder,
+      conversionBps:
+        menuSessionsWithOrder === null
+          ? null
+          : ratioBps(menuSessionsWithOrder, menu.count),
+    },
+    ...(includeHealth ? { health: intents.health } : {}),
+  };
 }
 
 function emptyTotals(): ChatbotMetricTotals {

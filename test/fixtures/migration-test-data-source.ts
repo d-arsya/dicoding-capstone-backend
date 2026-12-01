@@ -17,6 +17,7 @@ import { CreateCustomerReviews20261126100000 } from '../../src/database/migratio
 import { AddTenantMidtransAndPayouts20261127100000 } from '../../src/database/migrations/20261127100000-AddTenantMidtransAndPayouts.js';
 import { AllowCustomerQrisPendingPayment20261127133000 } from '../../src/database/migrations/20261127133000-AllowCustomerQrisPendingPayment.js';
 import { AddPaymentMdrSnapshots20261127150000 } from '../../src/database/migrations/20261127150000-AddPaymentMdrSnapshots.js';
+import { CreateChatComplaints20261201100000 } from '../../src/database/migrations/20261201100000-CreateChatComplaints.js';
 
 export const authMigrations = [CreateAuthTables20261110120000];
 export const masterDataMigrations = [
@@ -71,6 +72,10 @@ export const midtransMigrations = [
   AddTenantMidtransAndPayouts20261127100000,
   AllowCustomerQrisPendingPayment20261127133000,
   AddPaymentMdrSnapshots20261127150000,
+];
+export const chatComplaintsMigrations = [
+  ...midtransMigrations,
+  CreateChatComplaints20261201100000,
 ];
 
 export async function createMigrationTestDataSource(
