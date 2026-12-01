@@ -11,6 +11,7 @@ import {
   type ChatbotIntents,
   type ChatbotMetricTotals,
 } from '../chatbot/chatbot-metrics.client.js';
+import { ChatComplaintCategory } from '../complaints/entities/chat-complaint.entity.js';
 import { OrderStatus } from '../orders/entities/order.entity.js';
 import {
   RestaurantConfigEntity,
@@ -132,6 +133,7 @@ export class AssistantReportingService {
         order: { name: 'ASC' },
       });
     const current = await this.platformWindow(range, tenants);
+    const complaints = await this.platformComplaints(range, tenants);
 
     // Pembanding hanya bila datanya masih tersimpan (rentang <= 15 hari).
     const length = dates(range).length;
@@ -167,7 +169,11 @@ export class AssistantReportingService {
       daily: current.daily,
       hourly: current.hourly,
       intents: intentReport(range, current.intents, true),
-      tenants: current.rows,
+      complaints: complaints.summary,
+      tenants: current.rows.map((row) => ({
+        ...row,
+        complaints: complaints.byTenant.get(row.tenantId) ?? 0,
+      })),
     };
   }
 
@@ -235,6 +241,51 @@ export class AssistantReportingService {
       hourly: metrics.combined?.hourly ?? emptyHours(),
       intents: metrics.combined?.intents ?? null,
     };
+  }
+
+  /**
+   * Keluhan chat untuk Platform Admin: hanya angka per kategori dan per tenant,
+   * tanpa ringkasan (rencana-intent.md 3.1, akses keluhan). Hari dalam UTC.
+   */
+  private async platformComplaints(
+    range: Range,
+    tenants: RestaurantConfigEntity[],
+  ) {
+    const byCategory = Object.fromEntries(
+      Object.values(ChatComplaintCategory).map((category) => [category, 0]),
+    ) as Record<ChatComplaintCategory, number>;
+    const byTenant = new Map<string, number>();
+    const ids = tenants.map((tenant) => tenant.id);
+    const rows = ids.length
+      ? ((await this.dataSource.query(
+          `SELECT "tenant_id"::text AS "tenantId", "category",
+                  count(*)::int AS "total",
+                  count(*) FILTER (WHERE "status" = 'baru')::int AS "active"
+           FROM "chat_complaints"
+           WHERE "tenant_id" = ANY($1::uuid[])
+             AND "created_at" >= $2 AND "created_at" < $3
+           GROUP BY 1, 2`,
+          [
+            ids,
+            new Date(`${range.from}T00:00:00Z`),
+            new Date(`${addDays(range.to, 1)}T00:00:00Z`),
+          ],
+        )) as Array<{
+          tenantId: string;
+          category: ChatComplaintCategory;
+          total: number;
+          active: number;
+        }>)
+      : [];
+    let total = 0;
+    let active = 0;
+    for (const row of rows) {
+      byCategory[row.category] += row.total;
+      byTenant.set(row.tenantId, (byTenant.get(row.tenantId) ?? 0) + row.total);
+      total += row.total;
+      active += row.active;
+    }
+    return { summary: { total, active, byCategory }, byTenant };
   }
 
   /** Jumlah sesi chat berbeda yang berakhir dengan pesanan, dikelompokkan bila diminta. */
@@ -310,7 +361,7 @@ function intentReport(
   const byDay = new Map(intents.byDay.map((day) => [day.date, day.counts]));
   return {
     version: intents.version,
-    beta: true,
+    beta: intents.beta,
     byIntent: intents.byIntent,
     daily: dates(range).map((date) => ({
       date,

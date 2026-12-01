@@ -13,7 +13,7 @@ import { StockOpnameEntity } from '../src/inventory/entities/stock-opname.entity
 import { StockOpnameService } from '../src/inventory/stock-opname.service.js';
 import {
   createMigrationTestDataSource,
-  stockOpnameMigrations,
+  midtransMigrations,
 } from './fixtures/migration-test-data-source.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -23,7 +23,7 @@ describe.skipIf(!databaseUrl)('stock opname service', () => {
   it('posts loss and gain exactly once with batch costs preserved', async () => {
     const dataSource = await createMigrationTestDataSource(
       databaseUrl!,
-      stockOpnameMigrations,
+      midtransMigrations,
       [
         UserEntity,
         RestaurantConfigEntity,

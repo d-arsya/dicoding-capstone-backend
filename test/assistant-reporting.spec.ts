@@ -43,6 +43,7 @@ function intentCounts(overrides: Record<string, number> = {}) {
 function intents() {
   return {
     version: 'v1',
+    beta: true,
     byIntent: intentCounts(),
     byDay: [{ date: '2026-11-22', counts: intentCounts() }],
     health: {
@@ -252,8 +253,11 @@ function service(options: {
   sessionsByDay?: unknown[];
   tenants?: unknown[];
   missingTenant?: boolean;
+  complaints?: unknown[];
 }) {
   const query = vi.fn((sql: string) => {
+    if (sql.includes('"chat_complaints"'))
+      return Promise.resolve(options.complaints ?? []);
     if (sql.includes('AS "start"'))
       return Promise.resolve([
         {
@@ -360,6 +364,29 @@ describe('AssistantReportingService', () => {
     expect(report.intents).not.toHaveProperty('health');
   });
 
+  it('passes the beta flag from the AI service, defaulting to beta', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-11-23T05:00:00Z'),
+      toFake: ['Date'],
+    });
+    const released = tenantMetrics(TENANT_A);
+    const { service: subject } = service({
+      metrics: [{ ...released, intents: { ...released.intents, beta: false } }],
+    });
+    expect((await subject.owner(TENANT_A, {})).intents?.beta).toBe(false);
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      Response.json({ tenants: [tenantMetrics(TENANT_A)] }),
+    );
+    const parsed = await client().fetch({
+      from: new Date(),
+      to: new Date(),
+      tenants: [{ id: TENANT_A, timezone: 'UTC' }],
+    });
+    expect(parsed.tenants[0]?.intents?.beta).toBe(true);
+    vi.restoreAllMocks();
+  });
+
   it('returns null intents when the AI service has no labels yet', async () => {
     vi.useFakeTimers({
       now: new Date('2026-11-23T05:00:00Z'),
@@ -423,6 +450,15 @@ describe('AssistantReportingService', () => {
       sessionsByTenant: [{ key: TENANT_A, sessions: 2 }],
       sessionsByDay: [{ key: '2026-11-22', sessions: 2 }],
       orderTotal: 2,
+      complaints: [
+        { tenantId: TENANT_A, category: 'lama', total: 2, active: 1 },
+        {
+          tenantId: TENANT_A,
+          category: 'kualitas_makanan',
+          total: 1,
+          active: 0,
+        },
+      ],
     });
 
     const report = await subject.platform({
@@ -468,6 +504,20 @@ describe('AssistantReportingService', () => {
     expect(report.hourly[12]).toBe(10);
     expect(report.tenants[0]).toMatchObject({ sessionsWithOrder: 2 });
     expect(report.intents?.health?.llmChecked).toBe(1);
+    expect(report.complaints).toEqual({
+      total: 3,
+      active: 1,
+      byCategory: {
+        lama: 2,
+        salah_pesanan: 0,
+        kualitas_makanan: 1,
+        pelayanan: 0,
+        lainnya: 0,
+      },
+    });
+    expect(report.tenants[0]).toMatchObject({ complaints: 3 });
+    expect(report.tenants[1]).toMatchObject({ complaints: 0 });
+    expect(JSON.stringify(report)).not.toContain('summary');
     expect(report.intents?.daily).toHaveLength(7);
     expect(report.tenants[1]).toMatchObject({
       tenantId: TENANT_B,

@@ -14,7 +14,7 @@ import { RestaurantConfigEntity } from '../src/restaurant/entities/restaurant-co
 import { ReportingService } from '../src/reporting/reporting.service.js';
 import {
   createMigrationTestDataSource,
-  reportingMigrations,
+  midtransMigrations,
 } from './fixtures/migration-test-data-source.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -34,7 +34,7 @@ describe.skipIf(!databaseUrl)('reporting service', () => {
     });
     const dataSource = await createMigrationTestDataSource(
       databaseUrl!,
-      reportingMigrations,
+      midtransMigrations,
       [
         UserEntity,
         RestaurantConfigEntity,

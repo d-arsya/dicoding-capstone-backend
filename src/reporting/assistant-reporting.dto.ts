@@ -124,6 +124,24 @@ export class PlatformAssistantTenantDto extends AssistantReportTotalsDto {
   @ApiProperty() name!: string;
   @ApiProperty() slug!: string;
   @ApiProperty() chatbotEnabled!: boolean;
+  @ApiProperty({ description: 'Keluhan chat pada periode ini' })
+  complaints!: number;
+}
+
+export class PlatformComplaintCategoryCountsDto {
+  @ApiProperty() lama!: number;
+  @ApiProperty() salah_pesanan!: number;
+  @ApiProperty() kualitas_makanan!: number;
+  @ApiProperty() pelayanan!: number;
+  @ApiProperty() lainnya!: number;
+}
+
+/** Angka saja: ringkasan keluhan tidak pernah dikirim ke Platform Admin. */
+export class PlatformComplaintsDto {
+  @ApiProperty() total!: number;
+  @ApiProperty({ description: 'Belum ditangani' }) active!: number;
+  @ApiProperty({ type: PlatformComplaintCategoryCountsDto })
+  byCategory!: PlatformComplaintCategoryCountsDto;
 }
 
 export class PlatformAssistantTotalsDto extends AssistantReportTotalsDto {
@@ -162,6 +180,8 @@ export class PlatformAssistantUsageResponseDto {
   hourly!: number[];
   @ApiProperty({ type: AssistantIntentsDto, nullable: true })
   intents!: AssistantIntentsDto | null;
+  @ApiProperty({ type: PlatformComplaintsDto, description: 'Hari UTC' })
+  complaints!: PlatformComplaintsDto;
   @ApiProperty({ type: [PlatformAssistantTenantDto] })
   tenants!: PlatformAssistantTenantDto[];
 }

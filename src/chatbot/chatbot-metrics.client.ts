@@ -65,6 +65,8 @@ const intentHealthSchema = z.object({
 
 const intentsSchema = z.object({
   version: z.string(),
+  // Dilepas layanan AI (INTENT_BETA) setelah validasi Fase V; versi lama tidak mengirimnya.
+  beta: z.boolean().default(true),
   byIntent: intentCountsSchema,
   byDay: z.array(z.object({ date: z.string(), counts: intentCountsSchema })),
   health: intentHealthSchema,
@@ -240,6 +242,7 @@ function mergeIntents(
     health.reduce((total, item) => total + pick(item), 0);
   return {
     version: intents[0]?.version ?? 'v1',
+    beta: intents.some((part) => part.beta),
     byIntent: intents.reduce(
       (total, part) => addCounts(total, part.byIntent),
       emptyIntentCounts(),
