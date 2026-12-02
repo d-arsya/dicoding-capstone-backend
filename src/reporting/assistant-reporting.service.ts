@@ -13,6 +13,7 @@ import {
 } from '../chatbot/chatbot-metrics.client.js';
 import { ChatComplaintCategory } from '../complaints/entities/chat-complaint.entity.js';
 import { OrderStatus } from '../orders/entities/order.entity.js';
+import { RecommendationReportService } from '../recommendation/recommendation-report.service.js';
 import {
   RestaurantConfigEntity,
   TenantStatus,
@@ -37,6 +38,7 @@ export class AssistantReportingService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly metrics: ChatbotMetricsClient,
+    private readonly recommendations: RecommendationReportService,
   ) {}
 
   /**
@@ -110,6 +112,11 @@ export class AssistantReportingService {
           start,
           end,
         ),
+      ),
+      recommendations: await this.recommendations.report(
+        [tenantId],
+        start,
+        end,
       ),
     };
   }
@@ -200,6 +207,12 @@ export class AssistantReportingService {
       hourly: current.hourly,
       intents: intentReport(range, current.intents, true, null),
       complaints: complaints.summary,
+      // Agregat semua tenant aktif, hari UTC; tanpa rincian per menu.
+      recommendations: await this.recommendations.report(
+        tenants.map((tenant) => tenant.id),
+        new Date(`${range.from}T00:00:00Z`),
+        new Date(`${addDays(range.to, 1)}T00:00:00Z`),
+      ),
       tenants: current.rows.map((row) => ({
         ...row,
         complaints: complaints.byTenant.get(row.tenantId) ?? 0,
