@@ -143,6 +143,81 @@ export class AssistantIntentsDto {
   health?: AssistantIntentHealthDto;
 }
 
+export class RecommendationFunnelDto {
+  @ApiProperty({
+    enum: ['keranjang', 'menu', 'chat', 'chat_tambahan', 'kasir'],
+  })
+  surface!: string;
+  @ApiProperty() source!: string;
+  @ApiProperty() tampil!: number;
+  @ApiProperty() klik!: number;
+  @ApiProperty() tambah!: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Basis poin tambah/tampil',
+  })
+  addRateBps!: number | null;
+}
+
+export class RecommendationGroupDto {
+  @ApiProperty() orders!: number;
+  @ApiProperty({ type: Number, nullable: true }) itemsPerOrder!: number | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Subtotal rata-rata',
+  })
+  orderValue!: number | null;
+}
+
+export class RecommendationDifferenceDto {
+  @ApiProperty() value!: number;
+  @ApiProperty({ description: 'Batas bawah selang kepercayaan 95%' })
+  ciLow!: number;
+  @ApiProperty({ description: 'Batas atas selang kepercayaan 95%' })
+  ciHigh!: number;
+}
+
+export class RecommendationComparisonDto {
+  @ApiProperty() minOrdersPerGroup!: number;
+  @ApiProperty({ description: 'Kedua kelompok sudah mencapai jumlah minimal' })
+  enough!: boolean;
+  @ApiProperty({ type: RecommendationGroupDto })
+  recommended!: RecommendationGroupDto;
+  @ApiProperty({ type: RecommendationGroupDto })
+  holdout!: RecommendationGroupDto;
+  @ApiProperty({ type: RecommendationDifferenceDto, nullable: true })
+  itemsPerOrderDiff!: RecommendationDifferenceDto | null;
+  @ApiProperty({ type: RecommendationDifferenceDto, nullable: true })
+  orderValueDiff!: RecommendationDifferenceDto | null;
+}
+
+export class RecommendationAttributionDto {
+  @ApiProperty({
+    description: 'Baris pesanan yang ditambahkan dari rekomendasi',
+  })
+  lines!: number;
+  @ApiProperty({ description: 'Total rupiah baris tersebut' }) revenue!: number;
+}
+
+export class RecommendationReportDto {
+  @ApiProperty() served!: number;
+  @ApiProperty() holdoutServed!: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Basis poin daftar dari cadangan',
+  })
+  fallbackBps!: number | null;
+  @ApiProperty({ type: [RecommendationFunnelDto] })
+  funnel!: RecommendationFunnelDto[];
+  @ApiProperty({ type: RecommendationAttributionDto })
+  attributed!: RecommendationAttributionDto;
+  @ApiProperty({ type: RecommendationComparisonDto })
+  comparison!: RecommendationComparisonDto;
+}
+
 export class ReportingAssistantResponseDto {
   @ApiProperty({ type: AssistantReportPeriodDto })
   period!: AssistantReportPeriodDto;
@@ -164,6 +239,8 @@ export class ReportingAssistantResponseDto {
       'Distribusi intent (beta); null bila layanan AI belum mengirim',
   })
   intents!: AssistantIntentsDto | null;
+  @ApiProperty({ type: RecommendationReportDto, nullable: true })
+  recommendations!: RecommendationReportDto | null;
 }
 
 export class PlatformAssistantTenantDto extends AssistantReportTotalsDto {
@@ -173,6 +250,20 @@ export class PlatformAssistantTenantDto extends AssistantReportTotalsDto {
   @ApiProperty() chatbotEnabled!: boolean;
   @ApiProperty({ description: 'Keluhan chat pada periode ini' })
   complaints!: number;
+  @ApiProperty({
+    type: () => RecommendationCoPurchaseStatusDto,
+    nullable: true,
+    description: 'Ambang pembelian bersama (90 hari terakhir)',
+  })
+  coPurchase!: RecommendationCoPurchaseStatusDto | null;
+}
+
+export class RecommendationCoPurchaseStatusDto {
+  @ApiProperty({ description: 'Pesanan berisi minimal 2 menu, 90 hari' })
+  multiItemOrders!: number;
+  @ApiProperty() threshold!: number;
+  @ApiProperty({ description: 'Pembelian bersama sudah dipakai mesin' })
+  active!: boolean;
 }
 
 export class PlatformComplaintCategoryCountsDto {
@@ -229,6 +320,12 @@ export class PlatformAssistantUsageResponseDto {
   intents!: AssistantIntentsDto | null;
   @ApiProperty({ type: PlatformComplaintsDto, description: 'Hari UTC' })
   complaints!: PlatformComplaintsDto;
+  @ApiProperty({
+    type: RecommendationReportDto,
+    nullable: true,
+    description: 'Agregat semua tenant aktif, hari UTC',
+  })
+  recommendations!: RecommendationReportDto | null;
   @ApiProperty({ type: [PlatformAssistantTenantDto] })
   tenants!: PlatformAssistantTenantDto[];
 }

@@ -121,37 +121,38 @@ type MasterData = {
 
 let cachedMasterData: MasterData | null = null;
 
-function loadMasterData(): MasterData {
-  if (cachedMasterData) return cachedMasterData;
+function findDataFile(fileName: string): string | null {
   const currentDir = dirname(fileURLToPath(import.meta.url));
   const candidatePaths = [
-    join(currentDir, 'data', 'master-data.json'),
-    join(
-      process.cwd(),
-      'src',
-      'database',
-      'factories',
-      'data',
-      'master-data.json',
-    ),
-    join(
-      process.cwd(),
-      'dist',
-      'database',
-      'factories',
-      'data',
-      'master-data.json',
-    ),
+    join(currentDir, 'data', fileName),
+    join(process.cwd(), 'src', 'database', 'factories', 'data', fileName),
+    join(process.cwd(), 'dist', 'database', 'factories', 'data', fileName),
   ];
-  for (const p of candidatePaths) {
-    if (existsSync(p)) {
-      cachedMasterData = JSON.parse(readFileSync(p, 'utf-8')) as MasterData;
-      return cachedMasterData;
-    }
+  return candidatePaths.find((p) => existsSync(p)) ?? null;
+}
+
+function loadMasterData(): MasterData {
+  if (cachedMasterData) return cachedMasterData;
+  const path = findDataFile('master-data.json');
+  if (path) {
+    cachedMasterData = JSON.parse(readFileSync(path, 'utf-8')) as MasterData;
+    return cachedMasterData;
   }
-  throw new Error(
-    `Master data file not found in candidates: ${candidatePaths.join(', ')}`,
-  );
+  throw new Error('Master data file master-data.json not found');
+}
+
+type RecommendationDraft = {
+  categoryRoles: Record<string, string>;
+  featured: string[];
+  companions: Record<string, string[]>;
+};
+
+/** Draf kurasi rekomendasi Banyu Bening (rencana-rekomendasi.md Fase R0); opsional. */
+function loadRecommendationDraft(): RecommendationDraft | null {
+  const path = findDataFile('recommendation-draft.json');
+  return path
+    ? (JSON.parse(readFileSync(path, 'utf-8')) as RecommendationDraft)
+    : null;
 }
 
 function id(seed: string, name: string): string {
@@ -575,6 +576,40 @@ export function createSeedDataset(
     updatedBy: context.ownerId,
   };
 
+  // Kurasi rekomendasi dirujuk lewat nama; nama yang tidak ada di katalog membatalkan seed.
+  const draft = loadRecommendationDraft();
+  const menuIdByName = new Map(menu.map((item) => [item.name, item.id]));
+  const menuIdOf = (name: string) => {
+    const menuId = menuIdByName.get(name);
+    if (!menuId)
+      throw new Error(`Draf rekomendasi merujuk menu tidak dikenal: ${name}`);
+    return menuId;
+  };
+  const recommendationCategoryRoles = Object.entries(
+    draft?.categoryRoles ?? {},
+  ).map(([name, role]) => {
+    const categoryId = categoryIdMap.get(name);
+    if (!categoryId)
+      throw new Error(
+        `Draf rekomendasi merujuk kategori tidak dikenal: ${name}`,
+      );
+    return { tenantId: context.tenantId, categoryId, role };
+  });
+  const recommendationFeatured = (draft?.featured ?? []).map((name) => ({
+    tenantId: context.tenantId,
+    menuItemId: menuIdOf(name),
+  }));
+  const recommendationCompanions = Object.entries(
+    draft?.companions ?? {},
+  ).flatMap(([name, companions]) =>
+    companions.map((companion, index) => ({
+      tenantId: context.tenantId,
+      menuItemId: menuIdOf(name),
+      companionMenuItemId: menuIdOf(companion),
+      position: index + 1,
+    })),
+  );
+
   return {
     tenant,
     restaurantInfo,
@@ -592,6 +627,9 @@ export function createSeedDataset(
     stockBatches,
     stockLedgerEntries,
     taxRates,
+    recommendationCategoryRoles,
+    recommendationFeatured,
+    recommendationCompanions,
   };
 }
 

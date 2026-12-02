@@ -349,6 +349,11 @@ export class PublicOrderService {
       const chatSessionId = staffContext
         ? null
         : await this.chatSessionId(input.chatSessionToken, table);
+      const recommendationIds = await validRecommendationIds(
+        manager,
+        table.tenantId,
+        input.items,
+      );
       const order = manager.getRepository(OrderEntity).create({
         id: orderId,
         tenantId: table.tenantId,
@@ -362,6 +367,9 @@ export class PublicOrderService {
         createdBy: staffContext?.actor.id ?? null,
         sourceOrderId: staffContext?.sourceOrderId ?? null,
         chatSessionId,
+        recommendationSession: staffContext
+          ? null
+          : (input.recommendationSession ?? null),
         status: OrderStatus.PENDING_PAYMENT,
         paymentMethod,
         paymentStatus,
@@ -439,6 +447,7 @@ export class PublicOrderService {
             inventoryTracked: snapshot.inventoryTracked,
             actualHpp: null,
             hppComplete: null,
+            recommendationRequestId: recommendationIds[index] ?? null,
           }),
         );
         await this.inventoryService.saveOrderRequirementSnapshots(
@@ -657,4 +666,44 @@ export class PublicOrderService {
       .update(JSON.stringify(normalized))
       .digest('hex');
   }
+}
+
+/**
+ * Id rekomendasi per baris, hanya bila permintaan itu milik tenant ini dan memang
+ * menawarkan menu tersebut; selain itu null (atribusi diabaikan, pesanan tetap dibuat).
+ * Membaca tabel rekomendasi langsung agar modul pesanan tidak bergantung ke modul itu.
+ */
+export async function validRecommendationIds(
+  manager: EntityManager,
+  tenantId: string,
+  items: Array<{
+    menuItemId: string;
+    recommendationRequestId?: string | undefined;
+  }>,
+): Promise<Array<string | null>> {
+  const requested = [
+    ...new Set(
+      items.flatMap((item) =>
+        item.recommendationRequestId ? [item.recommendationRequestId] : [],
+      ),
+    ),
+  ];
+  if (!requested.length) return items.map(() => null);
+  const rows = (await manager.query(
+    `SELECT "id", "items" FROM "recommendation_requests"
+     WHERE "tenant_id" = $1 AND "id" = ANY($2::uuid[]) AND "holdout" = false`,
+    [tenantId, requested],
+  )) as Array<{ id: string; items: Array<{ menuItemId: string }> }>;
+  const offered = new Map(
+    rows.map((row) => [
+      row.id,
+      new Set(row.items.map((item) => item.menuItemId)),
+    ]),
+  );
+  return items.map((item) =>
+    item.recommendationRequestId &&
+    offered.get(item.recommendationRequestId)?.has(item.menuItemId)
+      ? item.recommendationRequestId
+      : null,
+  );
 }

@@ -21,6 +21,7 @@ import { TrustedIngressMiddleware } from './tenancy/trusted-ingress.middleware.j
 import { PlatformModule } from './platform/platform.module.js';
 import { ChatbotModule } from './chatbot/chatbot.module.js';
 import { ComplaintsModule } from './complaints/complaints.module.js';
+import { RecommendationModule } from './recommendation/recommendation.module.js';
 import { ReportingModule } from './reporting/reporting.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
 import { MidtransModule } from './integrations/midtrans/midtrans.module.js';
@@ -102,6 +103,7 @@ import { WebhooksModule } from './webhooks/webhooks.module.js';
     InventoryModule,
     ChatbotModule,
     ComplaintsModule,
+    RecommendationModule,
     ReportingModule,
     ReviewsModule,
     HealthModule,

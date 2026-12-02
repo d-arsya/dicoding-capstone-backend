@@ -7,6 +7,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -27,6 +28,12 @@ import {
   type ReportComplaintsInput,
 } from '../complaints/complaint.schemas.js';
 import { ComplaintsService } from '../complaints/complaints.service.js';
+import { RecommendationResponseDto } from '../recommendation/recommendation-response.dto.js';
+import { RecommendationService } from '../recommendation/recommendation.service.js';
+import {
+  chatbotRecommendationQuerySchema,
+  type ChatbotRecommendationQuery,
+} from '../recommendation/recommendation.schemas.js';
 import { tableTokenParamsSchema } from '../orders/order.schemas.js';
 import { ChatSessionService } from './chat-session.service.js';
 import { ChatbotServiceGuard } from './chatbot-service.guard.js';
@@ -118,7 +125,28 @@ export class InternalChatbotController {
   constructor(
     private readonly chatbotService: ChatbotService,
     private readonly complaints: ComplaintsService,
+    private readonly recommendations: RecommendationService,
   ) {}
+
+  @Get('recommendations')
+  @Header('Cache-Control', 'no-store')
+  @ApiEnvelopeResponse(RecommendationResponseDto)
+  @ApiOperation({
+    operationId: 'getChatbotRecommendations',
+    summary: 'Recommend menu items for the chatbot with the latest cart',
+  })
+  getRecommendations(
+    @Req() request: ChatbotRequest,
+    @Query({ schema: chatbotRecommendationQuerySchema })
+    query: ChatbotRecommendationQuery,
+  ) {
+    // Tenant dari token sesi chat; isi keranjang hanya id menu.
+    const { tenant } = request.chatSession as ChatSession;
+    return this.recommendations.recommend(
+      { tenantId: tenant.id, timezone: tenant.timezone },
+      { surface: query.surface, cart: query.cart },
+    );
+  }
 
   @Get('context')
   @Header('Cache-Control', 'no-store')

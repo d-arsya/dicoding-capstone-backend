@@ -1,0 +1,223 @@
+{
+  "_catatan": "Draf dari rekomendasi-draf/ (rencana-rekomendasi.md Fase R0), belum divalidasi pemilik. Ganti isi file ini setelah validasi.",
+  "categoryRoles": {
+    "Minuman Standar": "minuman",
+    "Alacarte": "utama",
+    "Snack": "pendamping",
+    "Bihun": "utama",
+    "Sayuran": "pendamping",
+    "Hotplate": "utama",
+    "Kemasan Take Away": "lainnya",
+    "FREE": "lainnya",
+    "Gurame": "utama",
+    "Juice": "minuman",
+    "Minuman Jumbo": "lainnya",
+    "Makanan": "lainnya",
+    "Minuman Teko": "minuman",
+    "Kwetiau": "utama",
+    "Lele": "utama",
+    "Soda": "minuman",
+    "Mie": "utama",
+    "Aneka Nasi": "utama",
+    "Nasi Goreng": "utama",
+    "Nila": "utama",
+    "Paket Ber 5": "paket",
+    "Paket Personal": "paket",
+    "Sambal": "sambal",
+    "Sapo Tahu": "utama",
+    "Saus": "lainnya",
+    "Soto": "utama"
+  },
+  "featured": [
+    "Gurame Bakar Spesial",
+    "Nasi Goreng Banyu Bening Hotplate",
+    "Cap Cay Spesial Banyu Bening",
+    "Soto Ayam Banyu Bening",
+    "Fuyung Hai Spesial BB",
+    "Paket Santuy"
+  ],
+  "companions": {
+    "Gurame Bakar Madu": [
+      "Nasi Bakul Tanggung",
+      "Lalapan",
+      "Sambal Terasi",
+      "Cha Kangkung",
+      "Jeruk Teko"
+    ],
+    "Gurame Goreng": [
+      "Nasi Putih",
+      "Sambal Bawang",
+      "Lalapan",
+      "Tumis Kangkung",
+      "Teh"
+    ],
+    "Gurame Bakar Spesial": [
+      "Nasi Bakul Tanggung",
+      "Lalapan",
+      "Sambal Terasi",
+      "Sayur Asem",
+      "Jeruk Teko"
+    ],
+    "Nila Bakar Madu": [
+      "Nasi Putih",
+      "Lalapan",
+      "Sambal Terasi",
+      "Sayur Asem",
+      "Jeruk"
+    ],
+    "Nila Goreng": [
+      "Nasi Putih",
+      "Sambal Bawang",
+      "Lalapan",
+      "Tempe Goreng",
+      "Teh"
+    ],
+    "Lele Goreng": [
+      "Nasi Putih",
+      "Sambal Terasi",
+      "Lalapan",
+      "Tempe Penyet",
+      "Teh"
+    ],
+    "Lele Bakar Manis": [
+      "Nasi Putih",
+      "Sambal Terasi",
+      "Lalapan",
+      "Jeruk"
+    ],
+    "Ayam Bakar Tok": [
+      "Nasi Putih",
+      "Sambal Terasi",
+      "Lalapan",
+      "Tahu Goreng",
+      "Teh"
+    ],
+    "Ayam Goreng Kremezz Tok": [
+      "Nasi Putih",
+      "Sambal Bawang",
+      "Lalapan",
+      "Jeruk"
+    ],
+    "Cumi Asam Manis": [
+      "Nasi Putih",
+      "Cap Cay Spesial Banyu Bening",
+      "Lemon Tea"
+    ],
+    "Udang Asam Pedas": [
+      "Nasi Putih",
+      "Cha Kangkung",
+      "Lemon Tea"
+    ],
+    "Fuyung Hai Spesial BB": [
+      "Nasi Putih",
+      "Cap Cay Spesial Banyu Bening",
+      "Teh"
+    ],
+    "Nasi Goreng Ayam": [
+      "Kerupuk",
+      "Telur Ceplok",
+      "Teh",
+      "Jeruk"
+    ],
+    "Nasi Goreng Banyu Bening Hotplate": [
+      "Kerupuk",
+      "Lemon Tea",
+      "Jamur Crispy"
+    ],
+    "Mie Goreng Ayam": [
+      "Kerupuk",
+      "Telur Ceplok",
+      "Teh",
+      "Jeruk"
+    ],
+    "Mie Kuah Ayam": [
+      "Kerupuk",
+      "Teh",
+      "Jeruk Nipis"
+    ],
+    "Kwetiau Goreng Seafood": [
+      "Kerupuk",
+      "Lemon Tea",
+      "Jeruk"
+    ],
+    "Bihun Goreng Ayam": [
+      "Kerupuk",
+      "Teh",
+      "Jeruk"
+    ],
+    "Crispy Chicken Rice Hotplate": [
+      "Lemon Tea",
+      "French Fries",
+      "Lychee Tea"
+    ],
+    "Sig. Beef Rice Hotplate": [
+      "Lemon Tea",
+      "Jamur Crispy",
+      "Lychee Tea"
+    ],
+    "Sapo Tahu Seafood Hotplate": [
+      "Nasi Putih",
+      "Lemon Tea",
+      "Teh"
+    ],
+    "Soto Ayam Banyu Bening": [
+      "Nasi Putih",
+      "Tempe Goreng",
+      "Kerupuk",
+      "Teh",
+      "Jeruk"
+    ],
+    "Nasi Ayam Bakar": [
+      "Sambal Terasi",
+      "Tahu Goreng",
+      "Teh",
+      "Jeruk"
+    ],
+    "Paket Ayam Bakar": [
+      "Jeruk",
+      "Lemon Tea",
+      "Pisang Goreng Coklat"
+    ],
+    "Paket Lele": [
+      "Teh",
+      "Jeruk",
+      "Tempe Goreng"
+    ],
+    "Paket Santuy": [
+      "Teh Teko",
+      "Jeruk Teko",
+      "Mix Platter",
+      "Kerupuk Prasmanan"
+    ],
+    "Paket Bar-Bar": [
+      "Teh Jumbo",
+      "Jeruk Jumbo",
+      "Mix Platter",
+      "Kerupuk Prasmanan"
+    ],
+    "Teh": [
+      "Pisang Goreng Ori",
+      "Mendoan",
+      "Bakwan Sayur"
+    ],
+    "Kopi Hitam": [
+      "Pisang Goreng Coklat",
+      "Singkong Keju",
+      "Mendoan"
+    ],
+    "Juice Alpukat": [
+      "Pisang Goreng Coklat",
+      "French Fries"
+    ],
+    "French Fries": [
+      "Lemon Tea",
+      "Soda Gembira",
+      "Saus Barbeque"
+    ],
+    "Mix Platter": [
+      "Teh Teko",
+      "Jeruk Teko",
+      "Lemon Tea"
+    ]
+  }
+}
