@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { OrderStatus } from '../orders/entities/order.entity.js';
+import { CO_PURCHASE_MIN_ORDERS } from './recommendation-signals.service.js';
 
 /** Selisih kelompok baru ditampilkan bila tiap kelompok punya pesanan sebanyak ini. */
 export const MIN_ORDERS_PER_GROUP = 100;
@@ -150,6 +151,34 @@ export class RecommendationReportService {
       },
       comparison: compare(groups),
     };
+  }
+
+  /**
+   * Status ambang pembelian bersama per tenant (rencana-rekomendasi.md R5): pesanan
+   * berisi >= 2 menu dalam 90 hari terakhir, dengan definisi yang sama seperti sinyal.
+   */
+  async coPurchaseStatus(tenantIds: string[]) {
+    if (!tenantIds.length) return [];
+    const rows = (await this.dataSource.query(
+      `SELECT o."tenant_id"::text AS "tenantId", count(*)::int AS "orders"
+       FROM "orders" o
+       WHERE o."tenant_id" = ANY($1::uuid[]) AND o."status" = ANY($2::order_status[])
+         AND o."created_at" >= now() - interval '90 days'
+         AND (SELECT count(DISTINCT i."menu_item_id") FROM "order_items" i
+              WHERE i."order_id" = o."id" AND i."tenant_id" = o."tenant_id") >= 2
+       GROUP BY 1`,
+      [tenantIds, SOLD_STATUSES],
+    )) as Array<{ tenantId: string; orders: number }>;
+    const byTenant = new Map(rows.map((row) => [row.tenantId, row.orders]));
+    return tenantIds.map((tenantId) => {
+      const multiItemOrders = byTenant.get(tenantId) ?? 0;
+      return {
+        tenantId,
+        multiItemOrders,
+        threshold: CO_PURCHASE_MIN_ORDERS,
+        active: multiItemOrders >= CO_PURCHASE_MIN_ORDERS,
+      };
+    });
   }
 }
 

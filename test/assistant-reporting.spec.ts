@@ -322,7 +322,10 @@ function service(options: {
     service: new AssistantReportingService(
       dataSource as never,
       metrics as never,
-      { report: vi.fn().mockResolvedValue(null) } as never,
+      {
+        report: vi.fn().mockResolvedValue(null),
+        coPurchaseStatus: vi.fn().mockResolvedValue([]),
+      } as never,
     ),
     metrics,
     query,

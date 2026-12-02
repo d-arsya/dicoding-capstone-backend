@@ -171,6 +171,13 @@ export class AssistantReportingService {
       });
     const current = await this.platformWindow(range, tenants);
     const complaints = await this.platformComplaints(range, tenants);
+    const coPurchase = new Map(
+      (
+        await this.recommendations.coPurchaseStatus(
+          tenants.map((tenant) => tenant.id),
+        )
+      ).map(({ tenantId, ...status }) => [tenantId, status]),
+    );
 
     // Pembanding hanya bila datanya masih tersimpan (rentang <= 15 hari).
     const length = dates(range).length;
@@ -216,6 +223,7 @@ export class AssistantReportingService {
       tenants: current.rows.map((row) => ({
         ...row,
         complaints: complaints.byTenant.get(row.tenantId) ?? 0,
+        coPurchase: coPurchase.get(row.tenantId) ?? null,
       })),
     };
   }

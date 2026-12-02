@@ -131,6 +131,23 @@ describe.skipIf(!databaseUrl)('recommendation report (Postgres)', () => {
         ciHigh: 1,
       });
 
+      // 100 pesanan berisi 2 menu: belum mencapai ambang 300 pembelian bersama.
+      const otherTenant = randomUUID();
+      expect(
+        await new RecommendationReportService(dataSource).coPurchaseStatus([
+          tenantId,
+          otherTenant,
+        ]),
+      ).toEqual([
+        { tenantId, multiItemOrders: 100, threshold: 300, active: false },
+        {
+          tenantId: otherTenant,
+          multiItemOrders: 0,
+          threshold: 300,
+          active: false,
+        },
+      ]);
+
       // Tenant lain tidak melihat apa pun dari tenant ini.
       const other = await new RecommendationReportService(dataSource).report(
         [randomUUID()],
