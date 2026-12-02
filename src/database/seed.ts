@@ -145,6 +145,9 @@ try {
       'purchase_items',
       'purchases',
       'ingredients',
+      'recommendation_companions',
+      'recommendation_featured_items',
+      'recommendation_category_roles',
       'menu_option_choices',
       'menu_option_groups',
       'menu_items',
@@ -252,6 +255,25 @@ try {
         'is_available',
       ],
       dataset.menu,
+    );
+
+    await insertBatch(
+      manager,
+      'recommendation_category_roles',
+      ['tenant_id', 'category_id', 'role'],
+      dataset.recommendationCategoryRoles,
+    );
+    await insertBatch(
+      manager,
+      'recommendation_featured_items',
+      ['tenant_id', 'menu_item_id'],
+      dataset.recommendationFeatured,
+    );
+    await insertBatch(
+      manager,
+      'recommendation_companions',
+      ['tenant_id', 'menu_item_id', 'companion_menu_item_id', 'position'],
+      dataset.recommendationCompanions,
     );
 
     await insertBatch(
