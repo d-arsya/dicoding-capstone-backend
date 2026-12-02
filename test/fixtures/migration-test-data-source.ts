@@ -19,6 +19,7 @@ import { AllowCustomerQrisPendingPayment20261127133000 } from '../../src/databas
 import { AddPaymentMdrSnapshots20261127150000 } from '../../src/database/migrations/20261127150000-AddPaymentMdrSnapshots.js';
 import { CreateChatComplaints20261201100000 } from '../../src/database/migrations/20261201100000-CreateChatComplaints.js';
 import { CreateRecommendationSettings20261202100000 } from '../../src/database/migrations/20261202100000-CreateRecommendationSettings.js';
+import { CreateRecommendationTracking20261202110000 } from '../../src/database/migrations/20261202110000-CreateRecommendationTracking.js';
 
 export const authMigrations = [CreateAuthTables20261110120000];
 export const masterDataMigrations = [
@@ -81,6 +82,10 @@ export const chatComplaintsMigrations = [
 export const recommendationMigrations = [
   ...chatComplaintsMigrations,
   CreateRecommendationSettings20261202100000,
+];
+export const recommendationTrackingMigrations = [
+  ...recommendationMigrations,
+  CreateRecommendationTracking20261202110000,
 ];
 
 export async function createMigrationTestDataSource(

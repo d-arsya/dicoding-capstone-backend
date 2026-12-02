@@ -111,8 +111,14 @@ export class RecommendationService {
       PROACTIVE_SURFACES.has(input.surface) &&
       input.sessionKey &&
       inHoldout(tenant.tenantId, input.sessionKey)
-    )
+    ) {
+      await this.record(tenant.tenantId, requestId, input, mealTime, {
+        holdout: true,
+        fallback: false,
+        items: [],
+      });
       return { requestId, holdout: true, mealTime, items: [] };
+    }
 
     const signals = await this.signals.forTenant(
       tenant.tenantId,
@@ -124,6 +130,7 @@ export class RecommendationService {
       source: RecommendationSource;
       anchor: string | null;
     }>;
+    let usedFallback = false;
     try {
       const response = await this.client.recommend({
         tenantId: tenant.tenantId,
@@ -161,6 +168,7 @@ export class RecommendationService {
         reason: error.message,
       });
       items = fallback(signals, input.cart, mealTime, limit);
+      usedFallback = true;
     }
 
     // Ketersediaan bisa berubah sejak layanan AI menyusun daftar: saring ulang.
@@ -168,17 +176,62 @@ export class RecommendationService {
       signals.catalog.filter((item) => item.available).map((item) => item.id),
     );
     const excluded = new Set([...input.cart, input.anchor]);
-    return {
-      requestId,
+    const served = items
+      .filter(
+        (item) =>
+          available.has(item.menuItemId) && !excluded.has(item.menuItemId),
+      )
+      .slice(0, limit);
+    await this.record(tenant.tenantId, requestId, input, mealTime, {
       holdout: false,
-      mealTime,
-      items: items
-        .filter(
-          (item) =>
-            available.has(item.menuItemId) && !excluded.has(item.menuItemId),
-        )
-        .slice(0, limit),
-    };
+      fallback: usedFallback,
+      items: served,
+    });
+    return { requestId, holdout: false, mealTime, items: served };
+  }
+
+  /**
+   * Daftar yang dilayani disimpan agar event dan atribusi pesanan bisa divalidasi;
+   * kegagalan menyimpan tidak boleh menggagalkan rekomendasi.
+   */
+  private async record(
+    tenantId: string,
+    requestId: string,
+    input: RecommendationInput,
+    mealTime: MealTime,
+    result: {
+      holdout: boolean;
+      fallback: boolean;
+      items: Array<{
+        menuItemId: string;
+        source: string;
+        anchor: string | null;
+      }>;
+    },
+  ) {
+    try {
+      await this.dataSource.query(
+        `INSERT INTO "recommendation_requests"
+           ("id", "tenant_id", "surface", "session_key", "holdout", "fallback", "meal_time", "items")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
+        [
+          requestId,
+          tenantId,
+          input.surface,
+          input.sessionKey ?? null,
+          result.holdout,
+          result.fallback,
+          mealTime,
+          JSON.stringify(result.items),
+        ],
+      );
+    } catch (error) {
+      this.logger.error({
+        msg: 'recommendation_record_failed',
+        tenantId,
+        error: error instanceof Error ? error.name : 'unknown',
+      });
+    }
   }
 }
 

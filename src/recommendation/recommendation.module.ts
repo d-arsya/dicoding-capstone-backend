@@ -7,6 +7,7 @@ import {
   RecommendationSettingsController,
 } from './recommendation.controller.js';
 import { RecommendationClient } from './recommendation.client.js';
+import { RecommendationEventsService } from './recommendation-events.service.js';
 import { RecommendationService } from './recommendation.service.js';
 import { RecommendationSettingsService } from './recommendation-settings.service.js';
 import { RecommendationSignalsService } from './recommendation-signals.service.js';
@@ -23,6 +24,7 @@ import { RecommendationSignalsService } from './recommendation-signals.service.j
     RecommendationSignalsService,
     RecommendationClient,
     RecommendationService,
+    RecommendationEventsService,
   ],
   exports: [RecommendationService],
 })

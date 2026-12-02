@@ -61,3 +61,10 @@ export class RecommendationResponseDto {
   @ApiProperty({ enum: ['pagi', 'siang', 'sore', 'malam'] }) mealTime!: string;
   @ApiProperty({ type: [RecommendedMenuDto] }) items!: RecommendedMenuDto[];
 }
+
+export class RecommendationEventsResponseDto {
+  @ApiProperty({
+    description: 'Event baru yang tercatat (ulangan tidak dihitung)',
+  })
+  recorded!: number;
+}

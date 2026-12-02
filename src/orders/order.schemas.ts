@@ -19,6 +19,8 @@ const orderItemSchema = z.object({
   quantity: z.number().int().min(1).max(20),
   note: z.string().trim().max(200).optional(),
   optionChoiceIds: z.array(z.uuid()).max(50).default([]),
+  // Daftar rekomendasi asal baris; tidak valid berarti diabaikan, bukan ditolak.
+  recommendationRequestId: z.uuid().optional(),
 });
 
 export const orderItemsSchema = z
@@ -41,6 +43,12 @@ export const createOrderSchema = z.object({
   items: orderItemsSchema,
   // Token sesi chat untuk atribusi; tidak valid berarti diabaikan, bukan ditolak.
   chatSessionToken: z.string().max(2048).optional(),
+  // Id acak per tab halaman menu, untuk membandingkan kelompok rekomendasi dan holdout.
+  recommendationSession: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_-]{8,64}$/)
+    .optional(),
 });
 
 export const tableTokenParamsSchema = z.object({

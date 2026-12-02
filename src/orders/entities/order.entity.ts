@@ -84,6 +84,15 @@ export class OrderEntity extends TenantOwnedEntity {
   @Column({ name: 'chat_session_id', type: 'uuid', nullable: true })
   chatSessionId!: string | null;
 
+  /** Id sesi tab halaman menu untuk membandingkan kelompok rekomendasi dan holdout. */
+  @Column({
+    name: 'recommendation_session',
+    type: 'varchar',
+    length: 64,
+    nullable: true,
+  })
+  recommendationSession!: string | null;
+
   @Column({ type: 'enum', enum: OrderStatus, enumName: 'order_status' })
   status!: OrderStatus;
 

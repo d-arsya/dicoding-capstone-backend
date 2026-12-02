@@ -61,6 +61,10 @@ export class OrderItemEntity extends TenantOwnedEntity {
   @Column({ name: 'hpp_complete', type: 'boolean', nullable: true })
   hppComplete!: boolean | null;
 
+  /** Daftar rekomendasi asal baris ini, bila pelanggan menambahkannya dari rekomendasi. */
+  @Column({ name: 'recommendation_request_id', type: 'uuid', nullable: true })
+  recommendationRequestId!: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 }

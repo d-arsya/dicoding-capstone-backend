@@ -3,24 +3,28 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
   Param,
   Patch,
+  Post,
   Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { CurrentUser, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, Roles, SkipCsrf } from '../auth/auth.decorators.js';
 import { AuthGuard, RolesGuard, SessionGuard } from '../auth/auth.guards.js';
 import { UserRole, type AuthenticatedUser } from '../auth/auth.types.js';
 import { ApiEnvelopeResponse } from '../common/api-response.swagger.js';
 import { requestContext } from '../observability/request-context.js';
 import { tableTokenParamsSchema } from '../orders/order.schemas.js';
 import {
+  RecommendationEventsResponseDto,
   RecommendationResponseDto,
   RecommendationSettingsResponseDto,
 } from './recommendation-response.dto.js';
+import { RecommendationEventsService } from './recommendation-events.service.js';
 import { RecommendationSettingsService } from './recommendation-settings.service.js';
 import { RecommendationService } from './recommendation.service.js';
 import {
@@ -28,11 +32,13 @@ import {
   categoryRoleSchema,
   menuRecommendationSchema,
   publicRecommendationQuerySchema,
+  recommendationEventsSchema,
   recommendationIdParamsSchema,
   type CashierRecommendationQuery,
   type CategoryRoleInput,
   type MenuRecommendationInput,
   type PublicRecommendationQuery,
+  type RecommendationEventsInput,
 } from './recommendation.schemas.js';
 
 /**
@@ -93,7 +99,28 @@ export class RecommendationSettingsController {
 @ApiTags('Public Recommendations')
 @Controller('public/tables')
 export class PublicRecommendationController {
-  constructor(private readonly recommendations: RecommendationService) {}
+  constructor(
+    private readonly recommendations: RecommendationService,
+    private readonly events: RecommendationEventsService,
+  ) {}
+
+  @Post(':tableToken/recommendations/events')
+  @SkipCsrf()
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiEnvelopeResponse(RecommendationEventsResponseDto)
+  @ApiOperation({
+    operationId: 'recordRecommendationEvents',
+    summary: 'Record impressions, clicks, and add-to-cart of recommendations',
+  })
+  async recordEvents(
+    @Param({ schema: tableTokenParamsSchema }) params: { tableToken: string },
+    @Body({ schema: recommendationEventsSchema })
+    input: RecommendationEventsInput,
+  ) {
+    const tenant = await this.recommendations.tenantForTable(params.tableToken);
+    return this.events.record(tenant.tenantId, input);
+  }
 
   @Get(':tableToken/recommendations')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })

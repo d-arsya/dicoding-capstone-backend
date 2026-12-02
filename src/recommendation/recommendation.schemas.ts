@@ -83,3 +83,19 @@ export const cashierRecommendationQuerySchema = z.object({
 export type CashierRecommendationQuery = z.infer<
   typeof cashierRecommendationQuerySchema
 >;
+
+export const recommendationEventsSchema = z.object({
+  events: z
+    .array(
+      z.object({
+        requestId: z.uuid(),
+        menuItemId: z.uuid(),
+        type: z.enum(['tampil', 'klik', 'tambah']),
+      }),
+    )
+    .min(1)
+    .max(50),
+});
+export type RecommendationEventsInput = z.infer<
+  typeof recommendationEventsSchema
+>;
