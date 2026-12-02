@@ -30,3 +30,34 @@ export class RecommendationSettingsResponseDto {
   })
   menuNames!: Record<string, string>;
 }
+
+export class RecommendedMenuDto {
+  @ApiProperty({ format: 'uuid' }) menuItemId!: string;
+  @ApiProperty({
+    enum: [
+      'kurasi',
+      'pembelian_bersama',
+      'kategori',
+      'terlaris',
+      'andalan',
+      'terlaris_cadangan',
+    ],
+    description: 'Dasar teks alasan di kartu (rencana-rekomendasi.md 4.3)',
+  })
+  source!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Menu acuan untuk alasan "Cocok dengan ..."',
+  })
+  anchor!: string | null;
+}
+
+export class RecommendationResponseDto {
+  @ApiProperty({ format: 'uuid', description: 'Dipakai untuk mencatat event' })
+  requestId!: string;
+  @ApiProperty({ description: 'Sesi kelompok pembanding: daftar kosong' })
+  holdout!: boolean;
+  @ApiProperty({ enum: ['pagi', 'siang', 'sore', 'malam'] }) mealTime!: string;
+  @ApiProperty({ type: [RecommendedMenuDto] }) items!: RecommendedMenuDto[];
+}

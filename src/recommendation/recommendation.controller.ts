@@ -6,22 +6,33 @@ import {
   Param,
   Patch,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import { AuthGuard, RolesGuard, SessionGuard } from '../auth/auth.guards.js';
 import { UserRole, type AuthenticatedUser } from '../auth/auth.types.js';
 import { ApiEnvelopeResponse } from '../common/api-response.swagger.js';
 import { requestContext } from '../observability/request-context.js';
-import { RecommendationSettingsResponseDto } from './recommendation-response.dto.js';
-import { RecommendationSettingsService } from './recommendation-settings.service.js';
+import { tableTokenParamsSchema } from '../orders/order.schemas.js';
 import {
+  RecommendationResponseDto,
+  RecommendationSettingsResponseDto,
+} from './recommendation-response.dto.js';
+import { RecommendationSettingsService } from './recommendation-settings.service.js';
+import { RecommendationService } from './recommendation.service.js';
+import {
+  cashierRecommendationQuerySchema,
   categoryRoleSchema,
   menuRecommendationSchema,
+  publicRecommendationQuerySchema,
   recommendationIdParamsSchema,
+  type CashierRecommendationQuery,
   type CategoryRoleInput,
   type MenuRecommendationInput,
+  type PublicRecommendationQuery,
 } from './recommendation.schemas.js';
 
 /**
@@ -75,6 +86,64 @@ export class RecommendationSettingsController {
     @Body({ schema: menuRecommendationSchema }) input: MenuRecommendationInput,
   ) {
     return this.settings.setMenu(actor, params.id, input, requestId());
+  }
+}
+
+/** Rekomendasi untuk pelanggan di halaman menu QR; tenant dari token meja. */
+@ApiTags('Public Recommendations')
+@Controller('public/tables')
+export class PublicRecommendationController {
+  constructor(private readonly recommendations: RecommendationService) {}
+
+  @Get(':tableToken/recommendations')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @ApiEnvelopeResponse(RecommendationResponseDto)
+  @ApiOperation({
+    operationId: 'getPublicRecommendations',
+    summary: 'Recommend menu items for the QR menu page or cart',
+  })
+  async get(
+    @Param({ schema: tableTokenParamsSchema }) params: { tableToken: string },
+    @Query({ schema: publicRecommendationQuerySchema })
+    query: PublicRecommendationQuery,
+  ) {
+    const tenant = await this.recommendations.tenantForTable(params.tableToken);
+    return this.recommendations.recommend(tenant, {
+      surface: query.surface,
+      cart: query.cart,
+      anchor: query.anchor,
+      sessionKey: query.session,
+    });
+  }
+}
+
+/** Saran tambahan saat kasir menginput pesanan baru atau tambahan. */
+@ApiTags('Cashier Recommendations')
+@ApiCookieAuth('access_token')
+@UseGuards(AuthGuard, SessionGuard, RolesGuard)
+@Roles(UserRole.CASHIER, UserRole.OWNER, UserRole.ADMIN)
+@Controller('cashier/recommendations')
+export class CashierRecommendationController {
+  constructor(private readonly recommendations: RecommendationService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  @ApiEnvelopeResponse(RecommendationResponseDto)
+  @ApiOperation({
+    operationId: 'getCashierRecommendations',
+    summary: 'Recommend add-ons for the order being entered by the cashier',
+  })
+  async get(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query({ schema: cashierRecommendationQuerySchema })
+    query: CashierRecommendationQuery,
+  ) {
+    const tenant = await this.recommendations.tenantById(actor.tenantId);
+    return this.recommendations.recommend(tenant, {
+      surface: 'kasir',
+      cart: query.cart,
+    });
   }
 }
 

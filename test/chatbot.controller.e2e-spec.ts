@@ -16,6 +16,7 @@ import { ChatbotService } from '../src/chatbot/chatbot.service.js';
 import { ApiExceptionFilter } from '../src/common/api-exception.filter.js';
 import { ApiResponseInterceptor } from '../src/common/api-response.interceptor.js';
 import { ComplaintsService } from '../src/complaints/complaints.service.js';
+import { RecommendationService } from '../src/recommendation/recommendation.service.js';
 
 const TABLE_TOKEN = 'table-token'.padEnd(48, 't');
 const SERVICE_TOKEN = 'chatbot-service-token-0123456789abcdef';
@@ -30,6 +31,7 @@ describe('chatbot controllers (HTTP)', () => {
   };
   const chatbotService = { getContext: vi.fn() };
   const complaints = { report: vi.fn() };
+  const recommendations = { recommend: vi.fn() };
 
   beforeEach(async () => {
     const module = await Test.createTestingModule({
@@ -39,6 +41,7 @@ describe('chatbot controllers (HTTP)', () => {
         { provide: ChatSessionService, useValue: chatSessions },
         { provide: ChatbotService, useValue: chatbotService },
         { provide: ComplaintsService, useValue: complaints },
+        { provide: RecommendationService, useValue: recommendations },
         {
           provide: ConfigService,
           useValue: { get: () => SERVICE_TOKEN },
@@ -56,8 +59,14 @@ describe('chatbot controllers (HTTP)', () => {
     });
     chatSessions.resolve.mockResolvedValue({
       sessionId: 'session',
-      tenant: { id: 'tenant' },
+      tenant: { id: 'tenant', timezone: 'Asia/Jakarta' },
       table: { id: 'table' },
+    });
+    recommendations.recommend.mockResolvedValue({
+      requestId: 'req',
+      holdout: false,
+      mealTime: 'siang',
+      items: [],
     });
     chatSessions.fetchHistory.mockResolvedValue({ pesan: [] });
     chatSessions.streamMessage.mockImplementation(
@@ -166,7 +175,7 @@ describe('chatbot controllers (HTTP)', () => {
     expect(chatSessions.resolve).toHaveBeenCalledWith('jwt');
     expect(chatbotService.getContext).toHaveBeenCalledWith({
       sessionId: 'session',
-      tenant: { id: 'tenant' },
+      tenant: { id: 'tenant', timezone: 'Asia/Jakarta' },
       table: { id: 'table' },
     });
   });
@@ -211,5 +220,25 @@ describe('chatbot controllers (HTTP)', () => {
       });
     expect(invalid.status).toBe(400);
     expect(complaints.report).not.toHaveBeenCalled();
+  });
+
+  it('recommends for the chatbot with the tenant from the session token', async () => {
+    const cart = '11111111-1111-4111-8111-111111111111';
+    const response = await request(application.getHttpServer())
+      .get(
+        `/internal/chatbot/recommendations?surface=chat_tambahan&cart=${cart}`,
+      )
+      .set('X-Service-Token', SERVICE_TOKEN)
+      .set('Authorization', 'Bearer jwt');
+
+    expect(response.status).toBe(200);
+    expect(recommendations.recommend).toHaveBeenCalledWith(
+      { tenantId: 'tenant', timezone: 'Asia/Jakarta' },
+      { surface: 'chat_tambahan', cart: [cart] },
+    );
+    const unauthorized = await request(application.getHttpServer())
+      .get('/internal/chatbot/recommendations?surface=chat')
+      .set('Authorization', 'Bearer jwt');
+    expect(unauthorized.status).toBe(401);
   });
 });
