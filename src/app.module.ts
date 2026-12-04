@@ -79,14 +79,24 @@ import { WebhooksModule } from './webhooks/webhooks.module.js';
         },
       }),
     }),
-    ThrottlerModule.forRoot({
-      throttlers: [{ name: 'default', ttl: 60_000, limit: 100 }],
-      getTracker: (request) => {
-        const email =
-          typeof request.body?.email === 'string'
-            ? request.body.email.toLowerCase()
-            : 'anonymous';
-        return `${request.ip ?? 'unknown'}:${email}`;
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<AppEnv, true>) => {
+        const isProd = config.get('NODE_ENV', { infer: true }) === 'production';
+        const skipThrottle =
+          !isProd && config.get('THROTTLE_SKIP', { infer: true });
+        const limit = config.get('THROTTLE_LIMIT', { infer: true });
+        return {
+          throttlers: [{ name: 'default', ttl: 60_000, limit }],
+          skipIf: () => skipThrottle,
+          getTracker: (request) => {
+            const email =
+              typeof request.body?.email === 'string'
+                ? request.body.email.toLowerCase()
+                : 'anonymous';
+            return `${request.ip ?? 'unknown'}:${email}`;
+          },
+        };
       },
     }),
     ScheduleModule.forRoot(),

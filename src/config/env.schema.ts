@@ -44,6 +44,11 @@ export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4050),
+    THROTTLE_LIMIT: z.coerce.number().int().min(1).max(100_000).default(100),
+    THROTTLE_SKIP: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
     APP_COMMIT_SHA: z.string().trim().min(1).optional(),
     DATABASE_URL: databaseUrlSchema,
