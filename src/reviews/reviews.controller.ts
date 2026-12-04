@@ -20,6 +20,7 @@ import {
   ApiPaginatedResponse,
 } from '../common/api-response.swagger.js';
 import {
+  PublicOrderReviewLookupResponseDto,
   PublicReviewResponseDto,
   ReviewExportRowDto,
   ReviewItemResponseDto,
@@ -63,7 +64,7 @@ export class PublicReviewsController {
 
   @Get(':orderToken/review')
   @Header('Cache-Control', 'no-store')
-  @ApiEnvelopeResponse(PublicReviewResponseDto)
+  @ApiEnvelopeResponse(PublicOrderReviewLookupResponseDto)
   @ApiOperation({
     operationId: 'getPublicOrderReview',
     summary: 'Get submitted customer review for an order',

@@ -35,6 +35,7 @@ import {
   toReviewItemDto,
 } from './review-mappers.js';
 import type {
+  PublicOrderReviewLookupResponseDto,
   PublicReviewResponseDto,
   ReviewExportRowDto,
   ReviewItemResponseDto,
@@ -134,7 +135,7 @@ export class ReviewsService {
 
   async getPublicReview(
     orderToken: string,
-  ): Promise<PublicReviewResponseDto | null> {
+  ): Promise<PublicOrderReviewLookupResponseDto> {
     const order = await this.orders.findOne({
       where: { publicToken: orderToken },
     });
@@ -143,7 +144,7 @@ export class ReviewsService {
     const review = await this.reviews.findOne({
       where: { tenantId: order.tenantId, orderId: order.id },
     });
-    return review ? toPublicReviewDto(review) : null;
+    return { review: review ? toPublicReviewDto(review) : null };
   }
 
   async list(

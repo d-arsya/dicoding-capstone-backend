@@ -25,6 +25,11 @@ export class PublicReviewResponseDto {
   createdAt!: string;
 }
 
+export class PublicOrderReviewLookupResponseDto {
+  @ApiPropertyOptional({ type: () => PublicReviewResponseDto, nullable: true })
+  review!: PublicReviewResponseDto | null;
+}
+
 export class ReviewItemResponseDto {
   @ApiProperty()
   id!: string;
