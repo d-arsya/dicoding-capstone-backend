@@ -128,3 +128,34 @@ export class MenuRecipeResponseDto {
 export class IdempotentPurchaseResponseDto extends PurchaseResponseDto {
   @ApiPropertyOptional() replay?: boolean;
 }
+
+export class InventoryForecastItemDto {
+  @ApiProperty() ingredientId!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() baseUnit!: string;
+  @ApiProperty() currentStock!: number;
+  @ApiProperty() lowStockThreshold!: number;
+  @ApiProperty() stockStatus!: string;
+  @ApiProperty() shelfLifeDays!: number;
+  @ApiProperty() coverDays!: number;
+  @ApiProperty() group!: string;
+  @ApiProperty() reliable!: boolean;
+  @ApiProperty({ type: [Number] }) dailyPredictions!: number[];
+  @ApiProperty() weeklyTotal!: number;
+  @ApiProperty() safetyStock!: number;
+  @ApiProperty() targetStock!: number;
+  @ApiProperty() suggestedPurchase!: number;
+  @ApiProperty() estimatedCostIdr!: number;
+  @ApiProperty() note!: string;
+}
+
+export class InventoryForecastOverviewResponseDto {
+  @ApiProperty() asOfDate!: string;
+  @ApiProperty({ type: [String] }) dates!: string[];
+  @ApiProperty() horizonDays!: number;
+  @ApiProperty({ type: String, nullable: true }) modelVersion!: string | null;
+  @ApiProperty() serviceLevel!: number;
+  @ApiProperty() totalEstimatedCostIdr!: number;
+  @ApiProperty({ type: [InventoryForecastItemDto] })
+  items!: InventoryForecastItemDto[];
+}

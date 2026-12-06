@@ -19,11 +19,13 @@ import { StockOpnameEntity } from './entities/stock-opname.entity.js';
 import { StockOpnameLineEntity } from './entities/stock-opname-line.entity.js';
 import {
   IngredientController,
+  InventoryForecastController,
   MenuRecipeController,
   PurchaseController,
   StockBatchController,
   StockLedgerController,
 } from './inventory.controller.js';
+import { InventoryForecastService } from './inventory-forecast.service.js';
 import { InventoryService } from './inventory.service.js';
 import { IngredientService } from './ingredient.service.js';
 import { PurchaseService } from './purchase.service.js';
@@ -59,6 +61,7 @@ import { UserEntity } from '../auth/entities/user.entity.js';
   ],
   controllers: [
     IngredientController,
+    InventoryForecastController,
     PurchaseController,
     StockBatchController,
     StockLedgerController,
@@ -68,6 +71,7 @@ import { UserEntity } from '../auth/entities/user.entity.js';
   providers: [
     InventoryService,
     IngredientService,
+    InventoryForecastService,
     PurchaseService,
     RecipeService,
     StockOpnameService,

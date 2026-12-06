@@ -123,6 +123,8 @@ export const envSchema = z
     CHATBOT_URL: z.url().optional(),
     SENTIMENT_API_URL: z.url().optional(),
     SENTIMENT_SERVICE_TOKEN: z.string().trim().min(32).optional(),
+    FORECAST_API_URL: z.url().optional(),
+    FORECAST_SERVICE_TOKEN: z.string().trim().min(32).optional(),
     PAYMENT_CUSTOM_FIELD_URL: z.url().optional(),
     MIDTRANS_CLIENT_KEY: z.string().trim().min(1).optional(),
     MIDTRANS_SERVER_KEY: z.string().trim().min(1).optional(),

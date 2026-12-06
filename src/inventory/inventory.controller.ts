@@ -32,6 +32,7 @@ import {
   ingredientIdParamsSchema,
   ingredientListSchema,
   ingredientUpdateSchema,
+  inventoryForecastQuerySchema,
   menuRecipeParamsSchema,
   menuRecipeSchema,
   purchaseCreateSchema,
@@ -44,6 +45,7 @@ import {
   type IngredientCreateInput,
   type IngredientListInput,
   type IngredientUpdateInput,
+  type InventoryForecastQueryInput,
   type MenuRecipeInput,
   type PurchaseCreateInput,
   type PurchaseListInput,
@@ -53,10 +55,12 @@ import {
   type StockLedgerListInput,
 } from './inventory.schemas.js';
 import { IngredientService } from './ingredient.service.js';
+import { InventoryForecastService } from './inventory-forecast.service.js';
 import { PurchaseService } from './purchase.service.js';
 import { RecipeService } from './recipe.service.js';
 import {
   IngredientResponseDto,
+  InventoryForecastOverviewResponseDto,
   MenuRecipeResponseDto,
   PurchaseResponseDto,
   StockBatchResponseDto,
@@ -341,5 +345,28 @@ export class MenuRecipeController {
 
   private requestId() {
     return requestContext.getStore()?.requestId ?? null;
+  }
+}
+
+@ApiCookieAuth('access_token')
+@UseGuards(AuthGuard, SessionGuard, RolesGuard)
+@Roles(UserRole.OWNER, UserRole.ADMIN)
+@ApiTags('Inventory Forecast')
+@Controller('inventory/forecast')
+export class InventoryForecastController {
+  constructor(private readonly forecastService: InventoryForecastService) {}
+
+  @Get()
+  @ApiEnvelopeResponse(InventoryForecastOverviewResponseDto)
+  @ApiOperation({
+    operationId: 'getInventoryForecast',
+    summary: 'Get 7-day ingredient demand forecast and safety stock advice',
+  })
+  get(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query({ schema: inventoryForecastQuerySchema })
+    query: InventoryForecastQueryInput,
+  ) {
+    return this.forecastService.getForecast(actor.tenantId, query.horizonDays);
   }
 }

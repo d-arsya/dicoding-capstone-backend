@@ -126,3 +126,11 @@ export type PurchaseReceiveInput = z.infer<typeof purchaseReceiveSchema>;
 export type StockBatchListInput = z.infer<typeof stockBatchListSchema>;
 export type StockLedgerListInput = z.infer<typeof stockLedgerListSchema>;
 export type MenuRecipeInput = z.infer<typeof menuRecipeSchema>;
+
+export const inventoryForecastQuerySchema = z.object({
+  horizonDays: z.coerce.number().int().min(1).max(7).default(7),
+});
+
+export type InventoryForecastQueryInput = z.infer<
+  typeof inventoryForecastQuerySchema
+>;
