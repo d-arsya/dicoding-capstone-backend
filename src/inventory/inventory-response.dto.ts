@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ApiMetaDto } from '../common/api-response.dto.js';
+import { IngredientBaseUnit } from './entities/ingredient.entity.js';
 
 export class IngredientStockSummaryDto {
   @ApiProperty() validQuantity!: number;
@@ -130,12 +131,15 @@ export class IdempotentPurchaseResponseDto extends PurchaseResponseDto {
 }
 
 export class InventoryForecastItemDto {
-  @ApiProperty() ingredientId!: string;
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) ingredientId!: string;
   @ApiProperty() name!: string;
-  @ApiProperty() baseUnit!: string;
+  @ApiProperty({ enum: IngredientBaseUnit }) unit!: IngredientBaseUnit;
+  @ApiProperty({ enum: IngredientBaseUnit }) baseUnit!: IngredientBaseUnit;
   @ApiProperty() currentStock!: number;
   @ApiProperty() lowStockThreshold!: number;
-  @ApiProperty() stockStatus!: string;
+  @ApiProperty({ enum: ['in_stock', 'low_stock', 'out_of_stock'] })
+  stockStatus!: 'in_stock' | 'low_stock' | 'out_of_stock';
   @ApiProperty() shelfLifeDays!: number;
   @ApiProperty() coverDays!: number;
   @ApiProperty() group!: string;

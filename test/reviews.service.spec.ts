@@ -63,7 +63,7 @@ describe('ReviewsService.getPublicReview', () => {
         rating: 5,
         tags: [ReviewTag.TASTY],
         comment: 'Mantap!',
-        aiStatus: ReviewAiStatus.DONE,
+        aiStatus: ReviewAiStatus.COMPLETED,
         createdAt,
       },
     });

@@ -352,17 +352,31 @@ export class MenuRecipeController {
 @UseGuards(AuthGuard, SessionGuard, RolesGuard)
 @Roles(UserRole.OWNER, UserRole.ADMIN)
 @ApiTags('Inventory Forecast')
-@Controller('inventory/forecast')
+@Controller()
 export class InventoryForecastController {
   constructor(private readonly forecastService: InventoryForecastService) {}
 
-  @Get()
+  @Get('inventory/forecast')
   @ApiEnvelopeResponse(InventoryForecastOverviewResponseDto)
   @ApiOperation({
     operationId: 'getInventoryForecast',
     summary: 'Get 7-day ingredient demand forecast and safety stock advice',
   })
   get(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query({ schema: inventoryForecastQuerySchema })
+    query: InventoryForecastQueryInput,
+  ) {
+    return this.forecastService.getForecast(actor.tenantId, query.horizonDays);
+  }
+
+  @Get('inventory-forecast')
+  @ApiEnvelopeResponse(InventoryForecastOverviewResponseDto)
+  @ApiOperation({
+    operationId: 'getInventoryForecastAlias',
+    summary: 'Compatibility alias for 7-day ingredient demand forecast',
+  })
+  getAlias(
     @CurrentUser() actor: AuthenticatedUser,
     @Query({ schema: inventoryForecastQuerySchema })
     query: InventoryForecastQueryInput,

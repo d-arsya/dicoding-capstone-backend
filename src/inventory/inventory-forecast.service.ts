@@ -59,8 +59,10 @@ interface AiStockAdviceResponse {
 }
 
 export interface InventoryForecastItem {
+  id: string;
   ingredientId: string;
   name: string;
+  unit: IngredientBaseUnit;
   baseUnit: IngredientBaseUnit;
   currentStock: number;
   lowStockThreshold: number;
@@ -91,7 +93,11 @@ export interface InventoryForecastOverview {
 function inferCategory(name: string, unit: IngredientBaseUnit): string {
   const lower = name.toLowerCase();
   if (/ayam|sapi|udang|cumi|ikan|telur|bebek/.test(lower)) return 'protein';
-  if (/bawang|cabai|cabe|jahe|kunyit|kemiri|lengkuas|sereh|bumbu|kecap|saus|garam|gula/.test(lower)) {
+  if (
+    /bawang|cabai|cabe|jahe|kunyit|kemiri|lengkuas|sereh|bumbu|kecap|saus|garam|gula/.test(
+      lower,
+    )
+  ) {
     return 'bumbu';
   }
   if (/sayur|kangkung|tauge|kol|tomat|timun|jeruk|pisang|alpukat/.test(lower)) {
@@ -209,7 +215,10 @@ export class InventoryForecastService {
     const costMap = new Map(costRows.map((row) => [row.ingredientId, row]));
     const usageMatrix = new Map<string, number[]>();
     for (const ing of ingredients) {
-      usageMatrix.set(ing.id, new Array<number>(HISTORY_DAYS).fill(0));
+      usageMatrix.set(
+        ing.id,
+        Array.from({ length: HISTORY_DAYS }, () => 0),
+      );
     }
     for (const row of usageRows) {
       const series = usageMatrix.get(row.ingredientId);
@@ -237,7 +246,9 @@ export class InventoryForecastService {
           minimumStock: Math.max(0, ing.lowStockThreshold),
           unitCostIdr: Math.max(0, Number(meta?.unitCost) || 0),
           currentStock: Math.max(0, ing.stock.validQuantity),
-          usage: usageMatrix.get(ing.id) ?? new Array<number>(HISTORY_DAYS).fill(0),
+          usage:
+            usageMatrix.get(ing.id) ??
+            Array.from({ length: HISTORY_DAYS }, () => 0),
         };
       }),
     };
@@ -299,7 +310,7 @@ export class InventoryForecastService {
       const daily =
         pred?.daily ??
         pred?.baselineDaily ??
-        new Array<number>(clampedHorizon).fill(0);
+        Array.from({ length: clampedHorizon }, () => 0);
       const roundedDaily = daily.map((v) => Math.round(v * 100) / 100);
       const weeklyTotal =
         pred?.weeklyTotal != null
@@ -307,15 +318,15 @@ export class InventoryForecastService {
           : Math.round(roundedDaily.reduce((acc, v) => acc + v, 0) * 100) / 100;
 
       return {
+        id: ing.id,
         ingredientId: ing.id,
         name: ing.name,
+        unit: ing.baseUnit,
         baseUnit: ing.baseUnit,
         currentStock: ing.stock.validQuantity,
         lowStockThreshold: ing.lowStockThreshold,
         stockStatus: ing.stock.stockStatus as
-          | 'in_stock'
-          | 'low_stock'
-          | 'out_of_stock',
+          'in_stock' | 'low_stock' | 'out_of_stock',
         shelfLifeDays: adv?.shelfLifeDays ?? (ing.requiresExpiry ? 7 : 30),
         coverDays: adv?.coverDays ?? clampedHorizon,
         group: adv?.group ?? pred?.group ?? 'jarang',
@@ -324,7 +335,8 @@ export class InventoryForecastService {
         weeklyTotal,
         safetyStock: Math.round((adv?.safetyStock ?? 0) * 100) / 100,
         targetStock: Math.round((adv?.targetStock ?? 0) * 100) / 100,
-        suggestedPurchase: Math.round((adv?.suggestedPurchase ?? 0) * 100) / 100,
+        suggestedPurchase:
+          Math.round((adv?.suggestedPurchase ?? 0) * 100) / 100,
         estimatedCostIdr: Math.round(adv?.estimatedCostIdr ?? 0),
         note: adv?.note || pred?.note || '',
       };
