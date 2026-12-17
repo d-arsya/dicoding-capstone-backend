@@ -498,6 +498,44 @@ describe.skipIf(!databaseUrl)(
           payments.transition(orderId, { status }, cashier, randomUUID(), null),
         ).resolves.toMatchObject({ status });
       }
+      const [trackingView, cashierView, receiptView] = await Promise.all([
+        request(app.getHttpServer()).get(
+          `/api/v1/public/orders/${created.data.trackingToken}`,
+        ),
+        cashierOrders.getForCashier(cashier, orderId, null),
+        cashierOrders.receipt(cashier, orderId),
+      ]);
+      expect(trackingView.status).toBe(200);
+      expect(trackingView.body.data).toMatchObject({
+        invoiceNumber: persisted.invoiceNumber,
+        grandTotal: 11000,
+        paymentStatus: 'paid',
+        status: 'delivered',
+      });
+      expect(cashierView).toMatchObject({
+        invoiceNumber: persisted.invoiceNumber,
+        grandTotal: 11000,
+        paymentStatus: 'paid',
+        status: 'delivered',
+      });
+      expect(receiptView).toMatchObject({
+        invoiceNumber: persisted.invoiceNumber,
+        grandTotal: 11000,
+        subtotal: 10000,
+        taxAmount: 1000,
+      });
+      expect(trackingView.body.data.items[0]).toMatchObject({
+        menuName: 'Test Meal',
+        quantity: 1,
+      });
+      expect(cashierView.items[0]).toMatchObject({
+        menuName: 'Test Meal',
+        quantity: 1,
+      });
+      expect(receiptView.items[0]).toMatchObject({
+        menuName: 'Test Meal',
+        quantity: 1,
+      });
       const closed = await shifts.close(
         cashier,
         opened.id,
@@ -531,6 +569,31 @@ describe.skipIf(!databaseUrl)(
       );
       await expect(
         payments.confirmCash(afterClose.data.id, cashier, randomUUID(), null),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'SHIFT_REQUIRED' },
+      });
+      await expect(
+        cashierOrders.voidOrder(
+          cashier,
+          afterClose.data.id,
+          { reason: 'Closed shift' },
+          '1234',
+          randomUUID(),
+          null,
+        ),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'SHIFT_REQUIRED' },
+      });
+      await expect(
+        cashierOrders.createAdditionalOrder(
+          cashier,
+          afterClose.data.id,
+          { paymentMethod: 'cash', items: orderInput().items },
+          randomUUID(),
+          null,
+        ),
       ).rejects.toMatchObject({
         status: 409,
         response: { code: 'SHIFT_REQUIRED' },
@@ -649,7 +712,16 @@ describe.skipIf(!databaseUrl)(
         from: persisted.invoiceDate,
         to: persisted.invoiceDate,
       });
-      expect(report.finance.hpp).toMatchObject({ actualHpp: 2500 });
+      expect(report.finance).toMatchObject({
+        salesBeforeTax: 40_000,
+        taxCollected: 4_000,
+        totalCollected: 44_000,
+        hpp: {
+          actualHpp: 2500,
+          coveredSalesBeforeTax: 30_000,
+          estimatedGrossProfit: 27_500,
+        },
+      });
       await shifts.close(
         cashier,
         opened.id,

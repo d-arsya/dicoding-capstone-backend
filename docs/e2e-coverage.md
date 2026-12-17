@@ -19,10 +19,10 @@ Coverage inventory: **144 declared scenarios**, expanded to **207 desktop Gherki
 | `auth/login.feature:8` | Successful login redirects each staff role properly [role=owner, expectedUrl=/dashboard] | E2E only | Browser form, redirect, session, or route behavior |
 | `auth/login.feature:8` | Successful login redirects each staff role properly [role=admin, expectedUrl=/app] | E2E only | Browser form, redirect, session, or route behavior |
 | `auth/login.feature:8` | Successful login redirects each staff role properly [role=cashier, expectedUrl=/app] | E2E only | Browser form, redirect, session, or route behavior |
-| `auth/login.feature:20` | Login succeeds with uppercase and padded email | Related backend | auth.service.spec.ts; auth.schemas.spec.ts |
+| `auth/login.feature:20` | Login succeeds with uppercase and padded email | Related backend | auth.service.spec.ts; auth.schemas.spec.ts (loginSchema lowercases email; browser trims whitespace padding) |
 | `auth/login.feature:26` | Staff user can submit the login form using the Enter key | E2E only | Browser form, redirect, session, or route behavior |
-| `auth/login.feature:32` | Failed login with valid email and wrong password | Related backend | auth.service.spec.ts; auth.schemas.spec.ts |
-| `auth/login.feature:38` | Failed login with unregistered email | Related backend | auth.service.spec.ts; auth.schemas.spec.ts |
+| `auth/login.feature:32` | Failed login with valid email and wrong password | Related backend | auth.service.spec.ts (401 INVALID_CREDENTIALS); auth.schemas.spec.ts; UI alert remains E2E |
+| `auth/login.feature:38` | Failed login with unregistered email | Related backend | auth.service.spec.ts (401 INVALID_CREDENTIALS); auth.schemas.spec.ts; UI alert remains E2E |
 | `auth/login.feature:44` | Granular client-side validation on tenant login form [email=∅, password=∅, message=Masukkan email yang valid.] | E2E only | Browser form, redirect, session, or route behavior |
 | `auth/login.feature:44` | Granular client-side validation on tenant login form [email=∅, password=∅, message=Kata sandi minimal 8 karakter.] | E2E only | Browser form, redirect, session, or route behavior |
 | `auth/login.feature:44` | Granular client-side validation on tenant login form [email=not-an-email, password=password, message=Masukkan email yang valid.] | E2E only | Browser form, redirect, session, or route behavior |
@@ -52,7 +52,7 @@ Coverage inventory: **144 declared scenarios**, expanded to **207 desktop Gherki
 | `cashier/cashier-pos.feature:22` | Void order form validates required reason and 4-digit Owner PIN [reason=∅, pin=1234, message=Alasan wajib diisi.] | E2E only | Browser modal messages; server validation in cashier-operations.schemas.spec.ts |
 | `cashier/cashier-pos.feature:22` | Void order form validates required reason and 4-digit Owner PIN [reason=Salah pesan, pin=12, message=PIN Owner harus 4 digit angka.] | E2E only | Browser modal messages; server validation in cashier-operations.schemas.spec.ts |
 | `cashier/cashier-pos.feature:37` | Void order rejects an invalid Owner PIN and succeeds with valid Owner PIN | Direct backend | public-order-flow.spec.ts (Owner PIN, void state) |
-| `cashier/cashier-pos.feature:49` | Additional order modal validates empty cart and creates a new cash invoice | Related backend | public-order-flow.spec.ts (separate invoice); empty-cart modal remains E2E |
+| `cashier/cashier-pos.feature:49` | Additional order modal validates empty cart and creates a new cash invoice | Related backend | public-order-flow.spec.ts (separate invoice); cashier-operations.schemas.spec.ts (rejects empty items); modal UI remains E2E |
 | `cashier/cashier-pos.feature:61` | Print receipt button appears only after payment and opens valid receipt page | E2E only | Cashier UI; payment state covered in public-order-flow.spec.ts |
 | `cashier/cashier-pos.feature:72` | Cashier creates a QRIS additional order, inspects the manual QRIS panel, and settles it | Related backend | public-order-flow.spec.ts (cashier QRIS invoice and manual settlement); panel remains E2E |
 | `cashier/cashier-security.feature:7` | Unauthenticated GET /api/v1/orders is rejected with HTTP 401 | Direct backend | security-boundaries.controller.e2e-spec.ts |
@@ -61,7 +61,7 @@ Coverage inventory: **144 declared scenarios**, expanded to **207 desktop Gherki
 | `cashier/cashier-security.feature:18` | Owner and Admin are forbidden from Cashier-only /api/v1/shifts/current | Direct backend | security-boundaries.controller.e2e-spec.ts |
 | `cashier/cashier-security.feature:18` | Owner and Admin are forbidden from Cashier-only /api/v1/realtime/credentials | Direct backend | security-boundaries.controller.e2e-spec.ts |
 | `cashier/cashier-security.feature:30` | Owner and Admin cannot open a cashier shift via POST /api/v1/shifts | Direct backend | security-boundaries.controller.e2e-spec.ts |
-| `cashier/cashier-shift.feature:7` | Closed shift disables payment, void, and additional order actions | Related backend | public-order-flow.spec.ts (payment after shift close); void/additional actions still E2E |
+| `cashier/cashier-shift.feature:7` | Closed shift disables payment, void, and additional order actions | Related backend | public-order-flow.spec.ts (payment, voidOrder, and createAdditionalOrder rejected when shift is closed); disabled button UI remains E2E |
 | `cashier/cashier-shift.feature:15` | Cashier can open a shift and close it with counted cash | Direct backend | public-order-flow.spec.ts |
 | `chatbot/chatbot-security.feature:7` | GET chat history without Bearer session token is rejected with HTTP 401 | Direct backend | chatbot.controller.e2e-spec.ts; chat-session.service.spec.ts |
 | `chatbot/chatbot-security.feature:13` | POST chat messages without Bearer session token is rejected with HTTP 401 | Direct backend | chatbot.controller.e2e-spec.ts; chat-session.service.spec.ts |
@@ -82,8 +82,8 @@ Coverage inventory: **144 declared scenarios**, expanded to **207 desktop Gherki
 | `evaluation/forecast-and-ai-evaluation.feature:8` | Restock panel and Owner Dashboard match the 7-day Forecast API for ingredient ID, unit, period, prediction, and safety stock | Related backend | inventory-forecast.service.spec.ts (API mapping); UI reconciliation remains E2E |
 | `evaluation/forecast-and-ai-evaluation.feature:13` | Menu Chatbot passes 10 catalog questions and 10 out-of-scope questions and records provider and version evidence | E2E only | External AI evaluation and evidence |
 | `evaluation/forecast-and-ai-evaluation.feature:19` | Pre-LLM Intent Router classifies and selects the target route before answering across at least 5 intents | E2E only | External AI evaluation and evidence |
-| `evaluation/pos-consistency-and-fefo.feature:8` | QR table order matches identically across Customer Tracking, Cashier POS, and Receipt after cash settlement | Related backend | public-order-flow.spec.ts (server order/payment); three browser surfaces remain E2E |
-| `evaluation/pos-consistency-and-fefo.feature:15` | Two-batch FEFO ingredient deduction and Owner Dashboard revenue, tax, and HPP reconcile with zero variance | Related backend | public-order-flow.spec.ts (server order/payment); three browser surfaces remain E2E |
+| `evaluation/pos-consistency-and-fefo.feature:8` | QR table order matches identically across Customer Tracking, Cashier POS, and Receipt after cash settlement | Related backend | public-order-flow.spec.ts (server tracking, cashier detail, and receipt consistency); three browser surfaces remain E2E |
+| `evaluation/pos-consistency-and-fefo.feature:15` | Two-batch FEFO ingredient deduction and Owner Dashboard revenue, tax, and HPP reconcile with zero variance | Related backend | public-order-flow.spec.ts (FEFO deduction plus zero-variance salesBeforeTax, taxCollected, totalCollected, and HPP/gross-profit finance report); UI remains E2E |
 | `inventory/inventory-security.feature:7` | Unauthenticated GET /api/v1/ingredients is rejected with HTTP 401 | Direct backend | api-security-matrix.controller.e2e-spec.ts |
 | `inventory/inventory-security.feature:7` | Unauthenticated GET /api/v1/purchases is rejected with HTTP 401 | Direct backend | api-security-matrix.controller.e2e-spec.ts |
 | `inventory/inventory-security.feature:7` | Unauthenticated GET /api/v1/stock-opnames is rejected with HTTP 401 | Direct backend | api-security-matrix.controller.e2e-spec.ts |
@@ -133,8 +133,8 @@ Coverage inventory: **144 declared scenarios**, expanded to **207 desktop Gherki
 | `platform/platform-security.feature:7` | Unauthenticated GET /api/v1/platform/tenants is rejected with HTTP 401 | Direct backend | api-security-matrix.controller.e2e-spec.ts |
 | `platform/platform-security.feature:7` | Unauthenticated GET /api/v1/platform/sentiment is rejected with HTTP 401 | Direct backend | api-security-matrix.controller.e2e-spec.ts |
 | `platform/platform-security.feature:7` | Unauthenticated GET /api/v1/platform/assistant-usage is rejected with HTTP 401 | Direct backend | api-security-matrix.controller.e2e-spec.ts |
-| `platform/platform-sentiment.feature:7` | Platform Admin views cross-tenant sentiment overview and tenant drill-down without PII | Related backend | platform-sentiment.service.spec.ts (query validation); UI/filter drill-down remains E2E |
-| `platform/platform-sentiment.feature:16` | Platform Admin switches sentiment overview across all period ranges | Related backend | platform-sentiment.service.spec.ts (query validation); UI/filter drill-down remains E2E |
+| `platform/platform-sentiment.feature:7` | Platform Admin views cross-tenant sentiment overview and tenant drill-down without PII | Related backend | platform-sentiment-flow.spec.ts (PostgreSQL aggregation and zero-PII enforcement); platform-sentiment.service.spec.ts; UI remains E2E |
+| `platform/platform-sentiment.feature:16` | Platform Admin switches sentiment overview across all period ranges | Related backend | platform-sentiment-flow.spec.ts (PostgreSQL 7/30/90/365-day ranges); platform-sentiment.service.spec.ts; UI period switcher remains E2E |
 | `platform/platform-sentiment.feature:23` | Platform Admin triggers sentiment model reload from S3 | Direct backend | platform-sentiment.service.spec.ts |
 | `reporting/owner-reporting.feature:7` | Owner opens the dashboard overview and sees all KPI and operational panels | Related backend | reporting.service.spec.ts; assistant-reporting.spec.ts (data), panels remain E2E |
 | `reporting/owner-reporting.feature:13` | Owner switches period presets and preserves period across drill-down links | Related backend | reporting.schemas.spec.ts; api-security-matrix.controller.e2e-spec.ts; browser period state remains E2E |
@@ -153,8 +153,8 @@ Coverage inventory: **144 declared scenarios**, expanded to **207 desktop Gherki
 | `reporting/reporting-security.feature:38` | Owner GET with invalid date range ?from=2026-12-10&to=2026-12-01 on /api/v1/reports/overview is rejected with HTTP 400 | Direct backend | api-security-matrix.controller.e2e-spec.ts; reporting.schemas.spec.ts |
 | `reporting/reporting-security.feature:38` | Owner GET with invalid date range ?from=2025-01-01&to=2026-12-01 on /api/v1/reports/overview is rejected with HTTP 400 | Direct backend | api-security-matrix.controller.e2e-spec.ts; reporting.schemas.spec.ts |
 | `reporting/reporting-security.feature:38` | Owner GET with invalid date range ?from=2026-10-01&to=2026-12-01 on /api/v1/reports/assistant is rejected with HTTP 400 | Direct backend | api-security-matrix.controller.e2e-spec.ts; reporting.schemas.spec.ts |
-| `reviews/admin-reviews.feature:5` | Submitted review is scored by AI and Admin can override manual sentiment label | Related backend | public-order-flow.spec.ts (manual override and tenant export); AI scoring remains external/E2E |
-| `reviews/admin-reviews.feature:14` | Admin switches across all sentiment filters and triggers CSV dataset export | E2E only | Admin review dashboard, filters, CSV and complaint history UI |
+| `reviews/admin-reviews.feature:5` | Submitted review is scored by AI and Admin can override manual sentiment label | Related backend | public-order-flow.spec.ts; reviews-flow.spec.ts (outbox worker scoring, manual override preservation, and dead-letter handling with mocked SentimentClient); live AI inference remains E2E |
+| `reviews/admin-reviews.feature:14` | Admin switches across all sentiment filters and triggers CSV dataset export | Related backend | reviews-flow.spec.ts; public-order-flow.spec.ts (sentiment/needsReview/aiStatus filters and CSV export rows); filter buttons and download UI remain E2E |
 | `reviews/admin-reviews.feature:25` | Owner can inspect reviews in read-only mode without manual relabel actions | E2E only | Admin review dashboard, filters, CSV and complaint history UI |
 | `reviews/admin-reviews.feature:31` | Admin and Owner see the chat complaints history section on the reviews page | E2E only | Admin review dashboard, filters, CSV and complaint history UI |
 | `reviews/customer-review.feature:5` | Review CTA is hidden before payment and appears after order is paid | E2E only | Browser CTA and form behavior; API review gate checked in public-order-flow.spec.ts |
@@ -171,8 +171,8 @@ Coverage inventory: **144 declared scenarios**, expanded to **207 desktop Gherki
 | `reviews/reviews-security.feature:35` | Public review POST rejects invalid rating 0 with HTTP 400 | Direct backend | public-order-flow.spec.ts |
 | `reviews/reviews-security.feature:35` | Public review POST rejects invalid rating 6 with HTTP 400 | Direct backend | public-order-flow.spec.ts |
 | `reviews/reviews-security.feature:45` | Public review POST rejects unknown order token with HTTP 404 | Direct backend | public-order-flow.spec.ts |
-| `security/isolation.feature:7` | Internal AI sentiment endpoint rejects requests without X-Service-Token | Related backend | chatbot.controller.e2e-spec.ts; chat-session.service.spec.ts (service token), exact sentiment endpoint remains E2E |
-| `security/isolation.feature:12` | Internal AI sentiment endpoint rejects requests with an invalid X-Service-Token | Related backend | chatbot.controller.e2e-spec.ts; chat-session.service.spec.ts (service token), exact sentiment endpoint remains E2E |
+| `security/isolation.feature:7` | Internal AI sentiment endpoint rejects requests without X-Service-Token | E2E only | External Python AI service /v1/internal/sentiment/predict guard; NestJS internal service-token guard covered separately in chatbot.controller.e2e-spec.ts |
+| `security/isolation.feature:12` | Internal AI sentiment endpoint rejects requests with an invalid X-Service-Token | E2E only | External Python AI service /v1/internal/sentiment/predict guard; NestJS internal service-token guard covered separately in chatbot.controller.e2e-spec.ts |
 | `security/isolation.feature:17` | Unpaid order cannot receive a customer review via public API | Direct backend | public-order-flow.spec.ts |
 | `settings/recommendation-security.feature:7` | Unauthenticated GET /api/v1/recommendation-settings is rejected with HTTP 401 | Direct backend | api-security-matrix.controller.e2e-spec.ts |
 | `settings/recommendation-security.feature:7` | Unauthenticated GET /api/v1/cashier/recommendations is rejected with HTTP 401 | Direct backend | api-security-matrix.controller.e2e-spec.ts |
@@ -214,7 +214,7 @@ Coverage inventory: **144 declared scenarios**, expanded to **207 desktop Gherki
 | `staff/staff.feature:31` | Admin opens staff management and sees Cashier scope with existing accounts | E2E only | Staff UI modals; role hierarchy checked in api-security-matrix.controller.e2e-spec.ts |
 | `staff/staff.feature:37` | Admin create-Cashier modal validates required fields | E2E only | Staff UI modals; role hierarchy checked in api-security-matrix.controller.e2e-spec.ts |
 
-Totals: E2E only 85; Direct backend 85; Related backend 37; Backend gap 0.
+Totals: E2E only 86; Direct backend 85; Related backend 36; Backend gap 0.
 
 ## Execution gate
 
@@ -222,6 +222,6 @@ Totals: E2E only 85; Direct backend 85; Related backend 37; Backend gap 0.
 
 ## Verification on 2026-12-17
 
-- Backend Vitest with disposable PostgreSQL: **65 files, 293/293 tests passed**, zero failed, pending, skipped, or todo assertions in the JSON reporter. The follow-up shift-isolation edit passed its focused 8/8 PostgreSQL tests.
-- `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, and `pnpm build` passed. A negative `CI=true` run without `TEST_DATABASE_URL` failed at configuration load as intended.
+- Backend Vitest with disposable PostgreSQL: **67 files, 299/299 tests passed**, zero failed, pending, skipped, or todo assertions in the JSON reporter (adding credential rejection tests in `auth.service.spec.ts` & `auth.schemas.spec.ts`, empty-item guard in `cashier-operations.schemas.spec.ts`, optional-name/phone rejection in `order.schemas.spec.ts`, tax-rate schema checks in `restaurant-info.schemas.spec.ts`, closed-shift `void`/`additional-order` guards + 3-surface server consistency + HPP/gross-profit zero-variance checks in `public-order-flow.spec.ts`, `platform-sentiment-flow.spec.ts`, and `reviews-flow.spec.ts`).
+- `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, and `pnpm build` passed. A negative `CI=true` run without `TEST_DATABASE_URL` failed at configuration load (`CI requires TEST_DATABASE_URL for the PostgreSQL test suites`).
 - Playwright `--list` discovered **214** cases; this was discovery only. Browser and external-AI cases in the matrix were not executed in this backend run.

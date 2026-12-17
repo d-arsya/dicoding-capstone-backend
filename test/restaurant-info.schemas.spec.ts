@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { restaurantInfoPutSchema } from '../src/restaurant/restaurant.schemas.js';
+import {
+  restaurantInfoPutSchema,
+  taxRateCreateSchema,
+} from '../src/restaurant/restaurant.schemas.js';
 
 function info(overrides: Record<string, unknown> = {}) {
   return {
@@ -132,5 +135,18 @@ describe('restaurant info schema', () => {
     ]);
     expect(issues({ facilities: ['pool'] })).toEqual(['facilities.0']);
     expect(issues({ promo: 'gratis' })).toEqual(['']);
+  });
+});
+
+describe('tax rate schema', () => {
+  it('accepts 0-10000 bps and rejects missing, negative, decimal, or over-100% rates', () => {
+    expect(taxRateCreateSchema.parse({ rateBps: 0 })).toEqual({ rateBps: 0 });
+    expect(taxRateCreateSchema.parse({ rateBps: 10_000 })).toEqual({
+      rateBps: 10_000,
+    });
+    expect(() => taxRateCreateSchema.parse({})).toThrow();
+    expect(() => taxRateCreateSchema.parse({ rateBps: -1 })).toThrow();
+    expect(() => taxRateCreateSchema.parse({ rateBps: 15_000 })).toThrow();
+    expect(() => taxRateCreateSchema.parse({ rateBps: 1050.5 })).toThrow();
   });
 });
