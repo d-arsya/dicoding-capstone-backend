@@ -149,7 +149,8 @@ guard NestJS asli dengan service autentikasi dan bisnis yang diganti fixture;
 verifikasi token kriptografis dan alur database tidak termasuk tes HTTP ini.
 
 Workflow `.github/workflows/ci.yml` menjalankan lint, format, typecheck, build,
-dan semua tes pada push serta pull request. PostgreSQL service di CI hanya untuk
+dan semua tes pada push serta pull request. Hasil tes `main` juga dipublikasikan
+ke GitHub Pages di `https://d-arsya.github.io/dicoding-capstone-backend/`. PostgreSQL service di CI hanya untuk
 tes dan `TEST_DATABASE_URL` menunjuk database sementara tersebut. Untuk
 menjalankan tes migrasi secara lokal, set `TEST_DATABASE_URL` ke database
 PostgreSQL **baru yang boleh dihapus**, lalu jalankan `pnpm test`. Helper tes

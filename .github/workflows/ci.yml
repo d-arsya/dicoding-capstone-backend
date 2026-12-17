@@ -3,6 +3,7 @@ name: Backend tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -11,6 +12,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      pages_ready: ${{ steps.upload_pages.outcome == 'success' }}
     services:
       postgres:
         image: postgres:17-alpine
@@ -28,17 +31,73 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql://tumbass_test:local_ci_test_only@127.0.0.1:5432/tumbass_test
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
           version: 12.16.1
-      - uses: actions/setup-node@v4
+      - id: setup_node
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm format:check
-      - run: pnpm typecheck
-      - run: pnpm build
-      - run: pnpm test
+      - id: install
+        run: pnpm install --frozen-lockfile
+      - id: lint
+        run: pnpm lint
+      - id: format
+        run: pnpm format:check
+      - id: typecheck
+        run: pnpm typecheck
+      - id: build
+        run: pnpm build
+      - id: test
+        run: mkdir -p .test-report && pnpm test --reporter=default --reporter=json --outputFile=.test-report/vitest-results.json
+      - name: Build public test report
+        id: report
+        if: always() && steps.checkout.outcome == 'success' && steps.setup_node.outcome == 'success'
+        env:
+          REPORT_TITLE: Tumbass Backend Tests
+          REPORT_SUBTITLE: NestJS API — Unit, Schema & PostgreSQL Integration (Vitest)
+          REPORT_SCOPE_NOTE: Automated Vitest checks for d-arsya/dicoding-capstone-backend. Standalone Playwright browser E2E runs separately.
+          PAGES_URL: https://d-arsya.github.io/dicoding-capstone-backend/
+          FETCH_HISTORY: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+          STEP_LINT: ${{ steps.lint.outcome }}
+          STEP_FORMAT: ${{ steps.format.outcome }}
+          STEP_TYPECHECK: ${{ steps.typecheck.outcome }}
+          STEP_BUILD: ${{ steps.build.outcome }}
+          STEP_TEST: ${{ steps.test.outcome }}
+        run: node scripts/build-test-report.cjs
+      - name: Upload test report artifact
+        if: always() && steps.report.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .test-report/site/
+          retention-days: 14
+      - name: Upload GitHub Pages artifact
+        id: upload_pages
+        if: always() && steps.report.outcome == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .test-report/site
+
+  deploy_pages:
+    name: Deploy GitHub Pages
+    needs: test
+    if: always() && needs.test.outputs.pages_ready == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
