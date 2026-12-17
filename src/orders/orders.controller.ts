@@ -61,7 +61,8 @@ export class PublicOrderController {
 
   @Post(':tableToken/orders')
   @SkipCsrf()
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  // Shared guest Wi-Fi NATs submit multiple table checkouts per minute.
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @HttpCode(201)
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiEnvelopeResponse(OrderResponseDto, { status: 201 })

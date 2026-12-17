@@ -75,7 +75,8 @@ export class AuthController {
   }
 
   @Post('refresh')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  // Shared restaurant/proxy NATs legitimately trigger concurrent session refreshes.
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @ApiOperation({ summary: 'Rotate the refresh token' })
   @ApiEnvelopeResponse(AuthDataDto, { status: 201 })
   async refresh(
