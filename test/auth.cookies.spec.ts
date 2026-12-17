@@ -94,4 +94,35 @@ describe('auth cookies and CSRF', () => {
 
     expect(service.validate(request as never)).toBe(true);
   });
+
+  it('validates CSRF across rotating proxy NAT IPs on the same host and rejects cross-host tokens', () => {
+    const service = new CsrfService(config() as never);
+    const generateReq = {
+      ip: '54.234.108.71',
+      cookies: {} as Record<string, string>,
+      headers: { 'x-tumbass-host': 'banyubening-staging.tumbass.my.id' },
+    };
+    const response = { cookie: vi.fn() } as never;
+    const token = service.generateToken(generateReq as never, response);
+
+    const sameHostRotatedIpReq = {
+      ip: '13.217.61.162',
+      cookies: { csrf_token: token },
+      headers: {
+        'x-tumbass-host': 'banyubening-staging.tumbass.my.id',
+        'x-csrf-token': token,
+      },
+    };
+    expect(service.validate(sameHostRotatedIpReq as never)).toBe(true);
+
+    const crossHostReq = {
+      ip: '13.217.61.162',
+      cookies: { csrf_token: token },
+      headers: {
+        'x-tumbass-host': 'other-staging.tumbass.my.id',
+        'x-csrf-token': token,
+      },
+    };
+    expect(service.validate(crossHostReq as never)).toBe(false);
+  });
 });
