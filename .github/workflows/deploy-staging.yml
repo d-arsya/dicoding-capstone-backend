@@ -1,0 +1,130 @@
+name: Deploy Backend Staging
+
+on:
+  workflow_run:
+    workflows: ['Backend tests']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-staging-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy_staging:
+    name: Deploy tumbass-api-staging (Cloud Run)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Checkout verified commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+
+      - name: Authenticate to Google Cloud (WIF)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and deploy tumbass-api-staging
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          CLOUDRUN_STAGING_ENV_YAML: ${{ secrets.CLOUDRUN_STAGING_ENV_YAML }}
+          SUPABASE_CA_CERT: ${{ secrets.SUPABASE_CA_CERT }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${TARGET_SHA:0:7}"
+          BUILD_DIR="$(mktemp -d)"
+          ENV_FILE="$(mktemp)"
+          trap 'rm -rf "$BUILD_DIR" "$ENV_FILE"' EXIT
+
+          git archive "$TARGET_SHA" | tar -x -C "$BUILD_DIR"
+          printf '%s\n' "$SUPABASE_CA_CERT" > "$BUILD_DIR/supabase-ca.crt"
+          chmod 0644 "$BUILD_DIR/supabase-ca.crt"
+
+          python3 - "$BUILD_DIR/Dockerfile" "$TARGET_SHA" <<'PY'
+          import sys
+          path, sha = sys.argv[1], sys.argv[2]
+          txt = open(path, encoding="utf-8").read()
+          txt = txt.replace(
+              "ARG APP_COMMIT_SHA=unknown",
+              f"ARG APP_COMMIT_SHA={sha}",
+          ).replace(
+              "EXPOSE 4050",
+              "COPY --chown=node:node supabase-ca.crt /etc/ssl/certs/supabase-ca.crt\n"
+              "ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/supabase-ca.crt\n\n"
+              "EXPOSE 4050",
+          )
+          open(path, "w", encoding="utf-8").write(txt)
+          PY
+
+          python3 - "$ENV_FILE" "$TARGET_SHA" <<'PY'
+          import os, re, sys
+          env_path, sha = sys.argv[1], sys.argv[2]
+          raw = os.environ["CLOUDRUN_STAGING_ENV_YAML"]
+          updated, count = re.subn(r'(?m)^APP_COMMIT_SHA:.*$', f'APP_COMMIT_SHA: "{sha}"', raw)
+          if count != 1:
+              updated = raw.rstrip("\n") + f'\nAPP_COMMIT_SHA: "{sha}"\n'
+          with open(env_path, "w", encoding="utf-8") as f:
+              f.write(updated)
+          os.chmod(env_path, 0o600)
+          PY
+
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/cloud-run-source-deploy/tumbass-api-staging:${SHORT_SHA}"
+          gcloud builds submit "$BUILD_DIR" --project="$GCP_PROJECT_ID" --region="$GCP_REGION" --tag="$IMAGE"
+          gcloud run deploy tumbass-api-staging \
+            --project="$GCP_PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --image="$IMAGE" \
+            --env-vars-file="$ENV_FILE" \
+            --min-instances=0 \
+            --max-instances=1 \
+            --cpu=1 \
+            --memory=512Mi \
+            --concurrency=40 \
+            --timeout=60 \
+            --cpu-throttling
+
+      - name: Verify staging health
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          sha = os.environ["TARGET_SHA"]
+          body = urllib.request.urlopen("https://staging.tumbass.my.id/api/v1/health", timeout=20).read().decode("utf-8")
+          data = json.loads(body)["data"]
+          if data.get("status") != "ok" or data.get("commitSha") != sha:
+              raise SystemExit(f"Unexpected health payload: {body}")
+          if data.get("integrations", {}).get("database", {}).get("status") != "up":
+              raise SystemExit(f"Database not up: {body}")
+          print("Verified staging backend health for", sha)
+          PY
+
+      - name: Trigger E2E staging suite (non-blocking)
+        if: success() && env.HAS_E2E_TOKEN == 'true'
+        continue-on-error: true
+        env:
+          HAS_E2E_TOKEN: ${{ secrets.E2E_DISPATCH_TOKEN != '' }}
+          E2E_DISPATCH_TOKEN: ${{ secrets.E2E_DISPATCH_TOKEN }}
+        run: |
+          for repo in d-arsya/dicoding-capstone-testing luthfiabdllh/dicoding-capstone-testing; do
+            curl -fsS -X POST \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${E2E_DISPATCH_TOKEN}" \
+              "https://api.github.com/repos/${repo}/dispatches" \
+              -d '{"event_type":"staging-deployed","client_payload":{"suite":"staging-non-ai"}}'
+          done
