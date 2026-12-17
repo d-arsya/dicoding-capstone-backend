@@ -140,4 +140,20 @@ pnpm test
 pnpm test:coverage
 ```
 
+Tes HTTP di `test/security-boundaries.controller.e2e-spec.ts` memetakan skenario
+P0 dari suite E2E mandiri: akses tanpa login ke `/auth/me`, `/orders`,
+`/shifts/current`, dan `/realtime/credentials` harus 401; Owner/Admin tidak
+boleh mengakses endpoint Cashier (403); Cashier yang sah boleh membaca shift;
+logout tanpa CSRF harus 403 dan dengan token CSRF sah berhasil. Tes ini memakai
+guard NestJS asli dengan service autentikasi dan bisnis yang diganti fixture;
+verifikasi token kriptografis dan alur database tidak termasuk tes HTTP ini.
+
+Workflow `.github/workflows/ci.yml` menjalankan lint, format, typecheck, build,
+dan semua tes pada push serta pull request. PostgreSQL service di CI hanya untuk
+tes dan `TEST_DATABASE_URL` menunjuk database sementara tersebut. Untuk
+menjalankan tes migrasi secara lokal, set `TEST_DATABASE_URL` ke database
+PostgreSQL **baru yang boleh dihapus**, lalu jalankan `pnpm test`. Helper tes
+migrasi menjalankan `DROP SCHEMA public CASCADE`; jangan menunjuk database
+operasional atau database development yang berisi data penting.
+
 Tempatkan modul bisnis berikutnya dalam folder fitur di `src/`. Controller menangani HTTP, service memegang aturan bisnis, dan entity/migrasi menjelaskan data yang benar-benar dibutuhkan fitur tersebut.

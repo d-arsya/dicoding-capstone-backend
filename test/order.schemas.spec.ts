@@ -40,6 +40,22 @@ describe('customer order schema', () => {
     ).toThrow();
   });
 
+  it('accepts checkout without optional name using local 08 phone and rejects empty or short phones', () => {
+    const parsed = createOrderSchema.parse({
+      customerPhone: '081234567890',
+      paymentMethod: 'cash',
+      items: [{ menuItemId, quantity: 1 }],
+    });
+    expect(parsed.customerName).toBeUndefined();
+    expect(parsed.customerPhone).toBe('+6281234567890');
+    expect(() =>
+      createOrderSchema.parse(input({ customerPhone: '' })),
+    ).toThrow();
+    expect(() =>
+      createOrderSchema.parse(input({ customerPhone: '123' })),
+    ).toThrow();
+  });
+
   it('enforces item and quantity limits', () => {
     expect(() =>
       createOrderSchema.parse(

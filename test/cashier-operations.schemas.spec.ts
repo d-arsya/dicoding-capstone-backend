@@ -43,5 +43,11 @@ describe('cashier operations schemas', () => {
       paymentMethod: 'qris',
       items: [{ menuItemId, quantity: 1, optionChoiceIds: [] }],
     });
+    expect(() =>
+      additionalOrderSchema.parse({
+        paymentMethod: 'cash',
+        items: [],
+      }),
+    ).toThrow();
   });
 });

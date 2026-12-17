@@ -65,7 +65,9 @@ function createHarness() {
     ),
   };
   const userRepository = {
-    findOne: vi.fn(async () => user),
+    findOne: vi.fn(async (options?: { where?: { email?: string } }) =>
+      options?.where?.email && options.where.email !== user.email ? null : user,
+    ),
   };
   const auditRepository = {
     create: vi.fn((value: AuditLogEntity) => value),
@@ -119,7 +121,7 @@ function createHarness() {
     new JwtService(),
     config as never,
   );
-  return { service, sessions, auditLogs };
+  return { service, sessions, auditLogs, user };
 }
 
 describe('AuthService', () => {
@@ -240,5 +242,43 @@ describe('AuthService', () => {
       },
     ]);
     expect(sessions.get(sessionId!)?.revokedReason).toBe('logout');
+  });
+
+  it('rejects wrong password, unregistered email, and disabled account with INVALID_CREDENTIALS', async () => {
+    const { service, sessions, user } = createHarness();
+    await expect(
+      service.login(
+        tenantId,
+        { email: 'owner@banyubening.com', password: 'wrong-password' },
+        null,
+      ),
+    ).rejects.toMatchObject({
+      status: 401,
+      response: { code: 'INVALID_CREDENTIALS' },
+    });
+
+    await expect(
+      service.login(
+        tenantId,
+        { email: 'missing@banyubening.com', password: 'password' },
+        null,
+      ),
+    ).rejects.toMatchObject({
+      status: 401,
+      response: { code: 'INVALID_CREDENTIALS' },
+    });
+
+    user.status = UserStatus.DISABLED;
+    await expect(
+      service.login(
+        tenantId,
+        { email: 'owner@banyubening.com', password: 'password' },
+        null,
+      ),
+    ).rejects.toMatchObject({
+      status: 401,
+      response: { code: 'INVALID_CREDENTIALS' },
+    });
+    expect(sessions.size).toBe(0);
   });
 });
