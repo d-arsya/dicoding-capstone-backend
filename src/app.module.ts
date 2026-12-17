@@ -92,7 +92,7 @@ import { WebhooksModule } from './webhooks/webhooks.module.js';
           getTracker: (request) => {
             const email =
               typeof request.body?.email === 'string'
-                ? request.body.email.toLowerCase()
+                ? request.body.email.trim().toLowerCase()
                 : 'anonymous';
             return `${request.ip ?? 'unknown'}:${email}`;
           },
